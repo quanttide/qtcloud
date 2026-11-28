@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- 功能列表增第二个入口——众包云 Lite（可接任务清单与任务模板，两把尺标注）→ `lite.crowd.cloud.quanttide.com`，与课程云 Lite 并列
+
 ## [0.1.0-alpha.1] - 2026-11-21
 
 ### Added
