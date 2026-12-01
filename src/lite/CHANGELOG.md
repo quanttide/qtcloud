@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.0-alpha.3] - 2026-11-30
+
+### Added
+
+- 功能列表增第三个入口——营销云 Lite（画像、内容、渠道与活动的营销清单）→ `lite.market.cloud.quanttide.com`，与课程云、众包云并列
+
 ## [0.1.0-alpha.2] - 2026-11-29
 
 ### Added

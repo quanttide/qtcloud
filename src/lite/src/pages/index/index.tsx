@@ -9,7 +9,7 @@ type Feature = {
   status: string
 }
 
-/** 功能列表：课程云 Lite 与众包云 Lite 并列 */
+/** 功能列表：课程云、众包云、营销云三个 Lite 并列 */
 const features: Feature[] = [
   {
     name: '课程云 Lite',
@@ -21,6 +21,12 @@ const features: Feature[] = [
     name: '众包云 Lite',
     description: '任务库存：可接任务清单与任务模板，标着两把尺',
     url: 'https://lite.crowd.cloud.quanttide.com/',
+    status: '已上线',
+  },
+  {
+    name: '营销云 Lite',
+    description: '营销清单：画像、内容、渠道与活动，标着在发与上线状态',
+    url: 'https://lite.market.cloud.quanttide.com/',
     status: '已上线',
   },
 ]
