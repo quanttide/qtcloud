@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.0-alpha.4] - 2026-12-02
+
+### Added
+
+- 功能列表增第四个入口——组织云 Lite（组织与职务查表，谁在什么位子上首屏即查）→ `lite.org.cloud.quanttide.com`，与课程云、众包云、营销云并列
+
 ## [0.1.0-alpha.3] - 2026-11-30
 
 ### Added
