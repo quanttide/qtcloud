@@ -9,7 +9,7 @@ type Feature = {
   status: string
 }
 
-/** 功能列表：课程云、众包云、营销云、组织云四个 Lite 并列 */
+/** 功能列表：课程云、众包云、营销云、组织云、学习云五个 Lite 并列 */
 const features: Feature[] = [
   {
     name: '课程云 Lite',
@@ -33,6 +33,12 @@ const features: Feature[] = [
     name: '组织云 Lite',
     description: '组织查表：谁在什么位子上，首屏即名单',
     url: 'https://lite.org.cloud.quanttide.com/',
+    status: '已上线',
+  },
+  {
+    name: '学习云 Lite',
+    description: '学员作品：每位作者一个入口，列出全部作品与学习记录',
+    url: 'https://lite.learn.cloud.quanttide.com/',
     status: '已上线',
   },
 ]
