@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.0-alpha.6] - 2026-12-05
+
+### Added
+
+- 功能列表增第六个入口——产品云 Lite（手机上的只读镜像，不放任何会改变状态的操作）→ `lite.product.cloud.quanttide.com`，与课程云、众包云、营销云、组织云、学习云并列
+
 ## [0.1.0-alpha.5] - 2026-12-04
 
 ### Added
