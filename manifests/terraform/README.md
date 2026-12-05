@@ -23,7 +23,7 @@
 
 - 基础设施：`terraform apply`（`site.tf`）
 - 构建上传：`.github/workflows/deploy-site.yml`（推送 tag `site/*` 触发 → vite build → ossutil cp → 刷新 CDN）
-- **待执行**（控制台）：cloud.quanttide.com CDN 回源从 `qtcloud-studio.oss-cn-hangzhou.aliyuncs.com` 切至 `qtcloud-site.oss-cn-hangzhou.aliyuncs.com`，切换后刷新缓存验证门户可达
+- **已执行**（2026-12-05）：cloud.quanttide.com CDN 回源从 `qtcloud-studio.oss-cn-hangzhou.aliyuncs.com` 切至 `qtcloud-site.oss-cn-hangzhou.aliyuncs.com`（`ModifyCdnDomain`）；桶 `qtcloud-site` 按 site.tf 手动补齐（website 托管 + 关闭阻止公共访问 + 公共读，terraform provider 镜像缺包未走 apply），`site/v0.1.2` 发布验证门户可达
 
 ## studio 客户端发布
 
