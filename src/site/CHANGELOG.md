@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [0.1.2] - 2026-12-05
+
+### Added
+
+- 产品矩阵增产品云入口 → `product.cloud.quanttide.com`（产品决策平台，已上线），与议事云、数据云并列
+
+### Changed
+
+- 版本线对齐：package 归 0.1.2，与 CHANGELOG、`site/*` tag 同笔
+
 ## [0.1.1] - 2026-09-08
 
 ### Added

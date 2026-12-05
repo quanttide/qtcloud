@@ -18,6 +18,12 @@ const clouds: {
     url: 'https://data.cloud.quanttide.com',
     live: true,
   },
+  {
+    name: '产品云',
+    description: '产品决策平台',
+    url: 'https://product.cloud.quanttide.com',
+    live: true,
+  },
   { name: '知识云', description: '语义中枢，本体建模', live: false },
   { name: '写作云', description: '叙事秩序引擎', live: false },
   { name: '执行云', description: '消除混乱，拿走空瓶子', live: false },
