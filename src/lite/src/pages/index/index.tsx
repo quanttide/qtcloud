@@ -9,7 +9,7 @@ type Feature = {
   status: string
 }
 
-/** 功能列表：课程云、众包云、营销云、组织云、学习云、产品云六个 Lite 并列 */
+/** 功能列表：课程云、众包云、营销云、组织云、学习云、产品云、执行云、支付云、客服云九个 Lite 并列 */
 const features: Feature[] = [
   {
     name: '课程云 Lite',
@@ -45,6 +45,24 @@ const features: Feature[] = [
     name: '产品云 Lite',
     description: '手机上的只读镜像，不放任何会改变状态的操作',
     url: 'https://lite.product.cloud.quanttide.com/',
+    status: '已上线',
+  },
+  {
+    name: '执行云 Lite',
+    description: '执行清单：各业务线按周推进的任务与目标，标着达成状态',
+    url: 'https://lite.execute.cloud.quanttide.com/',
+    status: '已上线',
+  },
+  {
+    name: '支付云 Lite',
+    description: '商品与价格：当前在售商品，价格取自支付契约',
+    url: 'https://lite.pay.cloud.quanttide.com/',
+    status: '已上线',
+  },
+  {
+    name: '客服云 Lite',
+    description: '解决方案检索：输入关键词找答案，找不到再发给支持同事',
+    url: 'https://lite.support.quanttide.com/',
     status: '已上线',
   },
 ]
