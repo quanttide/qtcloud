@@ -26,10 +26,26 @@ const clouds: {
   },
   { name: '知识云', description: '语义中枢，本体建模', live: false },
   { name: '写作云', description: '叙事秩序引擎', live: false },
-  { name: '执行云', description: '消除混乱，拿走空瓶子', live: false },
+  {
+    name: '执行云',
+    description: '消除混乱，拿走空瓶子',
+    url: 'https://lite.execute.cloud.quanttide.com',
+    live: true,
+  },
+  {
+    name: '支付云',
+    description: '商品与价格，支付契约',
+    url: 'https://lite.pay.cloud.quanttide.com',
+    live: true,
+  },
   { name: '沟通云', description: '价值传播与责任', live: false },
   { name: '智能体云', description: '上下文的具身化', live: false },
-  { name: '客服云', description: '无人值守与信任', live: false },
+  {
+    name: '客服云',
+    description: '无人值守与信任',
+    url: 'https://support.cloud.quanttide.com',
+    live: true,
+  },
   { name: '资产云', description: '数字资产治理', live: false },
 ]
 

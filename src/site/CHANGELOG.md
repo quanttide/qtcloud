@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## [0.1.3] - 2026-12-07
+
+### Added
+
+- 产品矩阵增支付云入口 → `lite.pay.cloud.quanttide.com`（商品与价格，已上线）
+
+### Changed
+
+- 执行云由规划中转为已上线 → `lite.execute.cloud.quanttide.com`（执行清单：各业务线按周推进的任务与目标）
+- 客服云由规划中转为已上线 → `support.cloud.quanttide.com`（问题留下解决方案，而不是一单归档）
+
 ## [0.1.2] - 2026-12-05
 
 ### Added
