@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.4] - 2026-12-08
+
+### Changed
+
+- **量潮云工作台卡从「入口」改回「规划中」，撤掉链接**：原指向的 `cowork.cloud.quanttide.com` 在 CDN 与 DNS 里都不存在，点进去是打不开的地址；工作台部署域名待定，卡先不挂链接
+
 ## [0.1.3] - 2026-12-07
 
 ### Added
@@ -25,7 +31,7 @@
 
 ### Added
 
-- 门户职责自 Studio 迁入：产品矩阵扩展为 9 云完整卡片（含已上线 / 规划中状态），新增量潮云工作台入口（cowork.cloud.quanttide.com）
+- 门户职责自 Studio 迁入：产品矩阵扩展为 9 云完整卡片（含已上线 / 规划中状态），新增量潮云工作台入口
 - 部署链路：deploy-site 工作流（site/* tag 触发）+ Terraform 站点桶（qtcloud-site）
 
 ### Changed
