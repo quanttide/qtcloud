@@ -7,9 +7,9 @@
 | 维度 | 选型 | 说明 |
 |------|------|------|
 | 门户（Site） | React 静态站（`src/site`，`npm run build`） | 承载 cloud.quanttide.com 主域：产品矩阵 + 工作台入口（门户职责自 Studio 迁入） |
-| 工作台（Studio） | Flutter Web（`src/studio`，`flutter build web --release`） | CoWork 形态客户端，部署域名待定 |
+| 工作台（Studio） | Flutter Web（`src/studio`，`flutter build web --release`） | CoWork 形态客户端，落在 `studio.cloud.quanttide.com`（对齐各云惯例 `studio.<云>.quanttide.com`） |
 | 发布分发 | 阿里云 OSS 桶 `qtcloud-site` / `qtcloud-studio` | 均静态网站托管（index.html 默认页）+ 公共读 |
-| CDN | 阿里云 CDN `cloud.quanttide.com`（回源 qtcloud-site）；工作台域名待定 | 泛域名证书 `*.quanttide.com`（acme.sh 签发，续期后重跑 `scripts/configure-cloud-cdn.sh`） |
+| CDN | 阿里云 CDN `cloud.quanttide.com`（回源 qtcloud-site）、`studio.cloud.quanttide.com`（回源 qtcloud-studio，已配置） | 主域用泛域名证书 `*.quanttide.com`；studio 子域是三级域名，用 acme.sh DNS-01 单域名证书（ZeroSSL ECC） |
 | 服务端 | **不适用** | 门户与工作台均为纯客户端（协作目录由 qtcloud-meta 承担，另行规划） |
 
 ## 本 IaC 范围
@@ -29,7 +29,7 @@
 
 - 基础设施：`terraform apply`（`studio.tf`）
 - 构建上传：`.github/workflows/deploy-studio.yml`（推送 tag `studio/*` 触发 → flutter build web → ossutil cp）
-- **待定**：工作台部署域名尚未确定，因此工作流只往 OSS 桶 `qtcloud-studio` 传产物，没有 CDN 刷新步骤。域名定下来后补三件事：新增 CDN 域名并回源该桶、签好证书、DNS 加 CNAME；再把刷新步骤加回工作流
+- **已执行**（2026-12-08）：工作台域名定为 `studio.cloud.quanttide.com` 并上线——CDN 新增该域名（源站 OSS `qtcloud-studio.oss-cn-hangzhou.aliyuncs.com`，type=oss, port=80，公共读桶无需回源鉴权）、acme.sh DNS-01 签单域名证书并绑定（reloadcmd `~/.acme.sh/deploy-cdn-cert-cloud-studio.sh` 续期自动重绑）、DNS CNAME `studio.cloud` → CDN 生效地址；工作流恢复 `CDN_DOMAIN` 与刷新步骤
 
 ## 关键操作记录（手动部署踩坑，参考 qtclass）
 
@@ -37,8 +37,8 @@
 2. **静态网站托管**：桶需配置 `website`（index.html 默认页），否则 CDN 根路径 403。
 3. **CDN 配置**（控制台/CLI 完成，`scripts/configure-cloud-cdn.sh` 固化证书与 DNS）：
    - `AddCdnDomain`：`cloud.quanttide.com`，源站 OSS（**已由 qtcloud-studio 切换为 qtcloud-site**，见上方待执行记录）
-   - `AddCdnDomain`（待域名定下后配置）：工作台站，源站 OSS `qtcloud-studio.oss-cn-hangzhou.aliyuncs.com`
-   - HTTPS：上传 `*.quanttide.com` 证书（`SetCdnDomainSSLCertificate`，acme.sh 3 个月续期）
+   - `AddCdnDomain`（已执行 2026-12-08）：`studio.cloud.quanttide.com`，源站 OSS `qtcloud-studio.oss-cn-hangzhou.aliyuncs.com`
+   - HTTPS：上传证书（`SetCdnDomainSSLCertificate`，acme.sh 3 个月续期）；三级子域（如 `studio.cloud.quanttide.com`）需单域名证书，不走泛域名
    - DNS：对应子域 CNAME → CDN 生效地址（如 `cloud.quanttide.com.w.kunlunaq.com`）
 
 ## 使用
