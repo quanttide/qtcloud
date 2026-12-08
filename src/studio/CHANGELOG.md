@@ -9,6 +9,10 @@
 
 ### Removed
 
+- **`cowork.cloud.quanttide.com` 全仓撤除**：该域名在 CDN 与 DNS 里都不存在；工作流的 `CDN_DOMAIN` 与刷新 CDN 步骤一并撤掉，产物只落 OSS 桶 `qtcloud-studio`，域名定下后再补
+
+### Removed
+
 - studio 功能全部移除，仅保留入口壳：工作台首屏（WorkspaceScreen）、CoWork 模型层（lib/models/：Doc/Change/Task/Workflow/Workspace）、journal 日志模块（lib/journal/：红线自检、分流合并、写回序列化）、workspace_seed.json 资产与 11 例 journal 单测；main.dart 收敛为占位入口
 
 ### Added
