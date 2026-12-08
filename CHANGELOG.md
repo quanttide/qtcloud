@@ -6,6 +6,7 @@
 
 - **量潮云 Lite 功能列表加入身份云 Lite（第十个入口，排最前）**：账号是进任何云的入口，落在 `lite.auth.cloud.quanttide.com`，版本 0.1.0-alpha.8
 - **量潮云 Studio 从空壳变成入口列表，首项为身份云管理后台**：点开新标签进 `studio.auth.cloud.quanttide.com`，版本 0.1.0-alpha.2
+- **`cowork.cloud.quanttide.com` 全仓撤除**：该域名在 CDN 与 DNS 里都不存在；Site 的工作台卡改「规划中」不挂链接（0.1.4），Studio 工作流去掉 `CDN_DOMAIN` 与刷新步骤，IaC README 记明「域名待定」
 
 ### Changed
 

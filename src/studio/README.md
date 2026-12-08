@@ -14,4 +14,4 @@ flutter build web --release
 
 ## 部署
 
-推送 `studio/*` tag 触发 `.github/workflows/deploy-studio.yml`：Flutter Web 构建 → OSS 桶 `qtcloud-studio` → CDN（cowork.cloud.quanttide.com，待控制台配置）。
+推送 `studio/*` tag 触发 `.github/workflows/deploy-studio.yml`：Flutter Web 构建 → OSS 桶 `qtcloud-studio`。部署域名未定，CDN 刷新步骤等域名定下来再补。
