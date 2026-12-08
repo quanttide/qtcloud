@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.0-alpha.8] - 2026-12-08
+
+### Added
+
+- **功能列表最前加入身份云 Lite（第十个入口）**：账号是进任何云的入口，故排在课程云之前 → `lite.auth.cloud.quanttide.com`
+
 ## [0.1.0-alpha.7] - 2026-12-07
 
 ### Added

@@ -2,7 +2,7 @@
 
 量潮云工作台（Flutter 客户端）。
 
-**当前状态：仅保留入口壳。** CoWork 工作台功能（方案工作物、内联 diff 验收、河床自动流转、意图派活）、CoWork 模型层、journal 日志模块与 seed 数据均已移除，只余可启动的 `lib/main.dart` + `lib/theme.dart`。设计与评判原则见主仓 `data/intention/qtfounder/studio.md` 与仓库根 `AGENTS.md`。
+**当前状态：入口列表（首项为身份云管理后台）。** CoWork 工作台功能（方案工作物、内联 diff 验收、河床自动流转、意图派活）、CoWork 模型层、journal 日志模块与 seed 数据均已移除，只余可启动的 `lib/main.dart` + `lib/theme.dart` + `lib/open_url*.dart`（入口列表里点开各云后台）。设计与评判原则见主仓 `data/intention/qtfounder/studio.md` 与仓库根 `AGENTS.md`。
 
 ## 开发
 

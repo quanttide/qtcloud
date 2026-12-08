@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- **工作台从空壳变成入口列表，首项为身份云管理后台**：每个入口一张卡，列出名称、一句话说明与地址，点开新标签进入 `studio.auth.cloud.quanttide.com`；Web 走 `window.open`，非 Web 只记录地址（部署目标只有 Web）
+- 定位写清：工作台放「需要坐在电脑前做的管理操作」，Lite 放「自己手机端的小事」
+
 ### Removed
 
 - studio 功能全部移除，仅保留入口壳：工作台首屏（WorkspaceScreen）、CoWork 模型层（lib/models/：Doc/Change/Task/Workflow/Workspace）、journal 日志模块（lib/journal/：红线自检、分流合并、写回序列化）、workspace_seed.json 资产与 11 例 journal 单测；main.dart 收敛为占位入口

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- **量潮云 Lite 功能列表加入身份云 Lite（第十个入口，排最前）**：账号是进任何云的入口，落在 `lite.auth.cloud.quanttide.com`，版本 0.1.0-alpha.8
+- **量潮云 Studio 从空壳变成入口列表，首项为身份云管理后台**：点开新标签进 `studio.auth.cloud.quanttide.com`，版本 0.1.0-alpha.2
+
 ### Changed
 
 - 定位明文：职能执行仓（execute / connect）——README 与 AGENTS 补定位节；journal / profile 禁止移入本仓（住主仓库 `data/` 数据层）
