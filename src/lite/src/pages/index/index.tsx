@@ -9,8 +9,14 @@ type Feature = {
   status: string
 }
 
-/** 功能列表：课程云、众包云、营销云、组织云、学习云、产品云、执行云、支付云、客服云九个 Lite 并列 */
+/** 功能列表：身份云排最前（账号是进任何云的入口），其后课程云、众包云、营销云、组织云、学习云、产品云、执行云、支付云、客服云九个 Lite 并列 */
 const features: Feature[] = [
+  {
+    name: '身份云 Lite',
+    description: '自己的账号：登录后看昵称、用户名、手机号、邮箱，改昵称改密码',
+    url: 'https://lite.auth.cloud.quanttide.com/',
+    status: '已上线',
+  },
   {
     name: '课程云 Lite',
     description: '课程清单：通识课程与领域课程，标着上线状态',
