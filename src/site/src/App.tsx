@@ -49,10 +49,10 @@ const clouds: {
   { name: '资产云', description: '数字资产治理', live: false },
 ]
 
-// 量潮云工作台：客户端已有入口列表（src/studio），部署域名未定，先作规划中卡片
 const workspace = {
   name: '量潮云工作台',
   description: 'Cowork 形态：自然语言派活，各云作为领域专家被任务调度，交付可验收成果',
+  url: 'https://studio.cloud.quanttide.com',
 }
 
 export default function App() {
@@ -68,13 +68,13 @@ export default function App() {
       <section className="clouds">
         <h2>产品矩阵</h2>
         <div className="cloud-grid">
-          <div key={workspace.name} className="cloud-card workspace">
+          <a key={workspace.url} className="cloud-card workspace" href={workspace.url}>
             <div className="card-head">
               <h3>{workspace.name}</h3>
-              <span className="status planned">规划中</span>
+              <span className="status live">入口</span>
             </div>
             <p className="description">{workspace.description}</p>
-          </div>
+          </a>
           {clouds.map((cloud) => {
             const card = (
               <>
