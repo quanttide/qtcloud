@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.5] - 2026-12-08
+
+### Changed
+
+- **量潮云工作台卡恢复为「入口」并挂链接** → `studio.cloud.quanttide.com`（工作台已于同日上线，`studio/v0.1.0-alpha.2`）
+
 ## [0.1.4] - 2026-12-08
 
 ### Changed
