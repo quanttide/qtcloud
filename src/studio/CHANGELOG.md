@@ -9,7 +9,8 @@
 
 ### Removed
 
-- **`cowork.cloud.quanttide.com` 全仓撤除**：该域名在 CDN 与 DNS 里都不存在；工作流的 `CDN_DOMAIN` 与刷新 CDN 步骤一并撤掉，产物只落 OSS 桶 `qtcloud-studio`，域名定下后再补
+- **`cowork.cloud.quanttide.com` 全仓撤除**：该域名在 CDN 与 DNS 里都不存在
+- **工作台域名定为 `studio.cloud.quanttide.com` 并上线**：对齐各云惯例 `studio.<云>.quanttide.com`——CDN 新增域名回源 `qtcloud-studio` 桶、acme.sh DNS-01 单域名证书绑定、DNS 加 CNAME；工作流的 `CDN_DOMAIN` 与刷新步骤随之恢复
 
 ### Removed
 

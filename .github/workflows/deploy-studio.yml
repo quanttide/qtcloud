@@ -1,17 +1,17 @@
 # 发布 studio：推送 studio/* tag（如 studio/v0.1.0，由 qtcloud-devops release publish 创建）时，
 # 构建 Flutter Web 版，上传到 OSS 发布桶（qtcloud-studio，IaC 见 manifests/terraform/studio.tf）。
 #
-# 门户职责已迁至 Site（cloud.quanttide.com，deploy-site.yml）；工作台的部署域名未定，
-# 因此当前只传到 OSS 桶，不带 CDN 刷新步骤——域名定下来后再加回来（见 manifests/terraform/README.md）。
+# 门户职责已迁至 Site（cloud.quanttide.com，deploy-site.yml）；工作台落在 studio 子域
+# studio.cloud.quanttide.com（对齐各云惯例 studio.<云>.quanttide.com）。
 #
 # 对齐 qtclass 与 qtdata 的 deploy-studio.yml 模式：
 #   studio/* tag → Actions（flutter build web，ossutil cp）→ OSS 桶（qtcloud-studio，静态网站托管）
-#   → CDN（域名待定）→ 用户浏览器
+#   → CDN（studio.cloud.quanttide.com，单域名证书 acme.sh DNS-01 签发）→ 用户浏览器
 #
 # 触发说明：用 tag 精确匹配 studio/ 前缀，避免其他 tag 误触发。
 #
 # 所需 GitHub secrets / variables（org / repo 级）：
-#   - ALIYUN_ACCESS_KEY_ID / ALIYUN_ACCESS_KEY_SECRET（secret）：RAM 用户 AccessKey（OSS 上传）
+#   - ALIYUN_ACCESS_KEY_ID / ALIYUN_ACCESS_KEY_SECRET（secret）：RAM 用户 AccessKey（OSS 上传 + CDN 刷新）
 
 name: Deploy Studio
 
@@ -27,6 +27,7 @@ concurrency:
 env:
   OSS_BUCKET: qtcloud-studio
   OSS_ENDPOINT: oss-cn-hangzhou.aliyuncs.com
+  CDN_DOMAIN: studio.cloud.quanttide.com
 
 jobs:
   build-and-deploy:
@@ -85,4 +86,19 @@ jobs:
           printf '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>404</title></head><body><h1>404 Not Found</h1><p><a href="/">返回首页</a></p></body></html>' > 404.html
           ossutil cp 404.html oss://${{ env.OSS_BUCKET }}/404.html -f --meta "Cache-Control:no-cache"
 
-      # CDN 刷新随域名一起待补：当前没有域名可刷，产物只落 OSS 桶。
+      - name: Refresh CDN
+        run: |
+          pip install aliyun-python-sdk-cdn
+          python -c "
+          from aliyunsdkcore.client import AcsClient
+          from aliyunsdkcdn.request.v20180510.RefreshObjectCachesRequest import RefreshObjectCachesRequest
+          import os
+          cli = AcsClient(os.environ['ALIYUN_ACCESS_KEY_ID'], os.environ['ALIYUN_ACCESS_KEY_SECRET'], 'cn-hangzhou')
+          req = RefreshObjectCachesRequest()
+          req.set_ObjectPath('https://${{ env.CDN_DOMAIN }}/')
+          req.set_ObjectType('Directory')
+          cli.do_action_with_exception(req)
+          "
+        env:
+          ALIYUN_ACCESS_KEY_ID: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
+          ALIYUN_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
