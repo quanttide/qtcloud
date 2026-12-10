@@ -10,12 +10,12 @@ project:
     - title: 用户指南
       children:
         - file: user-guide/index.md
-    - title: API参考
-      children:
-        - file: api-references/provider.md
     - title: 开发者指南
       children:
         - file: dev-guide/index.md
+    - title: API参考
+      children:
+        - file: api-references/provider.md
 site:
   template: book-theme
   options:
