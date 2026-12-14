@@ -1,6 +1,6 @@
 ---
 name: qtcloud-devops-release
-description: 发布 Git 仓库 Release。必须先写 CHANGELOG 再打 tag，禁止跳步。基于 qtcloud-devops CLI，支持 scope 级（lite/cli/studio/provider/site）与根级发布。
+description: 发布 Git 仓库 Release。必须先写 CHANGELOG 再打 tag，禁止跳步。基于 qtcloud-devops CLI，支持 scope 级（site/lite/studio/provider/cli/docs）与根级发布。
 ---
 
 # qtcloud-devops-release
@@ -20,6 +20,9 @@ description: 发布 Git 仓库 Release。必须先写 CHANGELOG 再打 tag，禁
 | `lite/v*` | deploy-lite.yml：构建 Taro 并上传小程序体验版 |
 | `studio/**` | deploy-studio.yml：构建上传 OSS 并刷新 CDN |
 | `site/**` | deploy-site.yml：门户部署 |
+| `docs/**` | deploy-docs.yml：构建 MyST 文档站并发布 |
+
+六个 scope 与各自 CI 工作流的注册在 `.quanttide/devops/contract.yaml`，`qtcloud-devops contract status` 可查；provider 走 deploy-provider（`provider/**` tag，先过 vet + test 再构建镜像上 FC）。
 
 发布这些 scope 前确认对应部署是本次想要的结果。
 
