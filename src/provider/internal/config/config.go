@@ -11,13 +11,17 @@ import (
 type Config struct {
 	Addr  string       // 监听地址，默认 ":8080"
 	Store store.Config // 持久层：file 驱动本地目录，oss 驱动对象存储
+	// AdminToken 是写接口的 Bearer 口令（QTCLOUD_ADMIN_TOKEN）。
+	// 留空表示没配，写接口一律 401——宁可写不进去，也不能无鉴权可写。
+	AdminToken string
 }
 
 // Load 从环境变量加载配置，缺失时使用默认值（开发态：本地 file 驱动）。
 func Load() *Config {
 	driver := getEnv("QTCLOUD_STORE_DRIVER", "file")
 	return &Config{
-		Addr: getEnv("LISTEN_ADDR", ":8080"),
+		Addr:       getEnv("LISTEN_ADDR", ":8080"),
+		AdminToken: getEnv("QTCLOUD_ADMIN_TOKEN", ""),
 		Store: store.Config{
 			Driver:          driver,
 			Path:            getEnv("QTCLOUD_STORE_PATH", defaultStorePath(driver)),

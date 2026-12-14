@@ -1,0 +1,244 @@
+{
+  "records": {
+    "auth": {
+      "id": "auth",
+      "name": "身份云",
+      "surfaces": {
+        "lite": {
+          "name": "身份云 Lite",
+          "description": "自己的账号：登录后看昵称、用户名、手机号、邮箱，改昵称改密码",
+          "url": "https://lite.auth.cloud.quanttide.com/",
+          "status": "live",
+          "order": 1
+        },
+        "studio": {
+          "name": "身份云 · 管理后台",
+          "description": "账号管理：登录后列出系统里的全部账号，含昵称、手机号、邮箱与角色",
+          "url": "https://studio.auth.cloud.quanttide.com/",
+          "status": "live",
+          "order": 1
+        }
+      }
+    },
+    "course": {
+      "id": "course",
+      "name": "课程云",
+      "surfaces": {
+        "lite": {
+          "name": "课程云 Lite",
+          "description": "课程清单：通识课程与领域课程，标着上线状态",
+          "url": "https://lite.course.cloud.quanttide.com/",
+          "status": "live",
+          "order": 2
+        }
+      }
+    },
+    "crowd": {
+      "id": "crowd",
+      "name": "众包云",
+      "surfaces": {
+        "lite": {
+          "name": "众包云 Lite",
+          "description": "任务库存：可接任务清单与任务模板，标着两把尺",
+          "url": "https://lite.crowd.cloud.quanttide.com/",
+          "status": "live",
+          "order": 3
+        }
+      }
+    },
+    "market": {
+      "id": "market",
+      "name": "营销云",
+      "surfaces": {
+        "lite": {
+          "name": "营销云 Lite",
+          "description": "营销清单：画像、内容、渠道与活动，标着在发与上线状态",
+          "url": "https://lite.market.cloud.quanttide.com/",
+          "status": "live",
+          "order": 4
+        }
+      }
+    },
+    "org": {
+      "id": "org",
+      "name": "组织云",
+      "surfaces": {
+        "lite": {
+          "name": "组织云 Lite",
+          "description": "组织查表：谁在什么位子上，首屏即名单",
+          "url": "https://lite.org.cloud.quanttide.com/",
+          "status": "live",
+          "order": 5
+        }
+      }
+    },
+    "learn": {
+      "id": "learn",
+      "name": "学习云",
+      "surfaces": {
+        "lite": {
+          "name": "学习云 Lite",
+          "description": "学员作品：每位作者一个入口，列出全部作品与学习记录",
+          "url": "https://lite.learn.cloud.quanttide.com/",
+          "status": "live",
+          "order": 6
+        }
+      }
+    },
+    "product": {
+      "id": "product",
+      "name": "产品云",
+      "surfaces": {
+        "lite": {
+          "name": "产品云 Lite",
+          "description": "手机上的只读镜像，不放任何会改变状态的操作",
+          "url": "https://lite.product.cloud.quanttide.com/",
+          "status": "live",
+          "order": 7
+        },
+        "site": {
+          "description": "产品决策平台",
+          "url": "https://product.cloud.quanttide.com",
+          "status": "live",
+          "order": 3
+        }
+      }
+    },
+    "execute": {
+      "id": "execute",
+      "name": "执行云",
+      "surfaces": {
+        "lite": {
+          "name": "执行云 Lite",
+          "description": "执行清单：各业务线按周推进的任务与目标，标着达成状态",
+          "url": "https://lite.execute.cloud.quanttide.com/",
+          "status": "live",
+          "order": 8
+        },
+        "site": {
+          "description": "消除混乱，拿走空瓶子",
+          "url": "https://lite.execute.cloud.quanttide.com",
+          "status": "live",
+          "order": 6
+        }
+      }
+    },
+    "pay": {
+      "id": "pay",
+      "name": "支付云",
+      "surfaces": {
+        "lite": {
+          "name": "支付云 Lite",
+          "description": "商品与价格：当前在售商品，价格取自支付契约",
+          "url": "https://lite.pay.cloud.quanttide.com/",
+          "status": "live",
+          "order": 9
+        },
+        "site": {
+          "description": "商品与价格，支付契约",
+          "url": "https://lite.pay.cloud.quanttide.com",
+          "status": "live",
+          "order": 7
+        }
+      }
+    },
+    "support": {
+      "id": "support",
+      "name": "客服云",
+      "surfaces": {
+        "lite": {
+          "name": "客服云 Lite",
+          "description": "解决方案检索：输入关键词找答案，找不到再发给支持同事",
+          "url": "https://lite.support.quanttide.com/",
+          "status": "live",
+          "order": 10
+        },
+        "site": {
+          "description": "无人值守与信任",
+          "url": "https://support.cloud.quanttide.com",
+          "status": "live",
+          "order": 10
+        }
+      }
+    },
+    "delib": {
+      "id": "delib",
+      "name": "议事云",
+      "surfaces": {
+        "site": {
+          "description": "决议管理，角色议事",
+          "url": "https://delib.cloud.quanttide.com",
+          "status": "live",
+          "order": 1
+        }
+      }
+    },
+    "data": {
+      "id": "data",
+      "name": "数据云",
+      "surfaces": {
+        "site": {
+          "description": "数据工程平台",
+          "url": "https://data.cloud.quanttide.com",
+          "status": "live",
+          "order": 2
+        }
+      }
+    },
+    "knowledge": {
+      "id": "knowledge",
+      "name": "知识云",
+      "surfaces": {
+        "site": {
+          "description": "语义中枢，本体建模",
+          "status": "planned",
+          "order": 4
+        }
+      }
+    },
+    "writing": {
+      "id": "writing",
+      "name": "写作云",
+      "surfaces": {
+        "site": {
+          "description": "叙事秩序引擎",
+          "status": "planned",
+          "order": 5
+        }
+      }
+    },
+    "comm": {
+      "id": "comm",
+      "name": "沟通云",
+      "surfaces": {
+        "site": {
+          "description": "价值传播与责任",
+          "status": "planned",
+          "order": 8
+        }
+      }
+    },
+    "agent": {
+      "id": "agent",
+      "name": "智能体云",
+      "surfaces": {
+        "site": {
+          "description": "上下文的具身化",
+          "status": "planned",
+          "order": 9
+        }
+      }
+    },
+    "asset": {
+      "id": "asset",
+      "name": "资产云",
+      "surfaces": {
+        "site": {
+          "description": "数字资产治理",
+          "status": "planned",
+          "order": 11
+        }
+      }
+    }
+  }
+}
