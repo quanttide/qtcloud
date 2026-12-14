@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"testing"
 )
 
@@ -14,6 +15,25 @@ func compact(t *testing.T, raw []byte) string {
 		t.Fatalf("不是合法 JSON: %v", err)
 	}
 	return buf.String()
+}
+
+// 读不到（键不存在）报 ErrNotFound，供调用方与“驱动失联”分开处理。
+func TestFileStoreNotFound(t *testing.T) {
+	st, err := New(Config{Driver: "file", Path: t.TempDir()})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	if _, err := st.Get("portal", "missing"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Get 错误 = %v, want ErrNotFound", err)
+	}
+	if err := st.Update("portal", "missing", []byte(`{}`)); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Update 错误 = %v, want ErrNotFound", err)
+	}
+	if err := st.Delete("portal", "missing"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Delete 错误 = %v, want ErrNotFound", err)
+	}
 }
 
 // file 驱动：写后读得回、按 ID 排序、删掉就没。

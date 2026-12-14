@@ -4,6 +4,8 @@
 
 ### Added
 
+- 产品入口服务端供数（provider）：`GET /products?surface={端}` 按端投影三端清单，`PUT /products/{产品}` 与 `PUT /products/{产品}/surfaces/{端}` 上架，种子清单即原三处硬编码数组，上架新入口改数据不改客户端
+- 六个 scope（site / lite / studio / provider / cli / docs）注册进 `.quanttide/devops/contract.yaml`，`ci_workflow` 逐个指向仓内已有的部署流水线（provider 指向 deploy-provider），`qtcloud-devops build audit` 的 CI 工作流项全过
 - 文档站上线：`docs/` 按 qtconsult 体例成站（介绍、用户指南、API参考、开发者指南），`docs/*` tag 构建 MyST 站并上传 OSS、刷新 CDN，入口 <https://docs.cloud.quanttide.com>（首版 docs/v0.1.0-alpha.1）
 
 - **量潮云 Lite 功能列表加入身份云 Lite（第十个入口，排最前）**：账号是进任何云的入口，落在 `lite.auth.cloud.quanttide.com`，版本 0.1.0-alpha.8

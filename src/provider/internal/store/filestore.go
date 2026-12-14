@@ -130,7 +130,7 @@ func (fs *fileStore) Get(collection, id string) ([]byte, error) {
 	}
 	rec, ok := records[id]
 	if !ok {
-		return nil, fmt.Errorf("store: %s/%s: not found", collection, id)
+		return nil, fmt.Errorf("store: %s/%s: %w", collection, id, ErrNotFound)
 	}
 	return rec, nil
 }
@@ -165,7 +165,7 @@ func (fs *fileStore) Update(collection, id string, data []byte) error {
 		return err
 	}
 	if _, ok := records[id]; !ok {
-		return fmt.Errorf("store: %s/%s: not found", collection, id)
+		return fmt.Errorf("store: %s/%s: %w", collection, id, ErrNotFound)
 	}
 
 	records[id] = json.RawMessage(data)
@@ -198,7 +198,7 @@ func (fs *fileStore) Delete(collection, id string) error {
 		return err
 	}
 	if _, ok := records[id]; !ok {
-		return fmt.Errorf("store: %s/%s: not found", collection, id)
+		return fmt.Errorf("store: %s/%s: %w", collection, id, ErrNotFound)
 	}
 
 	delete(records, id)

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/quanttide/qtcloud-provider/internal/config"
+	"github.com/quanttide/qtcloud-provider/internal/handler"
 	"github.com/quanttide/qtcloud-provider/internal/store"
 )
 
@@ -17,7 +18,7 @@ func main() {
 	}
 	defer st.Close()
 
-	mux := buildRouter(cfg)
+	mux := buildRouter(cfg, st)
 	log.Printf("qtcloud-provider starting on %s (store driver=%s path=%s)",
 		cfg.Addr, cfg.Store.Driver, cfg.Store.Path)
 	if err := http.ListenAndServe(cfg.Addr, mux); err != nil {
@@ -25,11 +26,12 @@ func main() {
 	}
 }
 
-// buildRouter 组装路由。当前为服务骨架，健康检查之外的门户接口按需立项后在此挂载。
+// buildRouter 组装路由。健康检查之外，产品入口清单的读写（三端清单的服务端数据源）
+// 由 handler 挂载，持久层实例直接传给它——建好不传就没有任何路由能用。
 //
 // /healthz 回带当前存储驱动：部署后一眼看出数据落在本地目录还是对象存储，
 // 不必翻日志确认环境变量是否生效。
-func buildRouter(cfg *config.Config) *http.ServeMux {
+func buildRouter(cfg *config.Config, st store.Store) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -37,6 +39,8 @@ func buildRouter(cfg *config.Config) *http.ServeMux {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ok","driver":"` + cfg.Store.Driver + `"}` + "\n"))
 	})
+
+	handler.NewProducts(st, cfg.AdminToken).Register(mux)
 
 	return mux
 }

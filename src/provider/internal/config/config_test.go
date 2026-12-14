@@ -6,6 +6,7 @@ import "testing"
 func TestLoadDefaults(t *testing.T) {
 	t.Setenv("QTCLOUD_STORE_DRIVER", "")
 	t.Setenv("QTCLOUD_STORE_PATH", "")
+	t.Setenv("QTCLOUD_ADMIN_TOKEN", "")
 
 	cfg := Load()
 	if cfg.Addr != ":8080" {
@@ -13,6 +14,10 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.Store.Driver != "file" || cfg.Store.Path != "data" {
 		t.Errorf("Store = %+v", cfg.Store)
+	}
+	// 没配口令时留空：写接口据此一律拒绝，不能默默给个默认口令。
+	if cfg.AdminToken != "" {
+		t.Errorf("AdminToken = %q, want 空", cfg.AdminToken)
 	}
 }
 
@@ -34,6 +39,7 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("QTCLOUD_STORE_PATH", "demo-bucket")
 	t.Setenv("QTCLOUD_OSS_ACCESS_KEY_ID", "ak")
 	t.Setenv("QTCLOUD_OSS_ACCESS_KEY_SECRET", "sk")
+	t.Setenv("QTCLOUD_ADMIN_TOKEN", "secret")
 
 	cfg := Load()
 	if cfg.Addr != ":9000" {
@@ -42,5 +48,8 @@ func TestLoadOverrides(t *testing.T) {
 	if cfg.Store.Driver != "oss" || cfg.Store.Path != "demo-bucket" ||
 		cfg.Store.AccessKeyID != "ak" || cfg.Store.AccessKeySecret != "sk" {
 		t.Errorf("Store = %+v", cfg.Store)
+	}
+	if cfg.AdminToken != "secret" {
+		t.Errorf("AdminToken = %q", cfg.AdminToken)
 	}
 }

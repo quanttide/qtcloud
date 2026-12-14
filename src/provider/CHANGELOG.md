@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Added
+
+- 产品入口清单读写：`GET /products?surface={端}` 按端投影出三端要渲染的数组（按 `order, id` 升序，`name` 缺省回退产品名），`GET /products/{产品}` 读单条，`PUT /products/{产品}` 建改产品，`PUT /products/{产品}/surfaces/{端}` 上架单端；路径不带版本前缀
+- 写接口鉴权 `QTCLOUD_ADMIN_TOKEN`：Bearer 口令缺失或不匹配回 401，服务端没配口令时同样一律 401
+- 写入校验：`id` 与路径一致、端在三端内、`status` 在 `live` / `planned` 内、`live` 必须给 https `url`、`order` 必填，不通过回 400 且不落库
+- 种子回退 `internal/handler/seed/products.json`：当前三处硬编码清单（lite `features`、studio `entries`、site `clouds`）合并成产品记录，store 一条没有时读接口回退种子；首次写入前先把种子落进 store，避免只上架一个产品就把种子顶掉
+- 读接口回 `Cache-Control: public, max-age=60` 与 CORS 白名单头（门户与两端客户端三个来源），并处理 `OPTIONS` 预检
+
+### Changed
+
+- `store` 新增 `ErrNotFound`：缺键报哨兵错误，驱动失联等其余错误照常上报；`oss` 驱动的 `NoSuchKey` 按此翻译，桶名配错不会被当成“还没写过”
+- `buildRouter` 接收持久层实例：`store.New` 建好的实例原先建完即关，没有任何路由能用它
+
 ## [0.1.0-alpha.1] - 2026-12-14
 
 ### Added

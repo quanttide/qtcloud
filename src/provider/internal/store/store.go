@@ -16,9 +16,16 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
+
+// ErrNotFound 表示集合里没有这条记录。
+//
+// 读不到（驱动失联、权限）与读到空（键不存在）必须分开：调用方拿它判断
+// “还没写过”，其余错误一律上报，不冒充不存在。
+var ErrNotFound = errors.New("store: not found")
 
 // Store 是数据存储的统一接口。
 type Store interface {

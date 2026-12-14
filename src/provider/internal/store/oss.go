@@ -10,6 +10,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -90,6 +91,12 @@ func (os *ossStore) List(collection string) ([]byte, error) {
 func (os *ossStore) Get(collection, id string) ([]byte, error) {
 	body, err := os.bucket.GetObject(ossKey(collection, id))
 	if err != nil {
+		// 只有“对象不存在”按 store 语义报 ErrNotFound；失联、权限、桶名错照常上报，
+		// 否则桶配错会被当成“还没写过”，读接口拿种子冒充线上数据。
+		var se oss.ServiceError
+		if errors.As(err, &se) && se.Code == "NoSuchKey" {
+			return nil, fmt.Errorf("store: %s/%s: %w", collection, id, ErrNotFound)
+		}
 		return nil, fmt.Errorf("store: %s/%s: %w", collection, id, err)
 	}
 	defer body.Close()
@@ -114,7 +121,7 @@ func (os *ossStore) Update(collection, id string, data []byte) error {
 		return fmt.Errorf("store: stat %s/%s: %w", collection, id, err)
 	}
 	if !exists {
-		return fmt.Errorf("store: %s/%s: not found", collection, id)
+		return fmt.Errorf("store: %s/%s: %w", collection, id, ErrNotFound)
 	}
 	if err := os.bucket.PutObject(ossKey(collection, id), strings.NewReader(string(data))); err != nil {
 		return fmt.Errorf("store: update %s/%s: %w", collection, id, err)
@@ -139,7 +146,7 @@ func (os *ossStore) Delete(collection, id string) error {
 		return fmt.Errorf("store: stat %s/%s: %w", collection, id, err)
 	}
 	if !exists {
-		return fmt.Errorf("store: %s/%s: not found", collection, id)
+		return fmt.Errorf("store: %s/%s: %w", collection, id, ErrNotFound)
 	}
 	if err := os.bucket.DeleteObject(ossKey(collection, id)); err != nil {
 		return fmt.Errorf("store: delete %s/%s: %w", collection, id, err)
