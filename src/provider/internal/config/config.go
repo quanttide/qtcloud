@@ -1,18 +1,40 @@
 // Package config 提供集中化环境变量配置。
 package config
 
-import "os"
+import (
+	"os"
+
+	"github.com/quanttide/qtcloud-provider/internal/store"
+)
 
 // Config 是服务端全部配置。
 type Config struct {
-	Addr string // 监听地址，默认 ":8080"
+	Addr  string       // 监听地址，默认 ":8080"
+	Store store.Config // 持久层：file 驱动本地目录，oss 驱动对象存储
 }
 
-// Load 从环境变量加载配置，缺失时使用默认值。
+// Load 从环境变量加载配置，缺失时使用默认值（开发态：本地 file 驱动）。
 func Load() *Config {
+	driver := getEnv("QTCLOUD_STORE_DRIVER", "file")
 	return &Config{
 		Addr: getEnv("LISTEN_ADDR", ":8080"),
+		Store: store.Config{
+			Driver:          driver,
+			Path:            getEnv("QTCLOUD_STORE_PATH", defaultStorePath(driver)),
+			Endpoint:        getEnv("QTCLOUD_OSS_ENDPOINT", "oss-cn-hangzhou.aliyuncs.com"),
+			AccessKeyID:     getEnv("QTCLOUD_OSS_ACCESS_KEY_ID", ""),
+			AccessKeySecret: getEnv("QTCLOUD_OSS_ACCESS_KEY_SECRET", ""),
+		},
 	}
+}
+
+// defaultStorePath 按驱动给路径默认值：file 驱动默认本地 data 目录，
+// oss 驱动不给默认桶名——桶名猜不出来，缺了就该当场报错而不是写进某个叫 data 的桶。
+func defaultStorePath(driver string) string {
+	if driver == "oss" {
+		return ""
+	}
+	return "data"
 }
 
 func getEnv(key, fallback string) string {

@@ -5,25 +5,37 @@ import (
 	"net/http"
 
 	"github.com/quanttide/qtcloud-provider/internal/config"
+	"github.com/quanttide/qtcloud-provider/internal/store"
 )
 
 func main() {
 	cfg := config.Load()
+
+	st, err := store.New(cfg.Store)
+	if err != nil {
+		log.Fatalf("store: %v", err)
+	}
+	defer st.Close()
+
 	mux := buildRouter(cfg)
-	log.Printf("qtcloud-provider starting on %s", cfg.Addr)
+	log.Printf("qtcloud-provider starting on %s (store driver=%s path=%s)",
+		cfg.Addr, cfg.Store.Driver, cfg.Store.Path)
 	if err := http.ListenAndServe(cfg.Addr, mux); err != nil {
 		log.Fatalf("server error: %v", err)
 	}
 }
 
-// buildRouter 组装路由。当前为服务骨架，仅健康检查；
-// 门户服务端接口（Studio/Site 数据源）按需立项后在此挂载。
+// buildRouter 组装路由。当前为服务骨架，健康检查之外的门户接口按需立项后在此挂载。
+//
+// /healthz 回带当前存储驱动：部署后一眼看出数据落在本地目录还是对象存储，
+// 不必翻日志确认环境变量是否生效。
 func buildRouter(cfg *config.Config) *http.ServeMux {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("ok\n"))
+		w.Write([]byte(`{"status":"ok","driver":"` + cfg.Store.Driver + `"}` + "\n"))
 	})
 
 	return mux
