@@ -220,7 +220,32 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 错误：`404 not_found` 项目不存在。
 
-### 7.2 获取类别
+### 7.2 列出可用类别词表
+
+`GET /projects/{project}/categories/available`
+
+权限：`member`、`admin`、`owner`、管理口令、绑定该项目的 `agent`。
+
+说明：返回结构清单中的全局类别词表，供客户端在项目内启用类别时选择；已启用的类别由客户端自行剔除。
+
+响应 `200`：
+
+```json
+{
+  "project": "demo",
+  "categories": [
+    {
+      "name": "journal",
+      "title": "日志",
+      "description": "按日的工作记录"
+    }
+  ]
+}
+```
+
+错误：`400 tenant_required`；`404 not_found` 项目不存在；`412 metadata_missing` 结构清单不存在。
+
+### 7.3 获取类别
 
 `GET /projects/{project}/categories/{category}`
 
@@ -232,7 +257,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 错误：`404 not_found` 项目不存在，或该项目未启用该类别。
 
-### 7.3 在项目内启用类别
+### 7.4 在项目内启用类别
 
 `PUT /projects/{project}/categories/{category}`
 
@@ -246,7 +271,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 错误：`400 category_unknown`；`404 not_found` 项目不存在；`412 metadata_missing`。
 
-### 7.4 在项目内停用类别
+### 7.5 在项目内停用类别
 
 `DELETE /projects/{project}/categories/{category}`
 

@@ -110,6 +110,7 @@ func (h *ProjectsHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("OPTIONS /projects/{project}", preflight)
 
 	mux.HandleFunc("GET /projects/{project}/categories", h.listCategories)
+	mux.HandleFunc("GET /projects/{project}/categories/available", h.listAvailableCategories)
 	mux.HandleFunc("OPTIONS /projects/{project}/categories", preflight)
 
 	mux.HandleFunc("GET /projects/{project}/categories/{category}", h.getCategory)
@@ -549,6 +550,41 @@ func (h *ProjectsHandler) listCategories(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, r, http.StatusOK, map[string]any{
 		"project":    projectName,
 		"categories": cats,
+	})
+}
+
+func (h *ProjectsHandler) listAvailableCategories(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	p, status, code, msg := h.auth.AuthenticateTenant(r)
+	if status != 0 {
+		writeError(w, r, status, code, msg)
+		return
+	}
+	projectName := r.PathValue("project")
+	if p.IsAgent() && p.Project != projectName {
+		writeError(w, r, http.StatusForbidden, "forbidden", "agent 凭据无权访问该项目")
+		return
+	}
+	if _, err := loadProjectRecord(h.st, p.Tenant, projectName); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
+			return
+		}
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "读取项目失败: "+err.Error())
+		return
+	}
+	md, err := loadMetadata(h.st)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, http.StatusPreconditionFailed, "metadata_missing", "桶里没有 metadata.json")
+			return
+		}
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
+		return
+	}
+	writeJSON(w, r, http.StatusOK, map[string]any{
+		"project":    projectName,
+		"categories": md.Categories,
 	})
 }
 

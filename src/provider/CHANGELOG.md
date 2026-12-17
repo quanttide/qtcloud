@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.0-beta.2] - 2026-12-17
+
+### Added
+
+- 新增 `GET /projects/{project}/categories/available`：向租户成员与绑定项目的 agent 返回全局类别词表，供 Studio 启用分类时选择，不再要求客户端读取仅管理口令可访问的 `/metadata`
+
 ## [0.1.0-beta.1] - 2026-12-17
 
 ### Changed

@@ -266,6 +266,30 @@ func TestAgentTokenEndpointsAndScoping(t *testing.T) {
 	assertErrorCode(t, serveWith(t, mux, http.MethodGet, "/projects/demo", tokResp.Token, nil, ""), http.StatusUnauthorized, "unauthorized")
 }
 
+func TestAvailableCategoriesForTenantMembers(t *testing.T) {
+	mux, _, _ := newTestEnv(t, "qtcloud-provider")
+	seedManifest(t, mux)
+
+	h := map[string]string{"X-Qtcloud-Tenant": "example-tenant"}
+	_ = serveWith(t, mux, http.MethodPost, "/projects", testAdminToken, h, `{"name":"demo","categories":["journal"]}`)
+
+	// 租户成员可读取全局类别词表（Studio 启用分类用）
+	rec := serveWith(t, mux, http.MethodGet, "/projects/demo/categories/available", testAdminToken, h, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET categories/available = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"journal"`) || !strings.Contains(rec.Body.String(), `"profile"`) || !strings.Contains(rec.Body.String(), `"roadmap"`) {
+		t.Errorf("available categories = %s", rec.Body.String())
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "private, no-store" {
+		t.Errorf("Cache-Control = %q, want private, no-store", cc)
+	}
+
+	// 缺租户头回 400 tenant_required；项目不存在回 404 not_found
+	assertErrorCode(t, serveWith(t, mux, http.MethodGet, "/projects/demo/categories/available", testAdminToken, nil, ""), http.StatusBadRequest, "tenant_required")
+	assertErrorCode(t, serveWith(t, mux, http.MethodGet, "/projects/ghost/categories/available", testAdminToken, h, ""), http.StatusNotFound, "not_found")
+}
+
 func TestProjectsCategoriesTenantsEdgeCases(t *testing.T) {
 	mux, st, _ := newTestEnv(t, "qtcloud-provider")
 	seedManifest(t, mux)

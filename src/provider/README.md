@@ -45,6 +45,7 @@ go run ./cmd/server
 | GET / POST | `/projects` | 读：租户成员；写：admin/owner/管理口令 | 列出（`withCounts=1`）或创建项目 |
 | GET / PATCH / DELETE | `/projects/{project}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、修改或删除项目（非空需 `force=1`） |
 | GET | `/projects/{project}/categories` | 租户成员/绑定 agent | 列出项目内已启用类别 |
+| GET | `/projects/{project}/categories/available` | 租户成员/绑定 agent | 列出全局类别词表（供启用分类选择） |
 | GET / PUT / DELETE | `/projects/{project}/categories/{category}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、启用或停用项目类别 |
 | GET | `/projects/{project}/categories/{category}/resources` | 租户成员/绑定 agent | 分页列出资源（`prefix` / `limit` / `cursor`） |
 | GET / PUT / DELETE | `/projects/{project}/categories/{category}/resources/{resource}` | 租户成员/绑定 agent/管理口令 | 读写删资源（支持 `If-Match`、`raw=1`、>1 MiB JSON 回 `413`） |
