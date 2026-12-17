@@ -48,6 +48,28 @@ body {
   opacity: 0.86;
 }
 
+@media (min-width: 768px) {
+  html {
+    font-size: 20PX !important;
+  }
+
+  body {
+    background: #d9d9d9;
+  }
+
+  .qt-page {
+    max-width: 900rpx;
+    margin: 0 auto;
+  }
+
+  .taro-tabbar__tabbar {
+    max-width: 900rpx;
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+  }
+}
+
 .qt-section-title {
   display: block;
   font-size: 28rpx;
