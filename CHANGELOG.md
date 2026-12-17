@@ -17,6 +17,7 @@
 
 ### Changed
 
+- 云 API 文档拆分重写：`docs/api-references/provider.md` 拆为 `provider/`（index、products、projects）三页，按标准 API 参考体例编写（端点、参数、请求/响应、数据模型、错误码），示例全部改用合成数据，不再含实现状态与开发细节；原文件从 git 历史移除
 - 定位明文：职能执行仓（execute / connect）——README 与 AGENTS 补定位节；journal / profile 禁止移入本仓（住主仓库 `data/` 数据层）
 
 ### Removed

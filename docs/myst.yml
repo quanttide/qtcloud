@@ -17,7 +17,9 @@ project:
         - file: dev-guide/provider.md
     - title: API参考
       children:
-        - file: api-references/provider.md
+        - file: api-references/provider/index.md
+        - file: api-references/provider/products.md
+        - file: api-references/provider/projects.md
         - file: api-references/cli.md
 site:
   template: book-theme

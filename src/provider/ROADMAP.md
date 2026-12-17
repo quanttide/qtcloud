@@ -1,7 +1,7 @@
 # provider ROADMAP
 
 qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.0-alpha.4`：`/healthz`、products 组（读）、结构清单读面（`/metadata`、`/metadata/check`）。
-接口面与数据模型以 [云 API](../../docs/api-references/provider.md) 为准，决策以 [provider 决策](../../docs/dev-guide/provider.md) 为准。
+接口面与数据模型以 [云 API](../../docs/api-references/provider/index.md) 为准，决策以 [provider 决策](../../docs/dev-guide/provider.md) 为准。
 
 ## 0.1.0-alpha.4：删掉共享管理员口令那组接口
 
@@ -26,11 +26,11 @@ qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.0-alpha.4`：`/he
 
 | 项 | 对应文档 | 验收 |
 |:---|:---------|:-----|
-| 身份接线 | 云 API「身份：qtcloud-auth 的 API」 | `Authorization` 原样交 `GET /userinfo`（不缓存、不验签）；四类失败映射 401 三码 + 502；`sub` 查 `tenants` 定归属与角色；`X-Qtcloud-Tenant` 三态（唯一 / 未指定 400 / 越权 403） |
-| projects 组随身份放行 | 云 API「projects 组」 | 读面代码从 `fae84e2` 取回，接上凭据后按租户判归属；越租户 403 |
-| 项目令牌 | 云 API「凭据与权限」 | `qtpt_*` 只读写自己项目；`POST/GET/DELETE /projects/{项目}/tokens`；碰桶结构 403 `project_forbidden` |
-| resources 写面 | 云 API「写资源」 | 请求体只 `text/markdown`；整份覆盖 + `If-Match`（409 `etag_mismatch`）、`DELETE` 幂等；写前按 `contents` 判项目与类别（400 `project_unknown` / `category_unknown`） |
-| 审计落对象 | 云 API「审计」 | 跨租户写与令牌写各落 `audit/<YYYY-MM-DD>/<ulid>.json`，`collections` 里登记 `audit` |
+| 身份接线 | 云 API index「认证与租户」 | `Authorization` 原样交 `GET /userinfo`（不缓存、不验签）；四类失败映射 401 三码 + 502；`sub` 查 `tenants` 定归属与角色；`X-Qtcloud-Tenant` 三态（唯一 / 未指定 400 / 越权 403） |
+| projects 组随身份放行 | 云 API projects.md | 读面代码从 `fae84e2` 取回，接上凭据后按租户判归属；越租户 403 |
+| 项目令牌 | 云 API projects.md「项目令牌管理」 | `qtpt_*` 只读写自己项目；`POST/GET/DELETE /projects/{项目}/tokens`；碰桶结构 403 `project_forbidden` |
+| resources 写面 | 云 API projects.md「写入规则」 | 请求体只 `text/markdown`；整份覆盖 + `If-Match`（409 `etag_mismatch`）、`DELETE` 幂等；写前按 `contents` 判项目与类别（400 `project_unknown` / `category_unknown`） |
+| 审计落对象 | provider 决策（docs/dev-guide/provider.md） | 跨租户写与令牌写各落 `audit/<YYYY-MM-DD>/<ulid>.json`，`collections` 里登记 `audit` |
 
 ### 不做
 
