@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [0.1.0-alpha.5] - 2026-12-17
+
+### Added
+- 实现对齐云 API 2.0 的全量数据面能力
+- 补齐 provider 本地鉴权闭环
+
+### Changed
+- 更新 provider README 与 ROADMAP，同步云 API 拆分引用及迭代规划，并合并 alpha.5 与 alpha.6 的规划内容
+
 ## [Unreleased]
 
 ### Added
