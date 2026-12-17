@@ -18,6 +18,10 @@
 
 - 定位明文：职能执行仓（execute / connect）——README 与 AGENTS 补定位节；journal / profile 禁止移入本仓（住主仓库 `data/` 数据层）
 
+### Removed
+
+- `.quanttide/devops/contract.yaml`：scope 注册已过时删除（六个端位与各自部署工作流的映射，`workflow` 本身就是正本）；引用它的三处同步改——`docs/dev-guide/index.md` 的「Scope 注册」一节改成「部署流水线」表（逐条按 workflow 实际触发写，补上原先漏掉的 `cli` 与 `provider`）、`src/cli/skills/qtcloud-devops-release/SKILL.md` 的 scope 表补齐两行
+
 ## [0.1.0-alpha.1] - 2026-08-08
 
 ### Added
