@@ -15,9 +15,9 @@
 ## 本 IaC 范围
 
 - **应用级**（`qtcloud-<env>` 命名）：
-  - `site.tf`：OSS 桶 `qtcloud-site`（桶 + 静态网站托管 + 公共读 + 关闭阻止公共访问）
-  - `studio.tf`：OSS 桶 `qtcloud-studio`（同上）
-  - `lite.tf`：OSS 桶 `qtcloud-lite`（同上）
+  - `site.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-oss-static-site` 模块（桶 `qtcloud-site`）
+  - `studio.tf`：同上（桶 `qtcloud-studio`）
+  - `lite.tf`：同上（桶 `qtcloud-lite`，错误页回退 `index.html`）
   - `provider.tf`：FC 3.0 容器函数 `qtcloud-prod` + 私有桶 `qtcloud-provider` + RAM 角色 + HTTP 触发器
 - **不含** 数据库与 API 网关挂载；CDN / DNS / 证书无组织级 IaC 先例（对齐 qtclass），在控制台配置并记录于本文件
 
@@ -42,7 +42,7 @@
 
 ## 关键操作记录（手动部署踩坑，参考 qtclass）
 
-1. **阻止公共访问**：2023 后新 OSS 桶默认开启"阻止公共访问"，即使 ACL=public-read 匿名访问也返回 `AccessDenied`。已通过 `PutBucketPublicAccessBlock`（`BlockPublicAccess=false`）关闭，并在 `site.tf` / `studio.tf` 固化；如重建桶需注意。
+1. **阻止公共访问**：2023 后新 OSS 桶默认开启"阻止公共访问"，即使 ACL=public-read 匿名访问也返回 `AccessDenied`。已通过 `PutBucketPublicAccessBlock`（`BlockPublicAccess=false`）关闭，并在 `aliyun-oss-static-site` 模块中固化；如重建桶需注意。
 2. **静态网站托管**：桶需配置 `website`（index.html 默认页），否则 CDN 根路径 403。
 3. **CDN 配置**（控制台/CLI 完成，`scripts/configure-cloud-cdn.sh` 固化证书与 DNS）：
    - `AddCdnDomain`：`cloud.quanttide.com`，源站 OSS（**已由 qtcloud-studio 切换为 qtcloud-site**，见上方待执行记录）
@@ -51,6 +51,8 @@
    - DNS：对应子域 CNAME → CDN 生效地址（如 `cloud.quanttide.com.w.kunlunaq.com`）
 
 ## 使用
+
+静态站桶引用 [quanttide-terraform-toolkit](https://github.com/quanttide/quanttide-terraform-toolkit) 的 `aliyun-oss-static-site` 模块（固定 tag `aliyun-oss-static-site/v0.1.0`）。`moved.tf` 保留旧资源地址到模块地址的映射，迁移时不销毁重建桶。
 
 ```sh
 terraform init \
