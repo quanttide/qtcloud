@@ -76,11 +76,26 @@ class ProviderProjectRepository extends ProjectRepository {
     required this.baseUrl,
     http.Client? client,
     this.authorization,
+    this.authorizationProvider,
+    this.onUnauthorized,
   }) : _client = client ?? http.Client();
 
   final String baseUrl;
   final String? authorization;
+  final String? Function()? authorizationProvider;
+  final void Function()? onUnauthorized;
   final http.Client _client;
+
+  String? get _authorizationHeader {
+    final provided = authorizationProvider?.call();
+    if (provided != null && provided.isNotEmpty) {
+      return provided;
+    }
+    if (authorization != null && authorization!.isNotEmpty) {
+      return authorization;
+    }
+    return null;
+  }
 
   Uri _uri(String path, [Map<String, String>? query]) {
     final normalized = baseUrl.replaceAll(RegExp(r'/+$'), '');
@@ -97,8 +112,7 @@ class ProviderProjectRepository extends ProjectRepository {
     String? ifMatch,
   }) {
     return {
-      if (authorization != null && authorization!.isNotEmpty)
-        'Authorization': authorization!,
+      'Authorization': ?_authorizationHeader,
       if (organizationId != null && organizationId.isNotEmpty)
         'X-Qtcloud-Tenant': organizationId,
       'Content-Type': ?contentType,
@@ -127,6 +141,9 @@ class ProviderProjectRepository extends ProjectRepository {
 
   void _expectStatus(http.Response response, Set<int> expected, String action) {
     if (!expected.contains(response.statusCode)) {
+      if (response.statusCode == 401) {
+        onUnauthorized?.call();
+      }
       throw repositoryExceptionForStatus(response.statusCode, action: action);
     }
   }

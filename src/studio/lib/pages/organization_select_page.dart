@@ -17,10 +17,12 @@ class OrganizationSelectPage extends StatefulWidget {
     super.key,
     required this.organizationRepository,
     required this.openUrl,
+    this.onLogout,
   });
 
   final OrganizationRepository organizationRepository;
   final UrlOpener openUrl;
+  final VoidCallback? onLogout;
 
   @override
   State<OrganizationSelectPage> createState() => _OrganizationSelectPageState();
@@ -49,6 +51,7 @@ class _OrganizationSelectPageState extends State<OrganizationSelectPage> {
           AppHeader(
             onGoHome: () => context.go(AppRoutes.home),
             openUrl: widget.openUrl,
+            onLogout: widget.onLogout,
           ),
           Expanded(
             child: FutureBuilder<List<Organization>>(

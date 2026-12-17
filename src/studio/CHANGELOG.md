@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## [0.1.0-beta.2] - 2026-12-17
+
+### Added
+
+- **接入量潮账号登录**：未登录时展示登录页，提交账号密码调用身份云 `POST /oauth/token`（`grant_type=password`），成功后令牌写入浏览器本地存储，Provider 请求携带 `Authorization: Bearer <token>`；个人菜单提供“退出登录”
+- 401 统一视为登录失效：数据层清除本地令牌并回到登录页，提示“登录状态已失效，请重新登录后再试。”，不再展示原始错误
+
+### Changed
+
+- 构建参数由过渡用的 `QTCLOUD_API_TOKEN` 改为 `QTCLOUD_AUTH_BASE`（身份云基址），部署工作流同步更新
+- README、ROADMAP 与开发者设计的当前版本同步为 `0.1.0-beta.2`
+
 ## [0.1.0-beta.1] - 2026-12-17
 
 ### Fixed

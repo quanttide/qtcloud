@@ -15,6 +15,7 @@ class AppHeader extends StatelessWidget {
     this.organizations = const [],
     this.onSelectOrganization,
     this.leading,
+    this.onLogout,
   });
 
   final VoidCallback onGoHome;
@@ -23,6 +24,7 @@ class AppHeader extends StatelessWidget {
   final List<Organization> organizations;
   final ValueChanged<Organization>? onSelectOrganization;
   final Widget? leading;
+  final VoidCallback? onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +96,7 @@ class AppHeader extends StatelessWidget {
           ] else
             const Spacer(),
           const SizedBox(width: 8),
-          _PersonalMenu(openUrl: openUrl),
+          _PersonalMenu(openUrl: openUrl, onLogout: onLogout),
         ],
       ),
     );
@@ -102,9 +104,10 @@ class AppHeader extends StatelessWidget {
 }
 
 class _PersonalMenu extends StatelessWidget {
-  const _PersonalMenu({required this.openUrl});
+  const _PersonalMenu({required this.openUrl, this.onLogout});
 
   final UrlOpener openUrl;
+  final VoidCallback? onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -116,20 +119,22 @@ class _PersonalMenu extends StatelessWidget {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('已在新标签页打开身份云 Lite 查看个人账号')),
           );
+        } else if (value == 'logout') {
+          onLogout?.call();
         }
       },
-      itemBuilder: (context) => const [
-        PopupMenuItem<String>(
+      itemBuilder: (context) => [
+        const PopupMenuItem<String>(
           value: 'account',
           child: Text('个人账号', style: TextStyle(fontSize: 14)),
         ),
-        PopupMenuItem<String>(
-          enabled: false,
-          child: Text(
-            '登录态待接入（演示模式）',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        if (onLogout != null) ...const [
+          PopupMenuDivider(),
+          PopupMenuItem<String>(
+            value: 'logout',
+            child: Text('退出登录', style: TextStyle(fontSize: 14)),
           ),
-        ),
+        ],
       ],
       child: const Padding(
         padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),

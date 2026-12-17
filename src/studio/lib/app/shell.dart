@@ -25,6 +25,7 @@ class AppShell extends StatefulWidget {
     required this.currentPath,
     required this.organizationRepository,
     required this.openUrl,
+    required this.onLogout,
     required this.child,
   });
 
@@ -32,6 +33,7 @@ class AppShell extends StatefulWidget {
   final String currentPath;
   final OrganizationRepository organizationRepository;
   final UrlOpener openUrl;
+  final VoidCallback onLogout;
   final Widget child;
 
   @override
@@ -99,6 +101,7 @@ class _AppShellState extends State<AppShell> {
                 AppHeader(
                   onGoHome: () => context.go(AppRoutes.home),
                   openUrl: widget.openUrl,
+                  onLogout: widget.onLogout,
                 ),
                 const Expanded(child: AppLoadingView(message: '正在加载组织…')),
               ],
@@ -112,6 +115,7 @@ class _AppShellState extends State<AppShell> {
                 AppHeader(
                   onGoHome: () => context.go(AppRoutes.home),
                   openUrl: widget.openUrl,
+                  onLogout: widget.onLogout,
                 ),
                 Expanded(
                   child: AppErrorView(
@@ -132,6 +136,7 @@ class _AppShellState extends State<AppShell> {
                 AppHeader(
                   onGoHome: () => context.go(AppRoutes.home),
                   openUrl: widget.openUrl,
+                  onLogout: widget.onLogout,
                 ),
                 const Expanded(child: AppLoadingView(message: '正在加载组织…')),
               ],
@@ -165,6 +170,7 @@ class _AppShellState extends State<AppShell> {
               AppHeader(
                 onGoHome: () => context.go(AppRoutes.home),
                 openUrl: widget.openUrl,
+                onLogout: widget.onLogout,
                 currentOrganization: data.organization,
                 organizations: data.organizations,
                 onSelectOrganization: (organization) =>

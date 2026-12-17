@@ -26,6 +26,7 @@ GoRouter createRouter({
   required ProjectRepository projectRepository,
   required ProductRepository productRepository,
   required UrlOpener openUrl,
+  required VoidCallback onLogout,
 }) {
   return GoRouter(
     initialLocation: AppRoutes.home,
@@ -40,6 +41,7 @@ GoRouter createRouter({
         builder: (context, state) => OrganizationSelectPage(
           organizationRepository: organizationRepository,
           openUrl: openUrl,
+          onLogout: onLogout,
         ),
       ),
       ShellRoute(
@@ -50,6 +52,7 @@ GoRouter createRouter({
             currentPath: state.uri.path,
             organizationRepository: organizationRepository,
             openUrl: openUrl,
+            onLogout: onLogout,
             child: child,
           );
         },

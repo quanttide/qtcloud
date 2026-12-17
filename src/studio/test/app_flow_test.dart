@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qtcloud_studio/app/app.dart';
+import 'package:qtcloud_studio/app/auth_controller.dart';
+import 'package:qtcloud_studio/data/auth_repository.dart';
 import 'package:qtcloud_studio/data/product_repository.dart';
 import 'package:qtcloud_studio/data/project_repository.dart';
 import 'package:qtcloud_studio/data/repository_exception.dart';
 import 'package:qtcloud_studio/data/organization_repository.dart';
+import 'package:qtcloud_studio/data/session_store.dart';
 import 'package:qtcloud_studio/models/organization.dart';
 import 'package:qtcloud_studio/widgets/app_sidebar.dart';
 
@@ -54,6 +57,30 @@ class _ThrowingOrganizationRepository extends OrganizationRepository {
   }
 }
 
+class _FakeAuthRepository implements AuthRepository {
+  _FakeAuthRepository({this.error});
+
+  final AuthException? error;
+  String? lastUsername;
+  String? lastPassword;
+
+  @override
+  Future<String> login({
+    required String username,
+    required String password,
+  }) async {
+    lastUsername = username;
+    lastPassword = password;
+    if (error != null) {
+      throw error!;
+    }
+    return 'login-token';
+  }
+}
+
+AuthController _authenticatedController() =>
+    AuthController(store: MemorySessionStore('test-token'));
+
 class _ControlledOrganizationRepository extends OrganizationRepository {
   final Completer<List<Organization>> completer =
       Completer<List<Organization>>();
@@ -74,6 +101,8 @@ Future<List<String>> _pumpApp(
   OrganizationRepository? organizationRepository,
   ProjectRepository? projectRepository,
   ProductRepository? productRepository,
+  AuthRepository? authRepository,
+  AuthController? authController,
 }) async {
   final opened = <String>[];
   await tester.pumpWidget(
@@ -82,6 +111,8 @@ Future<List<String>> _pumpApp(
           organizationRepository ?? FakeOrganizationRepository(),
       projectRepository: projectRepository ?? FakeProjectRepository(),
       productRepository: productRepository ?? FakeProductRepository(),
+      authRepository: authRepository ?? _FakeAuthRepository(),
+      authController: authController ?? _authenticatedController(),
       urlOpener: opened.add,
     ),
   );
@@ -109,6 +140,54 @@ Finder _sidebarText(String label) {
 }
 
 void main() {
+  testWidgets('未登录展示登录页，登录成功进入组织页', (tester) async {
+    final authRepository = _FakeAuthRepository();
+    await _pumpApp(
+      tester,
+      authRepository: authRepository,
+      authController: AuthController(store: MemorySessionStore()),
+    );
+
+    expect(find.text('登录工作台'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('loginUsernameField')),
+      ' alice ',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('loginPasswordField')),
+      'secret',
+    );
+    await tester.tap(find.byKey(const ValueKey('loginSubmitButton')));
+    await tester.pumpAndSettle();
+
+    expect(authRepository.lastUsername, 'alice');
+    expect(authRepository.lastPassword, 'secret');
+    expect(find.text('选择组织'), findsOneWidget);
+  });
+
+  testWidgets('登录失败展示可读提示', (tester) async {
+    await _pumpApp(
+      tester,
+      authRepository: _FakeAuthRepository(
+        error: const AuthException('账号或密码不正确，或账号已停用。'),
+      ),
+      authController: AuthController(store: MemorySessionStore()),
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey('loginUsernameField')),
+      'alice',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('loginPasswordField')),
+      'wrong',
+    );
+    await tester.tap(find.byKey(const ValueKey('loginSubmitButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('账号或密码不正确，或账号已停用。'), findsOneWidget);
+  });
+
   testWidgets('多组织进入组织选择页', (tester) async {
     await _pumpApp(tester);
 
@@ -154,6 +233,8 @@ void main() {
         organizationRepository: repository,
         projectRepository: FakeProjectRepository(),
         productRepository: FakeProductRepository(),
+        authRepository: _FakeAuthRepository(),
+        authController: _authenticatedController(),
       ),
     );
     await tester.pump();
@@ -395,18 +476,27 @@ void main() {
     expect(find.text('身份云套件'), findsNothing);
   });
 
-  testWidgets('个人菜单跳转身份云 Lite 并诚实标注登录态未接入', (tester) async {
-    final opened = await _pumpApp(tester);
+  testWidgets('个人菜单跳转身份云 Lite 并可退出登录', (tester) async {
+    final authController = _authenticatedController();
+    final opened = await _pumpApp(tester, authController: authController);
 
     await tester.tap(find.byTooltip('个人菜单'));
     await tester.pumpAndSettle();
-    expect(find.text('登录态待接入（演示模式）'), findsOneWidget);
+    expect(find.text('退出登录'), findsOneWidget);
 
     await tester.tap(find.text('个人账号'));
     await tester.pumpAndSettle();
 
     expect(opened, ['https://lite.auth.cloud.quanttide.com/']);
     expect(find.text('已在新标签页打开身份云 Lite 查看个人账号'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('个人菜单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('退出登录'));
+    await tester.pumpAndSettle();
+
+    expect(authController.isAuthenticated, isFalse);
+    expect(find.text('登录工作台'), findsOneWidget);
   });
 
   testWidgets('窄屏隐藏侧边栏并可从抽屉导航', (tester) async {

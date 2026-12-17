@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:qtcloud_studio/data/auth_repository.dart';
 import 'package:qtcloud_studio/data/product_repository.dart';
 import 'package:qtcloud_studio/data/project_repository.dart';
 import 'package:qtcloud_studio/data/repository_exception.dart';
@@ -435,6 +436,22 @@ void main() {
       }
     });
 
+    test('401 触发会话失效回调', () async {
+      var expired = 0;
+      final repository = ProviderOrganizationRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient(
+          (request) async => _jsonResponse({'error': 'x'}, 401),
+        ),
+        onUnauthorized: () => expired++,
+      );
+      await expectLater(
+        repository.listOrganizations(),
+        throwsA(isA<RepositoryException>()),
+      );
+      expect(expired, 1);
+    });
+
     test('未知异常折叠为通用提示', () {
       expect(
         repositoryErrorMessage(StateError('raw internals')),
@@ -442,6 +459,53 @@ void main() {
       );
       expect(repositoryErrorMessage(Exception('boom')), '操作未能完成，请稍后重试。');
       expect(repositoryErrorMessage(null), '操作未能完成，请稍后重试。');
+    });
+  });
+
+  group('ProviderAuthRepository', () {
+    test('密码登录提交表单并返回令牌', () async {
+      late http.Request captured;
+      final repository = ProviderAuthRepository(
+        baseUrl: 'https://auth.example.com/',
+        client: MockClient((request) async {
+          captured = request;
+          return _jsonResponse({'access_token': 'jwt-token'}, 200);
+        }),
+      );
+
+      final token = await repository.login(
+        username: 'alice',
+        password: 'secret',
+      );
+      expect(token, 'jwt-token');
+      expect(captured.url.toString(), 'https://auth.example.com/oauth/token');
+      expect(
+        captured.headers['Content-Type'],
+        startsWith('application/x-www-form-urlencoded'),
+      );
+      expect(captured.body, contains('grant_type=password'));
+      expect(captured.body, contains('username=alice'));
+    });
+
+    test('登录失败给出可读提示且不泄露响应原文', () async {
+      final repository = ProviderAuthRepository(
+        baseUrl: 'https://auth.example.com',
+        client: MockClient(
+          (request) async => _jsonResponse({
+            'error': 'invalid_grant',
+            'error_description': 'raw upstream detail',
+          }, 400),
+        ),
+      );
+      try {
+        await repository.login(username: 'alice', password: 'wrong');
+        fail('应当抛出 AuthException');
+      } on AuthException catch (error) {
+        expect(error.message, contains('账号或密码不正确'));
+        expect(error.message, isNot(contains('invalid_grant')));
+        expect(error.message, isNot(contains('raw upstream detail')));
+        expect(error.message, isNot(contains('400')));
+      }
     });
   });
 }

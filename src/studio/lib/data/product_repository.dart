@@ -18,21 +18,33 @@ class ProviderProductRepository extends ProductRepository {
     required this.baseUrl,
     http.Client? client,
     this.authorization,
+    this.authorizationProvider,
+    this.onUnauthorized,
   }) : _client = client ?? http.Client();
 
   final String baseUrl;
   final String? authorization;
+  final String? Function()? authorizationProvider;
+  final void Function()? onUnauthorized;
   final http.Client _client;
+
+  String? get _authorizationHeader {
+    final provided = authorizationProvider?.call();
+    if (provided != null && provided.isNotEmpty) {
+      return provided;
+    }
+    if (authorization != null && authorization!.isNotEmpty) {
+      return authorization;
+    }
+    return null;
+  }
 
   Uri _uri(String path) {
     final normalized = baseUrl.replaceAll(RegExp(r'/+$'), '');
     return Uri.parse('$normalized$path');
   }
 
-  Map<String, String> get _headers => {
-    if (authorization != null && authorization!.isNotEmpty)
-      'Authorization': authorization!,
-  };
+  Map<String, String> get _headers => {'Authorization': ?_authorizationHeader};
 
   @override
   Future<List<Product>> listProducts(String organizationId) async {
@@ -46,6 +58,9 @@ class ProviderProductRepository extends ProductRepository {
       throw repositoryExceptionFromError(error, action: '获取产品入口');
     }
     if (response.statusCode != 200) {
+      if (response.statusCode == 401) {
+        onUnauthorized?.call();
+      }
       throw repositoryExceptionForStatus(response.statusCode, action: '获取产品入口');
     }
     final Object? decoded;
