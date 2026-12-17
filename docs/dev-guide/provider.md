@@ -10,7 +10,7 @@
 
 ```
 <租户>/<项目>/<类别>/<文件名>
-quanttide-founder/hermes/journal/2026-12-17-session-3f6c64e6.md
+<租户>/<项目>/<类别>/<日期>-<会话>.md
 ```
 
 这套结构目前是**手工建的**——目录对象（以 `/` 结尾的 0 字节对象）由人用 `ossutil mkdir` 建；桶根的 `metadata.json` 记着现有结构（层级含义、租户清单、已落地的类别与对象数）。
@@ -54,6 +54,6 @@ quanttide-founder/hermes/journal/2026-12-17-session-3f6c64e6.md
 
 ## 相关
 
-- 接口面与数据模型：[云 API](../api-references/provider.md)——products 组（门户入口清单，已实现）与 projects 组（租户内容，`/projects/{项目}/categories/{类别}/resources/{资源}`），以及「结构清单」一节（`/metadata*`）
+- 接口面与数据模型：[云 API](../api-references/provider/index.md)（基址、认证与租户、结构清单 `/metadata*`）——[products 组](../api-references/provider/products.md)（门户入口清单）与 [projects 组](../api-references/provider/projects.md)（租户内容，`/projects/{项目}/categories/{类别}/resources/{资源}`，规划中）
 - 命令行用法：[命令行参考](../api-references/cli.md)
 - 桶与部署：`manifests/terraform/provider.tf`、`.github/workflows/deploy-provider.yml`
