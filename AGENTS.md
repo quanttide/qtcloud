@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓库是量潮云产品仓库：DevOps CLI（`src/cli`）、成员被动端（`src/lite`）、门户（`src/site`）、CoWork 工作台（`src/studio`）、服务端骨架（`src/provider`）、原型（`examples/`）。通用协作约定与 SKILL 索引见 `.agents/README.md` 与主仓库 `AGENTS.md`。
+本仓库是量潮云产品仓库：DevOps CLI（`src/cli`）、成员被动端（`src/lite`）、门户（`src/site`）、CoWork 工作台（`src/studio`）、服务端骨架（`src/provider`）、原型（`examples/`）。通用协作约定与 SKILL 索引见主仓库 `AGENTS.md`；skill 正本在各职能仓（如 `qtcloud-devops` 的 `assets/skills/`），仓内那份 `.agents/skills/` 副本 2026-12-17 已删。
 
 ## 定位：职能执行仓
 
