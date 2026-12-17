@@ -2,7 +2,7 @@
 
 量潮云工作台（Flutter Web）：以 Organization（组织）为第一层组织单位的云管理工作台。
 
-**当前状态：`0.1.0-beta.2`（组织内的项目看板与产品看板）。** 未登录时进入登录页，使用量潮账号（手机号 / 邮箱 / 用户名与密码）登录后访问工作台；根路径按可访问组织数量分流；进入组织后提供概览、项目看板、产品看板与设置页面。项目支持列表、新建、详情、分类启停、资源分页与 Markdown 编辑（乐观锁）；产品看板读取 Provider 产品入口清单（`surface=studio`）。数据全部来自 Provider 云 API，访问令牌来自身份云 OAuth 密码登录（`POST /oauth/token`）。
+**当前状态：`0.1.0-beta.3`（组织内的项目看板与产品看板）。** 未登录时进入登录页，使用量潮账号（手机号 / 邮箱 / 用户名与密码）登录后访问工作台；根路径按可访问组织数量分流；进入组织后提供概览、项目看板、产品看板与设置页面。项目支持列表、新建、详情、分类启停、资源分页与 Markdown 编辑（乐观锁）；产品看板读取 Provider 产品入口清单（`surface=studio`）。数据全部来自 Provider 云 API，访问令牌来自身份云 OAuth 密码登录（`POST /oauth/token`）。
 
 页面描述见 [Studio 接口参考](../../docs/api-references/studio.md)，开发者设计与路线见 [Studio 开发者设计](../../docs/dev-guide/studio.md) 与 [ROADMAP](ROADMAP.md)；交互评判原则见仓库根 `AGENTS.md`。
 

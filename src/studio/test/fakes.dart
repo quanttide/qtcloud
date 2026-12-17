@@ -257,7 +257,10 @@ class FakeProjectRepository extends ProjectRepository {
   }
 
   @override
-  Future<List<CategoryVocabulary>> listCategoryVocabulary() async {
+  Future<List<CategoryVocabulary>> listCategoryVocabulary(
+    String organizationId,
+    String projectName,
+  ) async {
     return _vocabulary;
   }
 

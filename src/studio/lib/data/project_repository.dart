@@ -31,7 +31,10 @@ abstract class ProjectRepository {
     String projectName,
   );
 
-  Future<List<CategoryVocabulary>> listCategoryVocabulary();
+  Future<List<CategoryVocabulary>> listCategoryVocabulary(
+    String organizationId,
+    String projectName,
+  );
 
   Future<Category> enableCategory(
     String organizationId,
@@ -249,15 +252,23 @@ class ProviderProjectRepository extends ProjectRepository {
   }
 
   @override
-  Future<List<CategoryVocabulary>> listCategoryVocabulary() async {
+  Future<List<CategoryVocabulary>> listCategoryVocabulary(
+    String organizationId,
+    String projectName,
+  ) async {
     final response = await _send(
-      '获取结构清单',
-      () => _client.get(_uri('/metadata'), headers: _headers(null)),
+      '获取类别词表',
+      () => _client.get(
+        _uri(
+          '/projects/${Uri.encodeComponent(projectName)}/categories/available',
+        ),
+        headers: _headers(organizationId),
+      ),
     );
-    _expectStatus(response, {200}, '获取结构清单');
-    final decoded = _decode(response, '获取结构清单');
+    _expectStatus(response, {200}, '获取类别词表');
+    final decoded = _decode(response, '获取类别词表');
     if (decoded is! Map<String, dynamic> || decoded['categories'] is! List) {
-      throw repositoryMalformedError(action: '获取结构清单');
+      throw repositoryMalformedError(action: '获取类别词表');
     }
     return (decoded['categories'] as List)
         .whereType<Map<String, dynamic>>()

@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [0.1.0-beta.3] - 2026-12-17
+
+### Fixed
+
+- 修复登录后进入项目分类页报“加载分类失败”：类别词表改读 `GET /projects/{project}/categories/available`，不再以身份云令牌访问仅管理口令可读的 `/metadata`
+
+### Changed
+
+- README、ROADMAP 与开发者设计的当前版本同步为 `0.1.0-beta.3`
+
 ## [0.1.0-beta.2] - 2026-12-17
 
 ### Added

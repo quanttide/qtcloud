@@ -88,7 +88,10 @@ class _CategoriesContentState extends State<_CategoriesContent> {
         widget.organizationId,
         widget.projectName,
       ),
-      widget.projectRepository.listCategoryVocabulary(),
+      widget.projectRepository.listCategoryVocabulary(
+        widget.organizationId,
+        widget.projectName,
+      ),
     ]);
     return _CategoriesData(
       categories: results[0] as List<Category>,

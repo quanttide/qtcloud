@@ -110,7 +110,7 @@ void main() {
         baseUrl: 'https://provider.example.com',
         client: MockClient((request) async {
           requests.add('${request.method} ${request.url.path}');
-          if (request.url.path == '/metadata') {
+          if (request.url.path.endsWith('/categories/available')) {
             return _jsonResponse({
               'categories': [
                 {'name': 'docs', 'title': '文档', 'description': '产品文档'},
@@ -149,7 +149,10 @@ void main() {
       expect(categories.single.resourceCount, 6);
       expect(requests.first, 'GET /projects/identity/categories');
 
-      final vocabulary = await repository.listCategoryVocabulary();
+      final vocabulary = await repository.listCategoryVocabulary(
+        'example-tenant',
+        'identity',
+      );
       expect(vocabulary.single.name, 'docs');
 
       final enabled = await repository.enableCategory(
