@@ -1,19 +1,23 @@
 package handler
 
-// 结构清单（桶根 metadata.json）的读面。
+// 结构清单（桶根 metadata.json）v2.0 管理面。
 //
-// 清单是桶内结构的唯一正本，由人写进桶（`ossutil cp` 手改），provider 只读它：
-// 端点 GET /metadata（读本体）、GET /metadata/check（清单 vs 桶内实际前缀）。
-// 上一版的 PUT /metadata 与 POST /metadata/apply 已删——改桶结构的权限不该挂在一个
-// 共享管理员口令上；要改结构就人手改桶里的 metadata.json，改完用 check 验。
+// 清单是桶内结构的唯一正本（期望状态），由管理口令读写与收敛：
+//   - GET  /metadata        读清单本体
+//   - GET  /metadata/check  清单 vs 桶内实际前缀比对
+//   - PUT  /metadata        更新清单（7 条校验）
+//   - POST /metadata/apply  按清单补齐缺失目录对象（只增不删、幂等）
 
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"sort"
 	"strings"
 
+	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/store"
 )
 
@@ -30,7 +34,15 @@ type Level struct {
 	Meaning string `json:"meaning"`
 }
 
-// Collection 是不属于三级结构的平台级集合（products、audit、tenants 这类）。
+// CategoryVocabulary 是结构清单里的全局类别词条。
+type CategoryVocabulary struct {
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+}
+
+// Collection 是不属于三级结构的平台级集合（products、projects、tenants、audit 这类），
+// 保留 kind / owner / note / status 等可选扩展字段透传。
 type Collection struct {
 	Name   string  `json:"name"`
 	Kind   string  `json:"kind,omitempty"`
@@ -41,93 +53,251 @@ type Collection struct {
 	Status string  `json:"status,omitempty"`
 }
 
-// Metadata 是清单里参与判定的那部分；其余字段原样透传、不参与判定也不丢弃。
+// Metadata 是 v2.0 结构清单对象。
 type Metadata struct {
-	Schema      string         `json:"schema"`
-	Bucket      string         `json:"bucket"`
-	PathRule    string         `json:"path_rule"`
-	Levels      []Level        `json:"levels"`
-	Collections []Collection   `json:"collections,omitempty"`
-	Contents    map[string]any `json:"contents,omitempty"`
+	Schema      string               `json:"schema"`
+	Bucket      string               `json:"bucket"`
+	PathRule    string               `json:"path_rule"`
+	Levels      []Level              `json:"levels"`
+	Categories  []CategoryVocabulary `json:"categories"`
+	Collections []Collection         `json:"collections,omitempty"`
 }
 
 // MetadataHandler 是清单的 HTTP 处理器。
 type MetadataHandler struct {
-	st         store.Store
-	adminToken string
-	// bucket 是当前桶名（oss 驱动下非空），用来校验清单里的 bucket 字段。
+	st     store.Store
 	bucket string
+	auth   *Auth
+	audit  *auth.AuditLogger
 }
 
 // NewMetadata 构造处理器。bucket 为空时不校验 bucket 字段（file 驱动没有桶名）。
-func NewMetadata(st store.Store, bucket string) *MetadataHandler {
-	return &MetadataHandler{st: st, bucket: bucket}
+func NewMetadata(st store.Store, bucket string, authenticator *Auth, audit *auth.AuditLogger) *MetadataHandler {
+	return &MetadataHandler{st: st, bucket: bucket, auth: authenticator, audit: audit}
 }
 
-// Register 挂载四个端点。
+// Register 挂载四个清单端点。
 func (h *MetadataHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /metadata", h.read)
 	mux.HandleFunc("GET /metadata/check", h.check)
+	mux.HandleFunc("PUT /metadata", h.update)
+	mux.HandleFunc("POST /metadata/apply", h.apply)
 }
 
 // read 回清单本体；桶里没有这份对象回 404，不拿空对象冒充。
 func (h *MetadataHandler) read(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "public, max-age=60")
+	if _, status, code, msg := h.auth.AuthenticateAdmin(r); status != 0 {
+		writeError(w, r, status, code, msg)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	raw, err := h.st.GetObject(metadataKey)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, "桶里没有 metadata.json")
+			writeError(w, r, http.StatusNotFound, "not_found", "桶里没有 metadata.json")
 			return
 		}
-		writeError(w, r, http.StatusInternalServerError, "读结构清单失败: "+err.Error())
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
 		return
 	}
-	writeRaw(w, r, http.StatusOK, raw)
+	writeRaw(w, r, http.StatusOK, "application/json; charset=utf-8", raw)
 }
 
-// check 把清单与桶里实际存在的顶层前缀逐层比对。不缓存——它的价值就是当下那一刻。
+// check 把清单与桶里实际存在的前缀逐层比对。不缓存——它的价值就是当下那一刻。
 func (h *MetadataHandler) check(w http.ResponseWriter, r *http.Request) {
+	if _, status, code, msg := h.auth.AuthenticateAdmin(r); status != 0 {
+		writeError(w, r, status, code, msg)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	md, raw, err := h.load()
+	md, err := h.load()
 	if err != nil {
 		h.loadError(w, r, err)
 		return
 	}
-	_ = raw
-	actual, err := h.actualPrefixes()
+	expected, actual, err := h.compare(md)
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "列桶内前缀失败: "+err.Error())
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "比对桶内前缀失败: "+err.Error())
 		return
 	}
-	expected := expectedPrefixes(md)
 	res := diffPrefixes(expected, actual)
 	writeJSON(w, r, http.StatusOK, res)
 }
 
-// load 读清单并解析；ErrNotFound 透传，由调用方决定 404 还是 412。
-func (h *MetadataHandler) load() (*Metadata, []byte, error) {
-	raw, err := h.st.GetObject(metadataKey)
-	if err != nil {
-		return nil, nil, err
-	}
-	md, err := decodeMetadata(raw)
-	if err != nil {
-		return nil, raw, err
-	}
-	return md, raw, nil
-}
-
-// loadError 把 load 的错误翻成响应。
-func (h *MetadataHandler) loadError(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, r, http.StatusNotFound, "桶里没有 metadata.json")
+// update 校验并写入完整 Metadata 对象（7 条校验，任一不过 400 且不落库）。
+func (h *MetadataHandler) update(w http.ResponseWriter, r *http.Request) {
+	p, status, code, msg := h.auth.AuthenticateAdmin(r)
+	if status != 0 {
+		writeError(w, r, status, code, msg)
 		return
 	}
-	writeError(w, r, http.StatusInternalServerError, "读结构清单失败: "+err.Error())
+	w.Header().Set("Cache-Control", "no-store")
+
+	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	if err != nil {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "读取请求体失败")
+		return
+	}
+	var md Metadata
+	if err := json.Unmarshal(body, &md); err != nil {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 Metadata JSON")
+		return
+	}
+	if err := h.validate(&md); err != nil {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+
+	normalized, err := json.MarshalIndent(md, "", "  ")
+	if err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "序列化清单失败")
+		return
+	}
+	if err := h.st.PutObject(metadataKey, normalized); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "写入结构清单失败: "+err.Error())
+		return
+	}
+	h.audit.Record(r.Context(), auth.AuditEntry{
+		Actor:  p.Actor(),
+		Action: "metadata.put",
+		Status: http.StatusOK,
+	})
+	writeJSON(w, r, http.StatusOK, md)
 }
 
-// decodeMetadata 解析清单；格式错与校验错都归 400。
-func decodeMetadata(raw []byte) (*Metadata, error) {
+// apply 为每个已启用类别的项目与登记集合补齐缺失的目录对象。只增不删，幂等。
+func (h *MetadataHandler) apply(w http.ResponseWriter, r *http.Request) {
+	p, status, code, msg := h.auth.AuthenticateAdmin(r)
+	if status != 0 {
+		writeError(w, r, status, code, msg)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+
+	md, err := h.load()
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, http.StatusPreconditionFailed, "metadata_missing", "桶里没有 metadata.json")
+			return
+		}
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
+		return
+	}
+
+	expected, actual, err := h.compare(md)
+	if err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "比对桶内前缀失败: "+err.Error())
+		return
+	}
+
+	applied := make([]string, 0)
+	unchanged := 0
+	for _, prefix := range expected {
+		if _, ok := actual[prefix]; ok {
+			unchanged++
+			continue
+		}
+		if err := h.st.PutObject(prefix, nil); err != nil {
+			writeError(w, r, http.StatusInternalServerError, "internal_error", "补齐目录对象失败: "+err.Error())
+			return
+		}
+		applied = append(applied, prefix)
+	}
+
+	unexpected := make([]string, 0)
+	for prefix := range actual {
+		if !containsString(expected, prefix) {
+			unexpected = append(unexpected, prefix)
+		}
+	}
+	sort.Strings(unexpected)
+
+	h.audit.Record(r.Context(), auth.AuditEntry{
+		Actor:  p.Actor(),
+		Action: "metadata.apply",
+		Status: http.StatusOK,
+	})
+	writeJSON(w, r, http.StatusOK, ApplyResult{
+		Applied:    applied,
+		Unchanged:  unchanged,
+		Unexpected: unexpected,
+	})
+}
+
+// validate 执行云 API 第 9.3 节的 7 条清单校验规则。
+func (h *MetadataHandler) validate(md *Metadata) error {
+	if md.Schema != schemaVersion {
+		return fmt.Errorf("schema 必须为 %s", schemaVersion)
+	}
+	if h.bucket != "" {
+		if md.Bucket != h.bucket {
+			return fmt.Errorf("bucket 必须与当前桶一致（%s）", h.bucket)
+		}
+	} else if strings.TrimSpace(md.Bucket) == "" {
+		return errors.New("bucket 不能为空")
+	}
+
+	if len(md.Levels) == 0 {
+		return errors.New("levels 不能为空")
+	}
+	segments := strings.Split(md.PathRule, "/")
+	if len(segments) != len(md.Levels) {
+		return fmt.Errorf("path_rule 段数（%d）必须等于 levels 条数（%d）", len(segments), len(md.Levels))
+	}
+	for _, seg := range segments {
+		if strings.TrimSpace(seg) == "" {
+			return errors.New("path_rule 不能包含空段")
+		}
+	}
+	for i, lv := range md.Levels {
+		if lv.Level != i+1 {
+			return fmt.Errorf("levels[%d].level 必须为 %d", i, i+1)
+		}
+		if strings.TrimSpace(lv.Unit) == "" {
+			return fmt.Errorf("levels[%d].unit 不能为空", i)
+		}
+	}
+
+	vocab := make(map[string]struct{}, len(md.Categories))
+	for i, cat := range md.Categories {
+		if !validName(cat.Name) {
+			return fmt.Errorf("categories[%d].name 不合法: %q", i, cat.Name)
+		}
+		if strings.TrimSpace(cat.Title) == "" {
+			return fmt.Errorf("categories[%d].title 不能为空", i)
+		}
+		if _, dup := vocab[cat.Name]; dup {
+			return fmt.Errorf("categories[%d].name 重复: %q", i, cat.Name)
+		}
+		vocab[cat.Name] = struct{}{}
+	}
+
+	for i, col := range md.Collections {
+		if !validName(col.Name) {
+			return fmt.Errorf("collections[%d].name 不合法: %q", i, col.Name)
+		}
+	}
+
+	// 第 7 条：更新后的词表必须包含所有项目已启用的类别
+	projects, err := loadAllProjectRecords(h.st)
+	if err != nil {
+		return fmt.Errorf("读取现有项目失败: %w", err)
+	}
+	for _, proj := range projects {
+		for _, cat := range proj.Categories {
+			if _, ok := vocab[cat]; !ok {
+				return fmt.Errorf("类别 %q 仍被项目 %s/%s 启用，不能从词表移除", cat, proj.Tenant, proj.Name)
+			}
+		}
+	}
+	return nil
+}
+
+func (h *MetadataHandler) load() (*Metadata, error) {
+	raw, err := h.st.GetObject(metadataKey)
+	if err != nil {
+		return nil, err
+	}
 	var md Metadata
 	if err := json.Unmarshal(raw, &md); err != nil {
 		return nil, errors.New("清单不是合法 JSON")
@@ -135,34 +305,50 @@ func decodeMetadata(raw []byte) (*Metadata, error) {
 	return &md, nil
 }
 
-// expectedPrefixes 按 contents 推出应当存在的目录前缀（租户 / 项目 / 类别三层）。
-func expectedPrefixes(md *Metadata) []string {
-	out := make([]string, 0)
-	for tenant, projectsRaw := range md.Contents {
-		t := tenant + "/"
-		out = append(out, t)
-		projects, ok := projectsRaw.(map[string]any)
-		if !ok {
-			continue
-		}
-		for project, categoriesRaw := range projects {
-			p := t + project + "/"
-			out = append(out, p)
-			categories, ok := categoriesRaw.(map[string]any)
-			if !ok {
-				continue
-			}
-			for category := range categories {
-				out = append(out, p+category+"/")
-			}
+func (h *MetadataHandler) loadError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, r, http.StatusNotFound, "not_found", "桶里没有 metadata.json")
+		return
+	}
+	writeError(w, r, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
+}
+
+func (h *MetadataHandler) compare(md *Metadata) ([]string, map[string]struct{}, error) {
+	projects, err := loadAllProjectRecords(h.st)
+	if err != nil {
+		return nil, nil, err
+	}
+	expected := expectedPrefixes(md, projects)
+	actual, err := h.actualPrefixes(md, len(projects) > 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	return expected, actual, nil
+}
+
+// expectedPrefixes 按已启用类别的项目与登记集合推出应当存在的目录前缀。
+func expectedPrefixes(md *Metadata, projects []projectEntry) []string {
+	set := make(map[string]struct{})
+	for _, proj := range projects {
+		t := proj.Tenant + "/"
+		p := t + proj.Name + "/"
+		set[t] = struct{}{}
+		set[p] = struct{}{}
+		for _, cat := range proj.Categories {
+			set[p+cat+"/"] = struct{}{}
 		}
 	}
-	// 平台级集合（products、tenants、audit 这类）按各自的 keys 前缀登记，同样算期望前缀，
-	// 否则桶里一有这些前缀就会被报成 unexpected。
 	for _, c := range md.Collections {
-		if prefix := collectionPrefix(c.Keys); prefix != "" && !containsString(out, prefix) {
-			out = append(out, prefix)
+		if prefix := collectionPrefix(c.Keys); prefix != "" {
+			set[prefix] = struct{}{}
 		}
+	}
+	if len(projects) > 0 {
+		set["projects/"] = struct{}{}
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
 	}
 	sort.Strings(out)
 	return out
@@ -176,7 +362,14 @@ type CheckResult struct {
 	Checked    int      `json:"checked"`
 }
 
-// collectionPrefix 从集合的 keys 形状里取前缀：`products/<产品id>.json` → `products/`。
+// ApplyResult 是 apply 的收敛结果。
+type ApplyResult struct {
+	Applied    []string `json:"applied"`
+	Unchanged  int      `json:"unchanged"`
+	Unexpected []string `json:"unexpected"`
+}
+
+// collectionPrefix 从集合的 keys 形状里取前缀：`products/<id>.json` → `products/`。
 func collectionPrefix(keys string) string {
 	if i := strings.Index(keys, "<"); i >= 0 {
 		keys = keys[:i]
@@ -187,21 +380,41 @@ func collectionPrefix(keys string) string {
 	return ""
 }
 
-// actualPrefixes 把桶里所有对象键拆成前缀集合（每个键按 / 逐层累计）。
-func (h *MetadataHandler) actualPrefixes() (map[string]struct{}, error) {
+// actualPrefixes 把桶里所有对象键拆成前缀集合；已登记集合前缀下的内部子前缀不计入漂移。
+func (h *MetadataHandler) actualPrefixes(md *Metadata, hasProjects bool) (map[string]struct{}, error) {
 	listing, err := h.st.ListObjects("", "")
 	if err != nil {
 		return nil, err
 	}
+	colPrefixes := make([]string, 0, len(md.Collections)+1)
+	for _, c := range md.Collections {
+		if p := collectionPrefix(c.Keys); p != "" {
+			colPrefixes = append(colPrefixes, p)
+		}
+	}
+	if hasProjects && !containsString(colPrefixes, "projects/") {
+		colPrefixes = append(colPrefixes, "projects/")
+	}
+
 	set := make(map[string]struct{})
 	for _, obj := range listing.Objects {
 		key := strings.TrimPrefix(obj.Key, "/")
-		parts := strings.Split(key, "/")
-		// 最后一段是文件名，不构成目录；目录占位对象（以 / 结尾）本身就是前缀
-		upto := len(parts) - 1
-		if strings.HasSuffix(key, "/") {
-			upto = len(parts) - 1
+		if key == "" || !strings.Contains(key, "/") {
+			continue
 		}
+		matchedCol := ""
+		for _, cp := range colPrefixes {
+			if strings.HasPrefix(key, cp) && len(cp) > len(matchedCol) {
+				matchedCol = cp
+			}
+		}
+		if matchedCol != "" {
+			set[matchedCol] = struct{}{}
+			continue
+		}
+
+		parts := strings.Split(key, "/")
+		upto := len(parts) - 1
 		for i := 1; i <= upto; i++ {
 			set[strings.Join(parts[:i], "/")+"/"] = struct{}{}
 		}
@@ -209,7 +422,6 @@ func (h *MetadataHandler) actualPrefixes() (map[string]struct{}, error) {
 	return set, nil
 }
 
-// diffPrefixes 比对期望与实际前缀。
 func diffPrefixes(expected []string, actual map[string]struct{}) CheckResult {
 	res := CheckResult{Missing: []string{}, Unexpected: []string{}, Checked: len(expected)}
 	for _, prefix := range expected {

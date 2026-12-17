@@ -1,8 +1,8 @@
 // Package handler 提供 HTTP 处理器。
 //
-// 产品入口清单只有读：入口记录由人写进桶（`products/<产品id>.json`）。
-// 上一版用共享管理员口令（QTCLOUD_ADMIN_TOKEN）开的写接口已删——
-// 靠一个环境变量就能改清单和桶内结构，这条路不成立；写权限等身份云凭据与项目令牌。
+// 产品入口清单读接口公开无鉴权（含 CORS 与 Cache-Control: public, max-age=60），
+// 写接口（PUT /products/{product}、PUT/DELETE /products/{product}/surfaces/{surface}）
+// 由管理口令保护。
 package handler
 
 import (
@@ -10,9 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"sort"
+	"strings"
 
 	"github.com/quanttide/qtcloud-provider/internal/store"
 )
@@ -28,13 +31,6 @@ const collection = "products"
 // validSurface 判定端是否在三端内。
 func validSurface(s string) bool {
 	return s == "lite" || s == "studio" || s == "site"
-}
-
-// allowedOrigins 是读接口的 CORS 白名单：门户与两端客户端，其余来源不回写头，由浏览器拒绝。
-var allowedOrigins = []string{
-	"https://cloud.quanttide.com",
-	"https://lite.cloud.quanttide.com",
-	"https://studio.cloud.quanttide.com",
 }
 
 // Surface 是产品在某一端的入口。
@@ -64,35 +60,39 @@ type Entry struct {
 	Status      string `json:"status"`
 }
 
-// Products 是产品入口清单的读处理器。
+// Products 是产品入口清单的读写处理器。
 type Products struct {
-	st store.Store
+	st   store.Store
+	auth *Auth
 }
 
 // NewProducts 构造处理器。
-func NewProducts(st store.Store) *Products {
-	return &Products{st: st}
+func NewProducts(st store.Store, authenticator *Auth) *Products {
+	return &Products{st: st, auth: authenticator}
 }
 
-// Register 挂载路由：只有读与 CORS 预检（写 product 记录没有接口，见包注）。
+// Register 挂载产品入口读写与 CORS 预检路由。
 func (p *Products) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /products", p.list)
 	mux.HandleFunc("GET /products/{product}", p.get)
-	mux.HandleFunc("OPTIONS /products", p.preflight)
-	mux.HandleFunc("OPTIONS /products/{product}", p.preflight)
-	mux.HandleFunc("OPTIONS /products/{product}/surfaces/{surface}", p.preflight)
+	mux.HandleFunc("PUT /products/{product}", p.put)
+	mux.HandleFunc("PUT /products/{product}/surfaces/{surface}", p.putSurface)
+	mux.HandleFunc("DELETE /products/{product}/surfaces/{surface}", p.deleteSurface)
+	mux.HandleFunc("OPTIONS /products", preflight)
+	mux.HandleFunc("OPTIONS /products/{product}", preflight)
+	mux.HandleFunc("OPTIONS /products/{product}/surfaces/{surface}", preflight)
 }
 
 // list 回某端的扁平清单，按 (order, id) 升序，形状即客户端要渲染的数组。
 func (p *Products) list(w http.ResponseWriter, r *http.Request) {
 	surface := r.URL.Query().Get("surface")
 	if !validSurface(surface) {
-		writeError(w, r, http.StatusNotFound, "surface 取值须为 lite、studio 或 site")
+		writeError(w, r, http.StatusNotFound, "not_found", "surface 取值须为 lite、studio 或 site")
 		return
 	}
 	products, err := p.loadAll()
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, err.Error())
+		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 
@@ -141,28 +141,242 @@ func (p *Products) get(w http.ResponseWriter, r *http.Request) {
 	raw, err := p.loadOne(r.PathValue("product"))
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, "产品不存在")
+			writeError(w, r, http.StatusNotFound, "not_found", "产品不存在")
 			return
 		}
-		writeError(w, r, http.StatusInternalServerError, err.Error())
+		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=60")
-	writeRaw(w, r, http.StatusOK, raw)
+	writeRaw(w, r, http.StatusOK, "application/json; charset=utf-8", raw)
 }
 
-// preflight 回写 CORS 预检头。写接口带 Authorization，浏览器预检会走到这里。
-func (p *Products) preflight(w http.ResponseWriter, r *http.Request) {
-	origin := r.Header.Get("Origin")
-	if origin != "" && !originAllowed(origin) {
-		writeError(w, r, http.StatusForbidden, "origin 不在白名单")
+// put 创建或更新完整产品记录（管理口令保护）。
+func (p *Products) put(w http.ResponseWriter, r *http.Request) {
+	_, status, code, msg := p.auth.AuthenticateAdmin(r)
+	if status != 0 {
+		writeError(w, r, status, code, msg)
 		return
 	}
-	allowOrigin(w, r)
-	w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
-	w.Header().Set("Access-Control-Max-Age", "600")
+	w.Header().Set("Cache-Control", "no-store")
+
+	pathID := r.PathValue("product")
+	if pathID == "" || strings.Contains(pathID, "/") {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "产品 id 不合法")
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "读取请求体失败")
+		return
+	}
+	var prod Product
+	if err := json.Unmarshal(body, &prod); err != nil {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 Product JSON")
+		return
+	}
+	if err := validateProduct(pathID, &prod); err != nil {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+
+	if err := p.ensureSeeded(); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	encoded, err := json.MarshalIndent(prod, "", "  ")
+	if err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "序列化产品失败")
+		return
+	}
+	if err := p.st.Put(collection, prod.ID, encoded); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存产品失败: "+err.Error())
+		return
+	}
+	writeJSON(w, r, http.StatusOK, prod)
+}
+
+// putSurface 更新单个产品的单端入口（管理口令保护）。
+func (p *Products) putSurface(w http.ResponseWriter, r *http.Request) {
+	_, status, code, msg := p.auth.AuthenticateAdmin(r)
+	if status != 0 {
+		writeError(w, r, status, code, msg)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+
+	productID := r.PathValue("product")
+	surfaceName := r.PathValue("surface")
+	if !validSurface(surfaceName) {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "surface 取值须为 lite、studio 或 site")
+		return
+	}
+	prod, err := p.loadProduct(productID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, http.StatusNotFound, "not_found", "产品不存在")
+			return
+		}
+		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "读取请求体失败")
+		return
+	}
+	var entry Surface
+	if err := json.Unmarshal(body, &entry); err != nil {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 SurfaceEntry JSON")
+		return
+	}
+	if err := validateSurfaceEntry(surfaceName, entry); err != nil {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", err.Error())
+		return
+	}
+
+	if err := p.ensureSeeded(); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	if prod.Surfaces == nil {
+		prod.Surfaces = make(map[string]Surface)
+	}
+	prod.Surfaces[surfaceName] = entry
+	encoded, err := json.MarshalIndent(prod, "", "  ")
+	if err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "序列化产品失败")
+		return
+	}
+	if err := p.st.Put(collection, prod.ID, encoded); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存产品失败: "+err.Error())
+		return
+	}
+	writeJSON(w, r, http.StatusOK, prod)
+}
+
+// deleteSurface 下架单个产品的单端入口（管理口令保护）。
+func (p *Products) deleteSurface(w http.ResponseWriter, r *http.Request) {
+	_, status, code, msg := p.auth.AuthenticateAdmin(r)
+	if status != 0 {
+		writeError(w, r, status, code, msg)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+
+	productID := r.PathValue("product")
+	surfaceName := r.PathValue("surface")
+	if !validSurface(surfaceName) {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "surface 取值须为 lite、studio 或 site")
+		return
+	}
+	prod, err := p.loadProduct(productID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, r, http.StatusNotFound, "not_found", "产品不存在")
+			return
+		}
+		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+
+	if err := p.ensureSeeded(); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		return
+	}
+	delete(prod.Surfaces, surfaceName)
+	encoded, err := json.MarshalIndent(prod, "", "  ")
+	if err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "序列化产品失败")
+		return
+	}
+	if err := p.st.Put(collection, prod.ID, encoded); err != nil {
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存产品失败: "+err.Error())
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func validateProduct(pathID string, prod *Product) error {
+	if prod.ID == "" || strings.Contains(prod.ID, "/") {
+		return errors.New("id 必填且不能含 /")
+	}
+	if prod.ID != pathID {
+		return errors.New("id 必须与路径一致")
+	}
+	if strings.TrimSpace(prod.Name) == "" {
+		return errors.New("name 不能为空")
+	}
+	if len(prod.Surfaces) == 0 {
+		return errors.New("surfaces 不能为空")
+	}
+	for surfaceName, entry := range prod.Surfaces {
+		if !validSurface(surfaceName) {
+			return fmt.Errorf("surfaces 键 %q 不合法，仅允许 lite、studio、site", surfaceName)
+		}
+		if err := validateSurfaceEntry(surfaceName, entry); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateSurfaceEntry(surfaceName string, entry Surface) error {
+	if entry.Status != "live" && entry.Status != "planned" {
+		return fmt.Errorf("surfaces.%s.status 只能为 live 或 planned", surfaceName)
+	}
+	if strings.TrimSpace(entry.Description) == "" {
+		return fmt.Errorf("surfaces.%s.description 不能为空", surfaceName)
+	}
+	if entry.Status == "live" {
+		if strings.TrimSpace(entry.URL) == "" {
+			return fmt.Errorf("surfaces.%s.status 为 live 时 url 必填", surfaceName)
+		}
+		u, err := url.Parse(entry.URL)
+		if err != nil || u.Scheme != "https" || u.Host == "" {
+			return fmt.Errorf("surfaces.%s.url 必须为合法 https 地址", surfaceName)
+		}
+	} else if strings.TrimSpace(entry.URL) != "" {
+		return fmt.Errorf("surfaces.%s.status 为 planned 时不能提供 url", surfaceName)
+	}
+	if entry.Order == nil || *entry.Order <= 0 {
+		return fmt.Errorf("surfaces.%s.order 必须为正整数", surfaceName)
+	}
+	return nil
+}
+
+// ensureSeeded 在 store 尚无任何产品记录时先把内嵌种子落库，避免首次写入顶掉其余种子产品。
+func (p *Products) ensureSeeded() error {
+	raw, err := p.st.List(collection)
+	if err != nil {
+		return err
+	}
+	if !isEmptyList(raw) {
+		return nil
+	}
+	records, err := seedRecords()
+	if err != nil {
+		return err
+	}
+	for id, rec := range records {
+		if err := p.st.Put(collection, id, rec); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *Products) loadProduct(id string) (*Product, error) {
+	raw, err := p.loadOne(id)
+	if err != nil {
+		return nil, err
+	}
+	var prod Product
+	if err := json.Unmarshal(raw, &prod); err != nil {
+		return nil, fmt.Errorf("解析产品记录: %w", err)
+	}
+	return &prod, nil
 }
 
 // loadAll 读全部产品：store 有记录就以 store 为准，一条没有才回退种子；
@@ -244,40 +458,4 @@ func orderOf(s Surface) int {
 // isEmptyList 判定集合是否一条记录都没有。List 空时回 "[]"。
 func isEmptyList(raw []byte) bool {
 	return len(raw) == 0 || string(raw) == "[]"
-}
-
-// allowOrigin 白名单内的 Origin 才回写 CORS 头。
-func allowOrigin(w http.ResponseWriter, r *http.Request) {
-	origin := r.Header.Get("Origin")
-	if origin != "" && originAllowed(origin) {
-		w.Header().Set("Access-Control-Allow-Origin", origin)
-		w.Header().Add("Vary", "Origin")
-	}
-}
-
-func originAllowed(origin string) bool {
-	for _, o := range allowedOrigins {
-		if o == origin {
-			return true
-		}
-	}
-	return false
-}
-
-func writeJSON(w http.ResponseWriter, r *http.Request, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	allowOrigin(w, r)
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeRaw(w http.ResponseWriter, r *http.Request, status int, raw []byte) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	allowOrigin(w, r)
-	w.WriteHeader(status)
-	_, _ = w.Write(raw)
-}
-
-func writeError(w http.ResponseWriter, r *http.Request, status int, msg string) {
-	writeJSON(w, r, status, map[string]string{"error": msg})
 }

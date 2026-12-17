@@ -8,13 +8,17 @@ package store
 
 import (
 	"bytes"
+	"crypto/md5"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	iofs "io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,7 +29,7 @@ import (
 type Object struct {
 	Key       string    // 完整对象键，不含桶名
 	Size      int64     // 字节数
-	ETag      string    // 对象 ETag；file 驱动留空
+	ETag      string    // 对象 ETag（大写十六进制）；目录占位为空
 	UpdatedAt time.Time // 最后修改时间
 }
 
@@ -43,9 +47,38 @@ func objectKey(key string) string {
 	return strings.TrimPrefix(key, "/")
 }
 
+// safeObjectKey 校验对象键不含路径穿越段。
+func safeObjectKey(key string) (string, error) {
+	k := objectKey(key)
+	for _, seg := range strings.Split(k, "/") {
+		if seg == ".." {
+			return "", fmt.Errorf("store: 非法对象键 %q", key)
+		}
+	}
+	return k, nil
+}
+
+// md5Hex 计算字节内容的确定性 ETag（32 位大写十六进制，与 OSS 单段对象 ETag 对齐）。
+func md5Hex(data []byte) string {
+	sum := md5.Sum(data)
+	return strings.ToUpper(hex.EncodeToString(sum[:]))
+}
+
+// normalizeETag 去掉可选双引号并统一大写。
+func normalizeETag(etag string) string {
+	return strings.ToUpper(strings.Trim(strings.TrimSpace(etag), `"`))
+}
+
 // GetObject 读一个对象；键不存在报 ErrNotFound，其余错误照常上报。
 func (fs *fileStore) GetObject(key string) ([]byte, error) {
-	p := filepath.Join(fs.path, filepath.FromSlash(objectKey(key)))
+	k, err := safeObjectKey(key)
+	if err != nil {
+		return nil, err
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+
+	p := filepath.Join(fs.path, filepath.FromSlash(k))
 	data, err := os.ReadFile(p)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -56,25 +89,134 @@ func (fs *fileStore) GetObject(key string) ([]byte, error) {
 	return data, nil
 }
 
+// StatObject 读单个对象的元信息；键不存在报 ErrNotFound。
+func (fs *fileStore) StatObject(key string) (Object, error) {
+	k, err := safeObjectKey(key)
+	if err != nil {
+		return Object{}, err
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
+
+	p := filepath.Join(fs.path, filepath.FromSlash(k))
+	info, err := os.Stat(p)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return Object{}, fmt.Errorf("store: %s: %w", key, ErrNotFound)
+		}
+		return Object{}, fmt.Errorf("store: stat %s: %w", key, err)
+	}
+	if info.IsDir() {
+		return Object{Key: k + "/", Size: 0, UpdatedAt: info.ModTime()}, nil
+	}
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return Object{}, fmt.Errorf("store: read %s: %w", key, err)
+	}
+	return Object{
+		Key:       k,
+		Size:      int64(len(data)),
+		ETag:      md5Hex(data),
+		UpdatedAt: info.ModTime(),
+	}, nil
+}
+
 // PutObject 整份写一个对象；键以 / 结尾时写的是目录占位（0 字节）。
 func (fs *fileStore) PutObject(key string, data []byte) error {
-	k := objectKey(key)
+	_, err := fs.PutObjectIfMatch(key, data, "")
+	return err
+}
+
+// PutObjectIfMatch 按可选 If-Match 乐观锁写入对象并返回写入后的元信息。
+func (fs *fileStore) PutObjectIfMatch(key string, data []byte, ifMatch string) (Object, error) {
+	k, err := safeObjectKey(key)
+	if err != nil {
+		return Object{}, err
+	}
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+
 	p := filepath.Join(fs.path, filepath.FromSlash(k))
 	if strings.HasSuffix(k, "/") {
 		if err := os.MkdirAll(p, 0755); err != nil {
-			return fmt.Errorf("store: mkdir %s: %w", key, err)
+			return Object{}, fmt.Errorf("store: mkdir %s: %w", key, err)
 		}
-		return nil
+		info, err := os.Stat(p)
+		if err != nil {
+			return Object{}, fmt.Errorf("store: stat %s: %w", key, err)
+		}
+		return Object{Key: k, Size: 0, UpdatedAt: info.ModTime()}, nil
 	}
+
+	if ifMatch != "" {
+		want := normalizeETag(ifMatch)
+		curData, err := os.ReadFile(p)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return Object{}, fmt.Errorf("store: %s: %w", key, ErrETagMismatch)
+			}
+			return Object{}, fmt.Errorf("store: read %s: %w", key, err)
+		}
+		if md5Hex(curData) != want {
+			return Object{}, fmt.Errorf("store: %s: %w", key, ErrETagMismatch)
+		}
+	}
+
 	if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
-		return fmt.Errorf("store: mkdir for %s: %w", key, err)
+		return Object{}, fmt.Errorf("store: mkdir for %s: %w", key, err)
 	}
-	tmp := p + ".tmp"
+	tmp := p + ".tmp." + generateID()
 	if err := os.WriteFile(tmp, data, 0644); err != nil {
-		return fmt.Errorf("store: write %s: %w", key, err)
+		return Object{}, fmt.Errorf("store: write %s: %w", key, err)
 	}
 	if err := os.Rename(tmp, p); err != nil {
-		return fmt.Errorf("store: rename %s: %w", key, err)
+		_ = os.Remove(tmp)
+		return Object{}, fmt.Errorf("store: rename %s: %w", key, err)
+	}
+	info, err := os.Stat(p)
+	if err != nil {
+		return Object{}, fmt.Errorf("store: stat %s: %w", key, err)
+	}
+	return Object{
+		Key:       k,
+		Size:      int64(len(data)),
+		ETag:      md5Hex(data),
+		UpdatedAt: info.ModTime(),
+	}, nil
+}
+
+// DeleteObject 删除单个对象；对象不存在时幂等返回 nil。
+func (fs *fileStore) DeleteObject(key string) error {
+	k, err := safeObjectKey(key)
+	if err != nil {
+		return err
+	}
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+
+	p := filepath.Join(fs.path, filepath.FromSlash(k))
+	if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("store: delete %s: %w", key, err)
+	}
+	return nil
+}
+
+// DeletePrefix 递归删除指定前缀下的全部对象；拒绝空前缀。
+func (fs *fileStore) DeletePrefix(prefix string) error {
+	clean, err := safeObjectKey(prefix)
+	if err != nil {
+		return err
+	}
+	clean = strings.TrimSuffix(clean, "/")
+	if clean == "" {
+		return errors.New("store: 拒绝删除根前缀")
+	}
+	fs.mu.Lock()
+	defer fs.mu.Unlock()
+
+	p := filepath.Join(fs.path, filepath.FromSlash(clean))
+	if err := os.RemoveAll(p); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("store: delete prefix %s: %w", prefix, err)
 	}
 	return nil
 }
@@ -82,10 +224,24 @@ func (fs *fileStore) PutObject(key string, data []byte) error {
 // ListObjects 按前缀列举。delimiter 为 "/" 时只列当前层，子目录进 Prefixes。
 func (fs *fileStore) ListObjects(prefix, delimiter string) (Listing, error) {
 	listing := Listing{Objects: []Object{}, Prefixes: []string{}}
-	clean := objectKey(prefix)
-	root := filepath.Join(fs.path, filepath.FromSlash(strings.TrimSuffix(clean, "/")))
+	clean, err := safeObjectKey(prefix)
+	if err != nil {
+		return Listing{}, err
+	}
+	fs.mu.RLock()
+	defer fs.mu.RUnlock()
 
-	err := filepath.WalkDir(root, func(p string, d iofs.DirEntry, err error) error {
+	var root string
+	switch {
+	case clean == "":
+		root = fs.path
+	case strings.HasSuffix(clean, "/"):
+		root = filepath.Join(fs.path, filepath.FromSlash(strings.TrimSuffix(clean, "/")))
+	default:
+		root = filepath.Dir(filepath.Join(fs.path, filepath.FromSlash(clean)))
+	}
+
+	err = filepath.WalkDir(root, func(p string, d iofs.DirEntry, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) {
 				return nil
@@ -101,6 +257,7 @@ func (fs *fileStore) ListObjects(prefix, delimiter string) (Listing, error) {
 		}
 		key := filepath.ToSlash(rel)
 		size := int64(0)
+		etag := ""
 		info, statErr := d.Info()
 		if statErr != nil {
 			return statErr
@@ -114,20 +271,27 @@ func (fs *fileStore) ListObjects(prefix, delimiter string) (Listing, error) {
 			key += "/"
 		} else {
 			size = info.Size()
+			if raw, readErr := os.ReadFile(p); readErr == nil {
+				etag = md5Hex(raw)
+			}
 		}
 		if !strings.HasPrefix(key, clean) {
 			return nil
 		}
 		rest := strings.TrimPrefix(key, clean)
 		if delimiter == "/" {
-			if i := strings.Index(rest, "/"); i >= 0 {
+			if i := strings.Index(rest, "/"); i > 0 {
 				listing.Prefixes = append(listing.Prefixes, clean+rest[:i+1])
+				if d.IsDir() {
+					return iofs.SkipDir
+				}
 				return nil
 			}
 		}
 		listing.Objects = append(listing.Objects, Object{
 			Key:       key,
 			Size:      size,
+			ETag:      etag,
 			UpdatedAt: info.ModTime(),
 		})
 		return nil
@@ -142,10 +306,14 @@ func (fs *fileStore) ListObjects(prefix, delimiter string) (Listing, error) {
 
 // GetObject 读一个对象；NoSuchKey 翻译成 ErrNotFound，其余错误照常上报。
 func (os *ossStore) GetObject(key string) ([]byte, error) {
-	body, err := os.bucket.GetObject(objectKey(key))
+	k, err := safeObjectKey(key)
+	if err != nil {
+		return nil, err
+	}
+	body, err := os.bucket.GetObject(k)
 	if err != nil {
 		var se oss.ServiceError
-		if errors.As(err, &se) && se.Code == "NoSuchKey" {
+		if errors.As(err, &se) && (se.Code == "NoSuchKey" || se.StatusCode == http.StatusNotFound) {
 			return nil, fmt.Errorf("store: %s: %w", key, ErrNotFound)
 		}
 		return nil, fmt.Errorf("store: read %s: %w", key, err)
@@ -158,13 +326,96 @@ func (os *ossStore) GetObject(key string) ([]byte, error) {
 	return data, nil
 }
 
+// StatObject 读单个对象的元信息；NoSuchKey 翻译成 ErrNotFound。
+func (os *ossStore) StatObject(key string) (Object, error) {
+	k, err := safeObjectKey(key)
+	if err != nil {
+		return Object{}, err
+	}
+	meta, err := os.bucket.GetObjectMeta(k)
+	if err != nil {
+		var se oss.ServiceError
+		if errors.As(err, &se) && (se.Code == "NoSuchKey" || se.StatusCode == http.StatusNotFound) {
+			return Object{}, fmt.Errorf("store: %s: %w", key, ErrNotFound)
+		}
+		return Object{}, fmt.Errorf("store: stat %s: %w", key, err)
+	}
+	size, _ := strconv.ParseInt(meta.Get("Content-Length"), 10, 64)
+	updatedAt, _ := http.ParseTime(meta.Get("Last-Modified"))
+	return Object{
+		Key:       k,
+		Size:      size,
+		ETag:      normalizeETag(meta.Get("Etag")),
+		UpdatedAt: updatedAt,
+	}, nil
+}
+
 // PutObject 整份写一个对象；键以 / 结尾时写 0 字节目录占位。
 func (os *ossStore) PutObject(key string, data []byte) error {
+	_, err := os.PutObjectIfMatch(key, data, "")
+	return err
+}
+
+// PutObjectIfMatch 按可选 If-Match 乐观锁写入对象并返回写入后的元信息。
+func (os *ossStore) PutObjectIfMatch(key string, data []byte, ifMatch string) (Object, error) {
+	k, err := safeObjectKey(key)
+	if err != nil {
+		return Object{}, err
+	}
 	if data == nil {
 		data = []byte{}
 	}
-	if err := os.bucket.PutObject(objectKey(key), bytes.NewReader(data)); err != nil {
-		return fmt.Errorf("store: put %s: %w", key, err)
+	var opts []oss.Option
+	if ifMatch != "" {
+		opts = append(opts, oss.IfMatch(ifMatch))
+	}
+	if err := os.bucket.PutObject(k, bytes.NewReader(data), opts...); err != nil {
+		var se oss.ServiceError
+		if errors.As(err, &se) && (se.Code == "PreconditionFailed" || se.StatusCode == http.StatusPreconditionFailed) {
+			return Object{}, fmt.Errorf("store: %s: %w", key, ErrETagMismatch)
+		}
+		return Object{}, fmt.Errorf("store: put %s: %w", key, err)
+	}
+	return os.StatObject(k)
+}
+
+// DeleteObject 删除单个对象；对象不存在时幂等返回 nil。
+func (os *ossStore) DeleteObject(key string) error {
+	k, err := safeObjectKey(key)
+	if err != nil {
+		return err
+	}
+	if err := os.bucket.DeleteObject(k); err != nil {
+		var se oss.ServiceError
+		if errors.As(err, &se) && (se.Code == "NoSuchKey" || se.StatusCode == http.StatusNotFound) {
+			return nil
+		}
+		return fmt.Errorf("store: delete %s: %w", key, err)
+	}
+	return nil
+}
+
+// DeletePrefix 递归删除指定前缀下的全部对象；拒绝空前缀。
+func (os *ossStore) DeletePrefix(prefix string) error {
+	clean, err := safeObjectKey(prefix)
+	if err != nil {
+		return err
+	}
+	if clean == "" {
+		return errors.New("store: 拒绝删除根前缀")
+	}
+	listing, err := os.ListObjects(clean, "")
+	if err != nil {
+		return err
+	}
+	for _, obj := range listing.Objects {
+		if err := os.bucket.DeleteObject(obj.Key); err != nil {
+			var se oss.ServiceError
+			if errors.As(err, &se) && (se.Code == "NoSuchKey" || se.StatusCode == http.StatusNotFound) {
+				continue
+			}
+			return fmt.Errorf("store: delete %s: %w", obj.Key, err)
+		}
 	}
 	return nil
 }
@@ -172,7 +423,10 @@ func (os *ossStore) PutObject(key string, data []byte) error {
 // ListObjects 按前缀列举。delimiter 为 "/" 时只列当前层，子目录进 Prefixes。
 func (os *ossStore) ListObjects(prefix, delimiter string) (Listing, error) {
 	listing := Listing{Objects: []Object{}, Prefixes: []string{}}
-	clean := objectKey(prefix)
+	clean, err := safeObjectKey(prefix)
+	if err != nil {
+		return Listing{}, err
+	}
 	marker := ""
 	for {
 		opts := []oss.Option{oss.Prefix(clean), oss.MaxKeys(200)}
@@ -190,7 +444,7 @@ func (os *ossStore) ListObjects(prefix, delimiter string) (Listing, error) {
 			listing.Objects = append(listing.Objects, Object{
 				Key:       obj.Key,
 				Size:      int64(obj.Size),
-				ETag:      strings.ToUpper(strings.Trim(obj.ETag, `"`)),
+				ETag:      normalizeETag(obj.ETag),
 				UpdatedAt: obj.LastModified,
 			})
 		}

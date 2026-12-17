@@ -1,12 +1,14 @@
 # qtcloud-provider
 
-量潮云门户的服务端骨架：为 Studio / Site 预留统一数据通道。当前提供健康检查与持久层，门户数据落持久层（本地目录或对象存储）而非二进制，接口按需立项后在此挂载。
+量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单与产品入口六组接口，支持管理口令、身份云本地 RS256 JWT 验签与项目级 `agent` 凭据。
 
 ## 运行
 
 ```bash
 # 开发：file 驱动，数据落 data/
-LISTEN_ADDR=:8080 go run ./cmd/server
+LISTEN_ADDR=:8080 \
+QTCLOUD_ADMIN_TOKEN=dev-admin-token \
+go run ./cmd/server
 
 # 生产：oss 驱动，数据落桶
 LISTEN_ADDR=:8080 \
@@ -15,42 +17,63 @@ QTCLOUD_STORE_PATH=<桶名> \
 QTCLOUD_OSS_ENDPOINT=oss-cn-hangzhou.aliyuncs.com \
 QTCLOUD_OSS_ACCESS_KEY_ID=... \
 QTCLOUD_OSS_ACCESS_KEY_SECRET=... \
+QTCLOUD_ADMIN_TOKEN=... \
+QTCLOUD_AUTH_PUBLIC_KEY_PATH=/etc/qtcloud/auth-pub.pem \
 go run ./cmd/server
 ```
 
 ## 配置
 
-| 环境变量 | 默认 | 说明 |
+| 环境变量 | 默认 | 用途 |
 |:---------|:-----|:-----|
 | `LISTEN_ADDR` | `:8080` | 监听地址 |
 | `QTCLOUD_STORE_DRIVER` | `file` | 持久层驱动：`file` 或 `oss` |
 | `QTCLOUD_STORE_PATH` | `data`（file）/ 必填（oss） | file 驱动是本地目录，oss 驱动是桶名 |
 | `QTCLOUD_OSS_ENDPOINT` | `oss-cn-hangzhou.aliyuncs.com` | oss 驱动端点 |
 | `QTCLOUD_OSS_ACCESS_KEY_ID` / `QTCLOUD_OSS_ACCESS_KEY_SECRET` | 无 | oss 驱动凭据，缺了启动即报错 |
+| `QTCLOUD_ADMIN_TOKEN` | 无 | 平台级管理口令，未配时管理口令鉴权一律 `401` |
+| `QTCLOUD_AUTH_PUBLIC_KEY_PATH` / `QTCLOUD_AUTH_PUBLIC_KEY` | 无 | 身份云 RSA 公钥 PEM 文件路径或内容（静态验签，零网络依赖） |
+| `QTCLOUD_AUTH_JWKS_URL` | 无 | 可选身份云 JWKS 地址，冷启动或遇未知 `kid` 时拉取并缓存 |
+| `QTCLOUD_AUTH_ISSUER` / `QTCLOUD_AUTH_AUDIENCE` | 无 | 可选 JWT `iss` / `aud` 声明校验 |
 
 ## 接口
 
-| 方法 | 路径 | 说明 |
-|:-----|:-----|:-----|
-| GET | `/healthz` | 健康检查，回带当前存储驱动：`{"status":"ok","driver":"file"}` |
-| GET | `/products?surface={端}` | 该端的产品入口清单，`端` 取 `lite` / `studio` / `site`，形状与三端内置数组一致 |
-| GET | `/products/{产品}` | 单个产品记录，上架后核对与排障用 |
-| GET | `/metadata` | 结构清单本体（桶根 `metadata.json`），缺对象 404 |
-| GET | `/metadata/check` | 清单与桶内实际前缀的比对报告 |
+| 方法 | 路径 | 权限 | 行为 |
+|:-----|:-----|:-----|:-----|
+| GET | `/healthz` | 公开 | 健康检查，回带当前存储驱动：`{"status":"ok","driver":"file"}` |
+| GET | `/tenants` | 任意凭据 | 列出当前凭据可用租户与角色 |
+| GET / POST | `/projects` | 读：租户成员；写：admin/owner/管理口令 | 列出（`withCounts=1`）或创建项目 |
+| GET / PATCH / DELETE | `/projects/{project}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、修改或删除项目（非空需 `force=1`） |
+| GET | `/projects/{project}/categories` | 租户成员/绑定 agent | 列出项目内已启用类别 |
+| GET / PUT / DELETE | `/projects/{project}/categories/{category}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、启用或停用项目类别 |
+| GET | `/projects/{project}/categories/{category}/resources` | 租户成员/绑定 agent | 分页列出资源（`prefix` / `limit` / `cursor`） |
+| GET / PUT / DELETE | `/projects/{project}/categories/{category}/resources/{resource}` | 租户成员/绑定 agent/管理口令 | 读写删资源（支持 `If-Match`、`raw=1`、>1 MiB JSON 回 `413`） |
+| POST / GET / DELETE | `/projects/{project}/tokens[/{tokenId}]` | admin/owner/管理口令 | 签发、脱敏列举与吊销项目级 `agent` 凭据（`qtpt_*`） |
+| GET / PUT | `/metadata` | 管理口令 | 读取或更新结构清单（7 条校验） |
+| GET | `/metadata/check` | 管理口令 | 清单与桶内实际前缀的比对报告 |
+| POST | `/metadata/apply` | 管理口令 | 按清单补齐缺失目录对象（只增不删、幂等） |
+| GET | `/products?surface={端}` | 公开 | 该端产品入口清单（`lite` / `studio` / `site`） |
+| GET / PUT | `/products/{product}` | 读：公开；写：管理口令 | 读取（含种子回退）或创建/更新产品记录 |
+| PUT / DELETE | `/products/{product}/surfaces/{surface}` | 管理口令 | 更新或下架单端入口 |
 
-写面没有接口：产品记录与结构清单由人手写桶（ossutil），写权限等身份云凭据与项目令牌（见 ROADMAP）。
-
-端点约定与数据模型见 `docs/api-references/provider/`（index、products、projects）。
+端点约定、角色矩阵与数据模型见 [云 API 参考](../../docs/api-references/provider.md)，架构决策见 [provider 决策](../../docs/dev-guide/provider.md)。
 
 ## 存储
 
-`internal/store` 给两种驱动同一套接口，键映射为 `<集合>/<id>.json`：
+`internal/store` 给两种驱动同一套集合面与对象面接口：
 
-- `file`：本地目录，一个集合一个 JSON 文件，内容形如 `{"records":{...}}`
-- `oss`：对象存储，一条记录一个对象，对象体就是该记录本身
+- 集合面（`List` / `Get` / `Create` / `Update` / `Put` / `Delete`）：键映射为 `<集合>/<id>.json`；
+- 对象面（`GetObject` / `StatObject` / `PutObject` / `PutObjectIfMatch` / `DeleteObject` / `DeletePrefix` / `ListObjects`）：按对象键直接读写与前缀列举，`file` 驱动计算确定性 MD5 ETag，`oss` 驱动走 `oss.IfMatch` 乐观锁。
 
-对象存储会失联，“读不到”与“读到空”在接口层分开表达，不用空数组冒充零条记录，缺键报 `store.ErrNotFound`。
+对象存储会失联，“读不到”与“读到空”在接口层分开表达，缺键报 `store.ErrNotFound`，乐观锁冲突报 `store.ErrETagMismatch`。
 
-产品入口清单住 `products` 集合，一条记录一个产品，展示顺序存在记录的 `order` 里。store 里一条没有时读接口回退编译内嵌的种子（当前三处硬编码清单合并后的产品记录）；store 报错则回 500，不拿种子冒充读到的数据。
+桶内布局：
+
+- `metadata.json`：结构清单正本（全局 `categories` 词表与 `collections` 登记）；
+- `projects/<租户>/<项目>.json` 与 `projects/<租户>/<项目>.tokens.json`：项目元数据与项目级 `agent` 凭据哈希；
+- `tenants/<租户>.json`：租户成员与角色归属表；
+- `audit/<YYYY-MM-DD>/<ulid>.json`：跨租户写、管理口令写、agent 写与令牌写的审计对象；
+- `<租户>/<项目>/<类别>/<资源>`：租户内容对象；
+- `products/<id>.json`：产品入口清单（store 为空时读接口回退编译内嵌种子）。
 
 技术栈：Go 标准库 + `net/http`，配置经环境变量注入，唯一第三方依赖是阿里云 OSS SDK（仅 oss 驱动用到）。

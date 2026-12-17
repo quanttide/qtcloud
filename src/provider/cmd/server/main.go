@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/config"
 	"github.com/quanttide/qtcloud-provider/internal/handler"
 	"github.com/quanttide/qtcloud-provider/internal/store"
@@ -18,7 +19,10 @@ func main() {
 	}
 	defer st.Close()
 
-	mux := buildRouter(cfg, st)
+	mux, err := buildRouter(cfg, st)
+	if err != nil {
+		log.Fatalf("router: %v", err)
+	}
 	log.Printf("qtcloud-provider starting on %s (store driver=%s path=%s)",
 		cfg.Addr, cfg.Store.Driver, cfg.Store.Path)
 	if err := http.ListenAndServe(cfg.Addr, mux); err != nil {
@@ -26,12 +30,24 @@ func main() {
 	}
 }
 
-// buildRouter 组装路由。健康检查之外，产品入口清单的读写（三端清单的服务端数据源）
-// 由 handler 挂载，持久层实例直接传给它——建好不传就没有任何路由能用。
-//
-// /healthz 回带当前存储驱动：部署后一眼看出数据落在本地目录还是对象存储，
-// 不必翻日志确认环境变量是否生效。
-func buildRouter(cfg *config.Config, st store.Store) *http.ServeMux {
+// buildRouter 组装路由：健康检查、产品入口读写、结构清单 v2.0、租户/项目/类别/资源与项目级 agent 凭据。
+func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
+	verifier, err := auth.NewVerifier(auth.JWTConfig{
+		PublicKeyPath: cfg.AuthPublicKeyPath,
+		PublicKeyPEM:  cfg.AuthPublicKey,
+		JWKSURL:       cfg.AuthJWKSURL,
+		Issuer:        cfg.AuthIssuer,
+		Audience:      cfg.AuthAudience,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	tenants := auth.NewTenants(st)
+	tokens := auth.NewTokens(st)
+	audit := auth.NewAuditLogger(st)
+	authenticator := handler.NewAuth(cfg.AdminToken, verifier, tenants, tokens)
+
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -40,10 +56,9 @@ func buildRouter(cfg *config.Config, st store.Store) *http.ServeMux {
 		w.Write([]byte(`{"status":"ok","driver":"` + cfg.Store.Driver + `"}` + "\n"))
 	})
 
-	handler.NewProducts(st).Register(mux)
-	// 结构清单（桶根 metadata.json）的读面：清单由人写进桶，provider 只读与比对。
-	// 没有共享管理员口令这回事——写权限等身份云凭据与项目令牌（alpha.4）。
-	handler.NewMetadata(st, cfg.BucketName()).Register(mux)
+	handler.NewProducts(st, authenticator).Register(mux)
+	handler.NewMetadata(st, cfg.BucketName(), authenticator, audit).Register(mux)
+	handler.NewProjects(st, authenticator, audit).Register(mux)
 
-	return mux
+	return mux, nil
 }

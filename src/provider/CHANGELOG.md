@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- 统一错误体 `{"error":{"code","message"}}` 与完整错误码枚举（`invalid_request` / `tenant_required` / `category_unknown` / `unauthorized` / `token_expired` / `forbidden` / `not_found` / `conflict` / `etag_mismatch` / `metadata_missing` / `payload_too_large` / `internal_error` / `auth_upstream_unavailable`）
+- 恢复平台级管理口令 `QTCLOUD_ADMIN_TOKEN`（常量时间比对，租户级接口必带 `X-Qtcloud-Tenant`）
+- 身份云本地 RS256 JWT 验签（`internal/auth`，静态 PEM 或 JWKS 本地缓存，不调 `/userinfo`，不认不透明令牌）
+- 租户归属表（`tenants/<租户>.json`）、`GET /tenants`、`X-Qtcloud-Tenant` 三态与 `admin` / `owner` / `member` / `agent` 角色权限矩阵
+- 项目级 `agent` 凭据（`qtpt_*`，仅存 SHA-256 哈希）与 `POST/GET/DELETE /projects/{project}/tokens` 管理端点
+- 审计落对象：跨租户写、管理口令写、agent 写与令牌写先打结构化 `slog`，再落 `audit/<YYYY-MM-DD>/<ulid>.json`（落桶失败不阻断业务）
+- 存储层补齐：`StatObject`、`PutObjectIfMatch`（`oss` 走 `oss.IfMatch`，`file` 计算确定性 MD5 ETag 加锁比对）、`DeleteObject` 与 `DeletePrefix`
+- 结构清单 v2.0：`Metadata` 切为全局 `categories` 词表，恢复 `PUT /metadata`（7 条校验）与 `POST /metadata/apply`（幂等，缺清单 `412`）
+- 项目与类别 CRUD：项目元数据落 `projects/<租户>/<项目>.json`，类别启停校验词表，支持 `?withCounts=1`（上限 10000）
+- 资源 CRUD：支持 `If-Match` 乐观锁、`raw=1` / `Accept: text/markdown`、超 1 MiB JSON 回 `413`、分页游标与幂等删除
+- 恢复产品入口写面：`PUT /products/{product}`、`PUT/DELETE /products/{product}/surfaces/{surface}`（管理口令保护，首次写入保留内嵌种子）
+
 ## [0.1.0-alpha.4] - 2026-12-17
 
 ### Removed

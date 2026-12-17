@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,31 +12,17 @@ import (
 
 func newMux(t *testing.T) (*http.ServeMux, store.Store) {
 	t.Helper()
-	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
-	if err != nil {
-		t.Fatalf("store: %v", err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	mux := http.NewServeMux()
-	NewProducts(st).Register(mux)
+	mux, st, _ := newTestEnv(t, "")
 	return mux, st
 }
 
-// serve 直接打 mux，不开网络；token 为空时不带 Authorization 头。
 func serve(t *testing.T, mux *http.ServeMux, method, target, token, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	var rdr io.Reader
+	var headers map[string]string
 	if body != "" {
-		rdr = strings.NewReader(body)
+		headers = map[string]string{"Content-Type": "application/json"}
 	}
-	req := httptest.NewRequest(method, target, rdr)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
-	return rec
+	return serveWith(t, mux, method, target, token, headers, body)
 }
 
 func decodeEntries(t *testing.T, rec *httptest.ResponseRecorder) []Entry {
@@ -85,11 +70,9 @@ func TestListFallsBackToSeed(t *testing.T) {
 	if len(site) != 11 {
 		t.Fatalf("site 条数 = %d, ids=%v", len(site), orderIDs(site))
 	}
-	// site 的 name省略时回退产品名
 	if site[0].ID != "delib" || site[0].Name != "议事云" {
 		t.Errorf("site 首条 = %+v", site[0])
 	}
-	// 规划中的条目没有 url
 	for _, e := range site {
 		if e.ID == "knowledge" {
 			if e.Status != "planned" || e.URL != "" {
@@ -120,9 +103,8 @@ func TestListTieBreaksByProductID(t *testing.T) {
 func TestListUnknownSurface(t *testing.T) {
 	mux, _ := newMux(t)
 	for _, target := range []string{"/products?surface=bogus", "/products"} {
-		if rec := serve(t, mux, "GET", target, "", ""); rec.Code != http.StatusNotFound {
-			t.Errorf("%s 状态码 = %d", target, rec.Code)
-		}
+		rec := serve(t, mux, "GET", target, "", "")
+		assertErrorCode(t, rec, http.StatusNotFound, "not_found")
 	}
 }
 
@@ -142,16 +124,78 @@ func TestGetProduct(t *testing.T) {
 		t.Fatalf("产品 = %+v", prod)
 	}
 
-	if rec := serve(t, mux, "GET", "/products/nope", "", ""); rec.Code != http.StatusNotFound {
-		t.Errorf("不存在的状态码 = %d", rec.Code)
+	assertErrorCode(t, serve(t, mux, "GET", "/products/nope", "", ""), http.StatusNotFound, "not_found")
+}
+
+// 产品写面：管理口令保护、校验规则、首次写入保留种子、单端更新与下架。
+func TestProductsWriteEndpoints(t *testing.T) {
+	mux, _ := newMux(t)
+
+	// 无凭据回 401
+	assertErrorCode(t, serve(t, mux, "PUT", "/products/demo", "", `{"id":"demo","name":"Demo","surfaces":{}}`), http.StatusUnauthorized, "unauthorized")
+
+	// 校验规则：id 不一致、非法 surface、live 非 https、planned 带 url、缺 order
+	badBodies := []string{
+		`{"id":"other","name":"Demo","surfaces":{"lite":{"description":"d","status":"live","url":"https://x.example.com/","order":1}}}`,
+		`{"id":"demo","name":"Demo","surfaces":{"tv":{"description":"d","status":"live","url":"https://x.example.com/","order":1}}}`,
+		`{"id":"demo","name":"Demo","surfaces":{"lite":{"description":"d","status":"live","url":"http://x.example.com/","order":1}}}`,
+		`{"id":"demo","name":"Demo","surfaces":{"lite":{"description":"d","status":"planned","url":"https://x.example.com/","order":1}}}`,
+		`{"id":"demo","name":"Demo","surfaces":{"lite":{"description":"d","status":"live","url":"https://x.example.com/"}}}`,
 	}
+	for _, body := range badBodies {
+		assertErrorCode(t, serve(t, mux, "PUT", "/products/demo", testAdminToken, body), http.StatusBadRequest, "invalid_request")
+	}
+
+	// 合法创建产品
+	okBody := `{"id":"demo","name":"Demo","surfaces":{"lite":{"name":"Demo Lite","description":"示例","url":"https://demo.example.com/","status":"live","order":99}}}`
+	putRec := serve(t, mux, "PUT", "/products/demo", testAdminToken, okBody)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT /products/demo = %d, body=%s", putRec.Code, putRec.Body.String())
+	}
+
+	// 首次写入后原有种子产品仍在
+	if rec := serve(t, mux, "GET", "/products/auth", "", ""); rec.Code != http.StatusOK {
+		t.Fatalf("首次写入后种子产品 auth 丢失: %d", rec.Code)
+	}
+
+	// 更新单端入口
+	surfRec := serve(t, mux, "PUT", "/products/demo/surfaces/site", testAdminToken,
+		`{"description":"门户入口","status":"planned","order":99}`)
+	if surfRec.Code != http.StatusOK {
+		t.Fatalf("PUT surface = %d, body=%s", surfRec.Code, surfRec.Body.String())
+	}
+	var updated Product
+	_ = json.Unmarshal(surfRec.Body.Bytes(), &updated)
+	if len(updated.Surfaces) != 2 {
+		t.Fatalf("surfaces = %+v", updated.Surfaces)
+	}
+
+	// 下架单端入口
+	delRec := serve(t, mux, "DELETE", "/products/demo/surfaces/site", testAdminToken, "")
+	if delRec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE surface = %d", delRec.Code)
+	}
+	getAfter := serve(t, mux, "GET", "/products/demo", "", "")
+	var afterProd Product
+	_ = json.Unmarshal(getAfter.Body.Bytes(), &afterProd)
+	if _, exists := afterProd.Surfaces["site"]; exists {
+		t.Errorf("下架后 site 入口仍存在: %+v", afterProd.Surfaces)
+	}
+
+	// 不存在产品更新单端回 404
+	assertErrorCode(t, serve(t, mux, "PUT", "/products/nope/surfaces/lite", testAdminToken,
+		`{"description":"d","status":"planned","order":1}`), http.StatusNotFound, "not_found")
+
+	// 非法 surface 更新/下架回 400
+	assertErrorCode(t, serve(t, mux, "PUT", "/products/demo/surfaces/tv", testAdminToken,
+		`{"description":"d","status":"planned","order":1}`), http.StatusBadRequest, "invalid_request")
+	assertErrorCode(t, serve(t, mux, "DELETE", "/products/demo/surfaces/tv", testAdminToken, ""), http.StatusBadRequest, "invalid_request")
 }
 
 // CORS：白名单来源回写头，名单外不回写；预检按同样规则放行或拒绝。
 func TestCORS(t *testing.T) {
 	mux, _ := newMux(t)
 
-	rec := serve(t, mux, "GET", "/products?surface=lite", "", "")
 	req := httptest.NewRequest("GET", "/products?surface=lite", nil)
 	req.Header.Set("Origin", "https://lite.cloud.quanttide.com")
 	good := httptest.NewRecorder()
@@ -170,7 +214,6 @@ func TestCORS(t *testing.T) {
 	if got := bad.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Errorf("名单外来源不该回 ACAO，得到 %q", got)
 	}
-	_ = rec
 
 	pre := httptest.NewRequest("OPTIONS", "/products", nil)
 	pre.Header.Set("Origin", "https://cloud.quanttide.com")
@@ -188,7 +231,5 @@ func TestCORS(t *testing.T) {
 	evilPre.Header.Set("Origin", "https://evil.example.com")
 	evilRec := httptest.NewRecorder()
 	mux.ServeHTTP(evilRec, evilPre)
-	if evilRec.Code != http.StatusForbidden {
-		t.Errorf("名单外预检状态码 = %d", evilRec.Code)
-	}
+	assertErrorCode(t, evilRec, http.StatusForbidden, "forbidden")
 }
