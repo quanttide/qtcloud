@@ -61,10 +61,11 @@ export default defineConfig<'webpack5'>(async (merge, { command, mode }) => {
     router: { mode: 'hash' }
   }
 
+  const platformConfig = process.env.TARO_ENV === 'h5' ? h5Config : {}
   if (process.env.NODE_ENV === 'development') {
     // 本地开发构建配置（不混淆压缩）
-    return merge({}, baseConfig, devConfig, h5Config)
+    return merge({}, baseConfig, devConfig, platformConfig)
   }
   // 生产构建配置（默认开启压缩混淆等）
-  return merge({}, baseConfig, prodConfig, h5Config)
+  return merge({}, baseConfig, prodConfig, platformConfig)
 })

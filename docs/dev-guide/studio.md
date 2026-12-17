@@ -1,6 +1,6 @@
 # Studio 开发者设计
 
-本页面向开发者，记录量潮云工作台（`src/studio/`，`qtcloud_studio`）的信息架构基线、工作台布局与实施优先级。页面线框与交互描述见 [Studio 页面参考](../api-references/studio.md)。`0.1.0-alpha.3` 已按本基线落地 P0、P1、P2 页面，数据全部来自 Provider 云 API，通过构建参数 `QTCLOUD_API_BASE` 与 `QTCLOUD_API_TOKEN` 配置；登录态与组织产品业务 API 待接入。
+本页面向开发者，记录量潮云工作台（`src/studio/`，`qtcloud_studio`）的信息架构基线、工作台布局与实施优先级。页面线框、接口与交互描述见 [Studio 接口参考](../api-references/studio.md)。`0.1.0-alpha.3` 已按本基线落地 P0、P1、P2 页面，数据全部来自 Provider 云 API，通过构建参数 `QTCLOUD_API_BASE` 与 `QTCLOUD_API_TOKEN` 配置；登录态与组织产品业务 API 待接入。
 
 Studio 定位为：以 Organization 为第一层组织单位，组织下设置项目看板与产品看板。它不再沿用“总览—管理系统—成员管理”的通用管理后台结构，而是从真实业务实体出发组织导航和页面。
 

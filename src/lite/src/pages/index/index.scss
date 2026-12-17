@@ -18,7 +18,7 @@
 }
 
 .subtitle {
-  font-size: 26rpx;
+  font-size: 28rpx;
   color: #5b6472;
 }
 
@@ -35,6 +35,10 @@
   padding: 32rpx;
 }
 
+.featureItemPlanned {
+  opacity: 0.72;
+}
+
 .featureHead {
   display: flex;
   align-items: center;
@@ -49,18 +53,26 @@
 }
 
 .featureStatus {
-  font-size: 22rpx;
+  font-size: 24rpx;
   font-weight: 700;
-  color: #1c6b3f;
-  background: #e3f5ea;
   border-radius: 999rpx;
   padding: 4rpx 16rpx;
+}
+
+.statusLive {
+  color: #1c6b3f;
+  background: #e3f5ea;
+}
+
+.statusPlanned {
+  color: #8a5a00;
+  background: #fff1d6;
 }
 
 .featureDesc {
   display: block;
   margin-top: 16rpx;
-  font-size: 26rpx;
+  font-size: 28rpx;
   color: #5b6472;
   line-height: 1.6;
 }
@@ -70,4 +82,38 @@
   margin-top: 16rpx;
   font-size: 24rpx;
   color: #10356b;
+}
+
+.state {
+  padding: 64rpx 24rpx;
+  background: #fff;
+  border: 1rpx solid #e4e7ee;
+  border-radius: 20rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16rpx;
+  text-align: center;
+}
+
+.stateTitle {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #1f2430;
+}
+
+.stateText {
+  font-size: 28rpx;
+  color: #5b6472;
+  line-height: 1.6;
+}
+
+.retryButton {
+  margin-top: 8rpx;
+  font-size: 28rpx;
+  color: #fff;
+  background: #1565c0;
+  border-radius: 12rpx;
+  padding: 12rpx 32rpx;
+  line-height: 1.5;
 }

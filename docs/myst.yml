@@ -15,6 +15,7 @@ project:
         - file: dev-guide/index.md
         - file: dev-guide/provider.md
         - file: dev-guide/studio.md
+        - file: dev-guide/lite.md
     - title: API参考
       children:
         - file: api-references/provider.md
