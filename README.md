@@ -2,15 +2,15 @@
 
 让组织的工作有记录、有依据、可验收。
 
-量潮云帮助组织保存和管理工作中产生的内容。组织内按项目组织工作，用类别管理不同类型的资源；文档、记录和其他工作成果都保存在组织内，可以持续更新并查看历史版本。每份资源保留创建者、修改者、修改时间和变更历史，所有操作记录在审计日志中。
+量潮云帮助组织保存和管理工作成果。组织内通过项目组织工作，使用类别管理资源。资源可以持续更新，并保留创建者、修改者、修改时间和历史版本。所有操作都会记录在审计日志中。
 
 ## 入口
 
-- Studio：<https://studio.cloud.quanttide.com>，电脑端管理组织、项目、分类与资源
-- Lite：<https://lite.cloud.quanttide.com>（另有微信小程序），手机端查看产品入口、项目资源与个人账号
-- 云 API：<https://api.quanttide.com/qtcloud>，Studio 与 Lite 的数据接口
-- 展示站：<https://cloud.quanttide.com>
-- 文档站：<https://docs.cloud.quanttide.com>
+- **Studio**：<https://studio.cloud.quanttide.com>，电脑端管理组织、项目、类别和资源。
+- **Lite**：<https://lite.cloud.quanttide.com>，手机端查看产品入口、项目资源和个人账号，另有微信小程序。
+- **云 API**：<https://api.quanttide.com/qtcloud>，为 Studio、Lite 和其他客户端提供数据接口。
+- **展示站**：<https://cloud.quanttide.com>
+- **文档站**：<https://docs.cloud.quanttide.com>
 
 ## 仓库结构
 
@@ -35,7 +35,7 @@
 
 ## 本地运行
 
-各端的运行方法与部署流水线见[开发者指南](docs/dev-guide/index.md)。
+各端的环境配置、运行方法和部署流程见[开发者指南](docs/dev-guide/index.md)。
 
 ## 许可
 
