@@ -146,7 +146,13 @@ jobs:
 
       - name: Upload H5 to OSS（no-cache）
         working-directory: src/lite
-        run: ossutil cp dist-h5/ oss://${{ env.OSS_BUCKET }}/ -r -f --meta "Cache-Control:no-cache"
+        run: |
+          ossutil cp dist-h5/ oss://${{ env.OSS_BUCKET }}/ -r -f --meta "Cache-Control:no-cache"
+          # 浏览器路由的深链接对象：/products、/projects、/mine 直接返回 index.html（200）
+          for route in products projects mine; do
+            ossutil cp dist-h5/index.html oss://${{ env.OSS_BUCKET }}/${route} -f \
+              --meta "Content-Type:text/html;charset=utf-8#Cache-Control:no-cache"
+          done
 
       - name: Refresh CDN
         run: |
