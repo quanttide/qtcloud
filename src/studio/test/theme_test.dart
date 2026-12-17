@@ -4,7 +4,7 @@ import 'package:qtcloud_studio/theme/app_theme.dart';
 void main() {
   test('全局尺寸常量符合交互设计约束', () {
     expect(AppDimensions.headerHeight, 56);
-    expect(AppDimensions.sidebarWidth, 232);
+    expect(AppDimensions.sidebarWidth, 224);
     expect(AppDimensions.maxContentWidth, 1440);
   });
 

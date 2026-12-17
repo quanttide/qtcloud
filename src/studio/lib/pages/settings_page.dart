@@ -1,103 +1,94 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
-import '../app/routes.dart';
+import '../data/organization_repository.dart';
 import '../data/repository_exception.dart';
-import '../data/workspace_repository.dart';
-import '../models/tenant.dart';
+import '../models/organization.dart';
 import '../theme/app_theme.dart';
 import '../widgets/notice_banner.dart';
 import '../widgets/page_container.dart';
+import '../widgets/page_header.dart';
 import '../widgets/state_views.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
-    required this.tenantId,
-    required this.workspaceRepository,
+    required this.organizationId,
+    required this.organizationRepository,
   });
 
-  final String tenantId;
-  final WorkspaceRepository workspaceRepository;
+  final String organizationId;
+  final OrganizationRepository organizationRepository;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  late Future<Tenant?> _future;
+  late Future<Organization?> _future;
 
   @override
   void initState() {
     super.initState();
-    _future = widget.workspaceRepository.findTenant(widget.tenantId);
+    _future = widget.organizationRepository.findOrganization(
+      widget.organizationId,
+    );
   }
 
   @override
   void didUpdateWidget(covariant SettingsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.tenantId != widget.tenantId ||
-        oldWidget.workspaceRepository != widget.workspaceRepository) {
-      _future = widget.workspaceRepository.findTenant(widget.tenantId);
+    if (oldWidget.organizationId != widget.organizationId ||
+        oldWidget.organizationRepository != widget.organizationRepository) {
+      _future = widget.organizationRepository.findOrganization(
+        widget.organizationId,
+      );
     }
   }
 
   void _reload() {
     setState(() {
-      _future = widget.workspaceRepository.findTenant(widget.tenantId);
+      _future = widget.organizationRepository.findOrganization(
+        widget.organizationId,
+      );
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Tenant?>(
+    return FutureBuilder<Organization?>(
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done &&
             !snapshot.hasError) {
-          return const AppLoadingView(message: '正在加载工作空间设置…');
+          return const AppLoadingView(message: '正在加载设置…');
         }
         if (snapshot.hasError) {
           return AppErrorView(
-            title: '加载工作空间设置失败',
+            title: '加载设置失败',
             message: repositoryErrorMessage(snapshot.error),
             onRetry: _reload,
           );
         }
-        final tenant = snapshot.data;
-        if (tenant == null) {
+        final organization = snapshot.data;
+        if (organization == null) {
           return const AppEmptyView(
-            icon: Icons.workspaces_outline,
-            title: '工作空间不存在',
-            message: '未找到对应的租户，请从顶栏切换到可见的工作空间。',
+            icon: Icons.business_outlined,
+            title: '组织不存在',
+            message: '未找到对应的组织，请从顶栏切换到可见的组织。',
           );
         }
-        return _buildContent(context, tenant);
+        return _buildContent(context, organization);
       },
     );
   }
 
-  Widget _buildContent(BuildContext context, Tenant tenant) {
+  Widget _buildContent(BuildContext context, Organization organization) {
     return PageContainer(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DemoDataBanner(visible: widget.workspaceRepository.isDemoData),
-          if (widget.workspaceRepository.isDemoData) const SizedBox(height: 20),
-          Text('工作空间设置', style: Theme.of(context).textTheme.displaySmall),
-          const SizedBox(height: 6),
-          Text(
-            '${tenant.title} 的基本信息与状态。',
-            style: const TextStyle(
-              fontSize: 16,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          const NoticeBanner(
-            message: '只读展示：工作空间设置的写入能力待 Provider 接口就绪后接入，本版不提供修改操作。',
-          ),
-          const SizedBox(height: 20),
+          const PageHeader(title: '设置', subtitle: '当前组织的基本信息。'),
+          const SizedBox(height: 24),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(20),
@@ -105,7 +96,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    '基本信息',
+                    '组织信息',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -113,62 +104,17 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Wrap(
-                    spacing: 40,
-                    runSpacing: 16,
-                    children: [
-                      _InfoField(label: '名称', value: tenant.title),
-                      _InfoField(label: '标识', value: tenant.id),
-                      _InfoField(
-                        label: '所属组织',
-                        value:
-                            '${tenant.organization.name} (${tenant.organization.id})',
-                      ),
-                      _InfoField(label: '我的角色', value: tenant.roleLabel),
-                      _InfoField(label: '状态', value: tenant.statusLabel),
-                      _InfoField(
-                        label: '可用管理系统',
-                        value: '${tenant.productCount} 个',
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '权限说明',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    'URL 中的工作空间标识仅用于路由定位，不作为授权凭据；访问控制由 Provider 校验租户成员关系。',
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.5,
-                      color: AppColors.textBody,
-                    ),
-                  ),
+                  _InfoField(label: '名称', value: organization.name),
+                  _InfoField(label: '标识', value: organization.id),
+                  _InfoField(label: '我的角色', value: organization.roleLabel),
+                  _InfoField(label: '状态', value: organization.statusLabel),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: () => context.go(AppRoutes.products(tenant.id)),
-            icon: const Icon(Icons.apps_outlined, size: 18),
-            label: const Text('查看管理系统'),
+          const NoticeBanner(
+            message: 'URL 中的组织标识仅用于路由定位，不作为授权凭据；访问控制由 Provider 校验组织对应的租户成员关系。',
           ),
         ],
       ),
@@ -184,24 +130,33 @@ class _InfoField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textBody,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
           ),
-        ),
-      ],
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textBody,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

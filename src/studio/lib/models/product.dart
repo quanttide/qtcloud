@@ -1,40 +1,41 @@
-/// 产品是工作空间提供的一项管理能力，对应 provider 的
-/// `GET /products?surface=studio` 投影条目。
+/// 产品入口，来自 Provider `GET /products?surface=studio`。
 class Product {
   const Product({
     required this.id,
     required this.name,
-    this.subtitle,
     required this.description,
     this.url,
     required this.status,
-    this.order = 0,
+    this.updatedAt,
   });
 
   final String id;
   final String name;
-  final String? subtitle;
   final String description;
   final String? url;
   final String status;
-  final int order;
+  final DateTime? updatedAt;
 
-  bool get isLive => status == 'live' && url != null && url!.isNotEmpty;
+  bool get isLive => status == 'live';
 
-  String get statusLabel => isLive ? '可访问' : '规划中';
+  String get statusLabel => switch (status) {
+    'live' => '可访问',
+    'planned' => '规划中',
+    _ => status,
+  };
 
   factory Product.fromJson(Map<String, dynamic> json) {
-    final rawOrder = json['order'];
+    final id = (json['id'] ?? json['name'] ?? json['title'] ?? '').toString();
+    final rawUpdatedAt = json['updatedAt'];
     return Product(
-      id: (json['id'] ?? '').toString(),
-      name: (json['name'] ?? json['id'] ?? '').toString(),
-      subtitle: json['subtitle']?.toString(),
+      id: id,
+      name: (json['name'] ?? json['title'] ?? id).toString(),
       description: (json['description'] ?? '').toString(),
       url: json['url']?.toString(),
       status: (json['status'] ?? 'planned').toString(),
-      order: rawOrder is int
-          ? rawOrder
-          : (int.tryParse(rawOrder?.toString() ?? '') ?? 0),
+      updatedAt: rawUpdatedAt == null
+          ? null
+          : DateTime.tryParse(rawUpdatedAt.toString()),
     );
   }
 }

@@ -3,17 +3,63 @@ class AppRoutes {
   const AppRoutes._();
 
   static const String home = '/';
-  static const String workspaces = '/workspaces';
+  static const String organizations = '/organizations';
 
-  static String overview(String tenantId) =>
-      '/workspaces/${Uri.encodeComponent(tenantId)}/overview';
+  static String overview(String organizationId) =>
+      '/organizations/${Uri.encodeComponent(organizationId)}/overview';
 
-  static String products(String tenantId) =>
-      '/workspaces/${Uri.encodeComponent(tenantId)}/products';
+  static String projects(String organizationId) =>
+      '/organizations/${Uri.encodeComponent(organizationId)}/projects';
 
-  static String members(String tenantId) =>
-      '/workspaces/${Uri.encodeComponent(tenantId)}/members';
+  static String projectNew(String organizationId) =>
+      '/organizations/${Uri.encodeComponent(organizationId)}/projects/new';
 
-  static String settings(String tenantId) =>
-      '/workspaces/${Uri.encodeComponent(tenantId)}/settings';
+  static String project(String organizationId, String projectName) =>
+      '/organizations/${Uri.encodeComponent(organizationId)}/projects/'
+      '${Uri.encodeComponent(projectName)}';
+
+  static String projectCategories(String organizationId, String projectName) =>
+      '${project(organizationId, projectName)}/categories';
+
+  static String projectResources(
+    String organizationId,
+    String projectName, {
+    String? category,
+  }) {
+    final base = '${project(organizationId, projectName)}/resources';
+    if (category == null || category.isEmpty) {
+      return base;
+    }
+    return '$base?category=${Uri.encodeQueryComponent(category)}';
+  }
+
+  static String resourceNew(
+    String organizationId,
+    String projectName, {
+    required String category,
+  }) {
+    return '${project(organizationId, projectName)}/resources/new'
+        '?category=${Uri.encodeQueryComponent(category)}';
+  }
+
+  static String resourceEdit(
+    String organizationId,
+    String projectName,
+    String category,
+    String resource,
+  ) {
+    return '${project(organizationId, projectName)}/resources/'
+        '${Uri.encodeComponent(resource)}/edit'
+        '?category=${Uri.encodeQueryComponent(category)}';
+  }
+
+  static String products(String organizationId) =>
+      '/organizations/${Uri.encodeComponent(organizationId)}/products';
+
+  static String product(String organizationId, String productId) =>
+      '/organizations/${Uri.encodeComponent(organizationId)}/products/'
+      '${Uri.encodeComponent(productId)}';
+
+  static String settings(String organizationId) =>
+      '/organizations/${Uri.encodeComponent(organizationId)}/settings';
 }

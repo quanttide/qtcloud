@@ -1,33 +1,33 @@
 import 'package:flutter/material.dart';
 
 import '../app/app_links.dart';
-import '../models/tenant.dart';
+import '../models/organization.dart';
 import '../open_url.dart';
 import '../theme/app_theme.dart';
-import 'workspace_switcher.dart';
+import 'organization_switcher.dart';
 
 class AppHeader extends StatelessWidget {
   const AppHeader({
     super.key,
     required this.onGoHome,
     required this.openUrl,
-    this.currentTenant,
-    this.tenants = const [],
-    this.onSelectTenant,
+    this.currentOrganization,
+    this.organizations = const [],
+    this.onSelectOrganization,
     this.leading,
   });
 
   final VoidCallback onGoHome;
   final UrlOpener openUrl;
-  final Tenant? currentTenant;
-  final List<Tenant> tenants;
-  final ValueChanged<Tenant>? onSelectTenant;
+  final Organization? currentOrganization;
+  final List<Organization> organizations;
+  final ValueChanged<Organization>? onSelectOrganization;
   final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
-    final tenant = currentTenant;
-    final selectTenant = onSelectTenant;
+    final organization = currentOrganization;
+    final selectOrganization = onSelectOrganization;
     return Container(
       height: AppDimensions.headerHeight,
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -66,7 +66,7 @@ class AppHeader extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   const Text(
-                    '量潮云',
+                    '量潮云 Studio',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
@@ -77,17 +77,17 @@ class AppHeader extends StatelessWidget {
               ),
             ),
           ),
-          if (tenant != null && selectTenant != null) ...[
+          if (organization != null && selectOrganization != null) ...[
             const SizedBox(width: 12),
             Container(width: 1, height: 20, color: AppColors.border),
             const SizedBox(width: 12),
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: WorkspaceSwitcher(
-                  currentTenant: tenant,
-                  tenants: tenants,
-                  onSelect: selectTenant,
+                child: OrganizationSwitcher(
+                  currentOrganization: organization,
+                  organizations: organizations,
+                  onSelect: selectOrganization,
                 ),
               ),
             ),

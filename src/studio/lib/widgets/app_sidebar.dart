@@ -1,32 +1,27 @@
 import 'package:flutter/material.dart';
 
 import '../app/routes.dart';
-import '../data/recent_visits.dart';
-import '../models/product.dart';
-import '../models/tenant.dart';
+import '../models/organization.dart';
 import '../theme/app_theme.dart';
 
 class AppSidebar extends StatelessWidget {
   const AppSidebar({
     super.key,
-    required this.tenant,
+    required this.organization,
     required this.currentPath,
-    required this.recentVisits,
     required this.onNavigate,
-    required this.onOpenProduct,
-    this.isDemoData = false,
   });
 
-  final Tenant tenant;
+  final Organization organization;
   final String currentPath;
-  final RecentVisitsController recentVisits;
   final ValueChanged<String> onNavigate;
-  final ValueChanged<Product> onOpenProduct;
-  final bool isDemoData;
+
+  bool _isSelected(String segment) {
+    return currentPath.split('/').contains(segment);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final section = currentPath.split('/').last;
     return Container(
       width: AppDimensions.sidebarWidth,
       color: AppColors.cardBackground,
@@ -39,7 +34,7 @@ class AppSidebar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  '当前工作空间',
+                  '当前组织',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
@@ -48,7 +43,7 @@ class AppSidebar extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  tenant.title,
+                  organization.name,
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
@@ -57,7 +52,7 @@ class AppSidebar extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tenant.id,
+                  organization.id,
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,
@@ -65,7 +60,7 @@ class AppSidebar extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tenant.organization.name,
+                  organization.roleLabel,
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,
@@ -88,107 +83,31 @@ class AppSidebar extends StatelessWidget {
           ),
           _NavItem(
             icon: Icons.dashboard_outlined,
-            label: '总览',
-            selected: section == 'overview',
-            onTap: () => onNavigate(AppRoutes.overview(tenant.id)),
+            label: '概览',
+            selected: _isSelected('overview'),
+            onTap: () => onNavigate(AppRoutes.overview(organization.id)),
           ),
           _NavItem(
-            icon: Icons.apps_outlined,
-            label: '管理系统',
-            selected: section == 'products',
-            onTap: () => onNavigate(AppRoutes.products(tenant.id)),
+            icon: Icons.folder_outlined,
+            label: '项目看板',
+            selected: _isSelected('projects'),
+            onTap: () => onNavigate(AppRoutes.projects(organization.id)),
           ),
           _NavItem(
-            icon: Icons.people_outline,
-            label: '成员管理',
-            selected: section == 'members',
-            onTap: () => onNavigate(AppRoutes.members(tenant.id)),
+            icon: Icons.inventory_2_outlined,
+            label: '产品看板',
+            selected: _isSelected('products'),
+            onTap: () => onNavigate(AppRoutes.products(organization.id)),
           ),
+          const Spacer(),
+          const Divider(height: 1),
           _NavItem(
             icon: Icons.settings_outlined,
-            label: '工作空间设置',
-            selected: section == 'settings',
-            onTap: () => onNavigate(AppRoutes.settings(tenant.id)),
+            label: '设置',
+            selected: _isSelected('settings'),
+            onTap: () => onNavigate(AppRoutes.settings(organization.id)),
           ),
-          const Divider(height: 1),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 16, 20, 8),
-            child: Text(
-              '最近访问',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: recentVisits,
-              builder: (context, _) {
-                final visits = recentVisits.forTenant(tenant.id);
-                if (visits.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 20),
-                    child: Text(
-                      '还没有打开过管理系统',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  );
-                }
-                return ListView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  children: [
-                    for (final visit in visits)
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => onOpenProduct(visit.product),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.open_in_new,
-                                size: 16,
-                                color: AppColors.textSecondary,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  visit.product.name,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    color: AppColors.textBody,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-          ),
-          if (isDemoData)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                '演示数据模式 · 尚未接入 Provider',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-            ),
+
         ],
       ),
     );

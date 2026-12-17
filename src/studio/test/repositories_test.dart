@@ -4,10 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:qtcloud_studio/data/product_repository.dart';
-import 'package:qtcloud_studio/data/recent_visits.dart';
+import 'package:qtcloud_studio/data/project_repository.dart';
 import 'package:qtcloud_studio/data/repository_exception.dart';
-import 'package:qtcloud_studio/data/workspace_repository.dart';
-import 'package:qtcloud_studio/models/product.dart';
+import 'package:qtcloud_studio/data/organization_repository.dart';
 
 http.Response _jsonResponse(Object body, int statusCode) {
   return http.Response.bytes(
@@ -18,158 +17,270 @@ http.Response _jsonResponse(Object body, int statusCode) {
 }
 
 void main() {
-  group('MockWorkspaceRepository', () {
-    test('默认返回两个同组织的示例工作空间', () async {
-      final repository = MockWorkspaceRepository();
-      expect(repository.isDemoData, isTrue);
-
-      final tenants = await repository.listTenants();
-      expect(tenants.map((tenant) => tenant.id), [
-        'example-tenant',
-        'example-internal',
-      ]);
-      expect(tenants.first.organization.id, tenants.last.organization.id);
-      expect(tenants.first.productCount, 2);
-      expect(tenants.last.productCount, 1);
-    });
-
-    test('findTenant 命中与未命中', () async {
-      final repository = MockWorkspaceRepository();
-      final found = await repository.findTenant('example-tenant');
-      expect(found?.title, '创始团队');
-      expect(await repository.findTenant('missing'), isNull);
-    });
-
-    test('listMembers 返回成员与角色分布', () async {
-      final repository = MockWorkspaceRepository();
-      final members = await repository.listMembers('example-tenant');
-      expect(members, hasLength(12));
-      expect(members.where((member) => member.isAdmin), hasLength(2));
-      expect(members.where((member) => !member.isAdmin), hasLength(10));
-      expect(await repository.listMembers('missing'), isEmpty);
-    });
-
-    test('可注入空工作空间列表', () async {
-      final repository = MockWorkspaceRepository(tenants: const []);
-      expect(await repository.listTenants(), isEmpty);
-    });
-  });
-
-  group('MockProductRepository', () {
-    test('平台目录按 order 升序且仅身份云可访问', () async {
-      final repository = MockProductRepository();
-      expect(repository.isDemoData, isTrue);
-      final products = await repository.listStudioProducts();
-      expect(products.map((product) => product.id), ['auth', 'course']);
-      expect(products.first.isLive, isTrue);
-      expect(products.last.isLive, isFalse);
-    });
-
-    test('租户可用范围按注入映射过滤', () async {
-      final repository = MockProductRepository();
-      final tenantProducts = await repository.listTenantProducts(
-        'example-tenant',
+  group('ProviderProjectRepository', () {
+    test('GET /projects 携带鉴权与租户头并解析计数', () async {
+      late http.Request captured;
+      final repository = ProviderProjectRepository(
+        baseUrl: 'https://provider.example.com/',
+        authorization: 'Bearer demo',
+        client: MockClient((request) async {
+          captured = request;
+          return _jsonResponse({
+            'tenant': 'example-tenant',
+            'projects': [
+              {
+                'name': 'identity',
+                'title': '身份云',
+                'description': '账号与认证',
+                'categories': ['docs'],
+                'createdAt': '2026-11-02T10:00:00+08:00',
+                'resources': 7,
+                'updatedAt': '2026-12-17T10:00:00+08:00',
+                'counted': true,
+              },
+            ],
+          }, 200);
+        }),
       );
-      final internalProducts = await repository.listTenantProducts(
-        'example-internal',
+
+      final projects = await repository.listProjects('example-tenant');
+      expect(
+        captured.url.toString(),
+        'https://provider.example.com/projects?withCounts=1',
       );
-      expect(tenantProducts.map((product) => product.id), ['auth', 'course']);
-      expect(internalProducts.map((product) => product.id), ['auth']);
-      expect(await repository.listTenantProducts('missing'), isEmpty);
+      expect(captured.headers['Authorization'], 'Bearer demo');
+      expect(captured.headers['X-Qtcloud-Tenant'], 'example-tenant');
+      expect(projects, hasLength(1));
+      expect(projects.first.resourceCount, 7);
     });
-  });
 
-  group('RecentVisitsController', () {
-    const auth = Product(
-      id: 'auth',
-      name: '身份云',
-      description: '账号管理',
-      url: 'https://studio.auth.cloud.quanttide.com/',
-      status: 'live',
-    );
-    const course = Product(
-      id: 'course',
-      name: '课程云',
-      description: '规划中',
-      status: 'planned',
-    );
+    test('findProject 404 返回 null，其余错误抛出可读信息', () async {
+      final notFound = ProviderProjectRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient(
+          (request) async => _jsonResponse({
+            'error': {'code': 'not_found', 'message': '项目不存在'},
+          }, 404),
+        ),
+      );
+      expect(await notFound.findProject('example-tenant', 'demo'), isNull);
 
-    test('只记录可访问产品，重复访问去重并置顶', () {
-      final controller = RecentVisitsController();
-      var notifications = 0;
-      controller.addListener(() => notifications++);
+      final malformed = ProviderProjectRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient((request) async => _jsonResponse({'x': 1}, 200)),
+      );
+      await expectLater(
+        malformed.listProjects('example-tenant'),
+        throwsA(isA<RepositoryException>()),
+      );
+    });
 
-      controller.record('t1', course);
-      expect(controller.forTenant('t1'), isEmpty);
-      expect(notifications, 0);
-
-      controller.record('t1', auth, now: DateTime(2026, 12, 17, 9));
-      expect(controller.forTenant('t1'), hasLength(1));
-      expect(notifications, 1);
-
-      const other = Product(
-        id: 'other',
-        name: '其他云',
+    test('POST /projects 发送请求体并解析返回项目', () async {
+      late http.Request captured;
+      final repository = ProviderProjectRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient((request) async {
+          captured = request;
+          return _jsonResponse({
+            'name': 'new-project',
+            'title': '新项目',
+            'description': '说明',
+            'categories': [],
+            'createdAt': '2026-12-17T10:00:00+08:00',
+            'updatedAt': '2026-12-17T10:00:00+08:00',
+          }, 201);
+        }),
+      );
+      final created = await repository.createProject(
+        'example-tenant',
+        name: 'new-project',
+        title: '新项目',
         description: '说明',
-        url: 'https://studio.other.cloud.quanttide.com/',
-        status: 'live',
       );
-      controller.record('t1', other);
-      controller.record('t1', auth);
-      final visits = controller.forTenant('t1');
-      expect(visits.map((visit) => visit.product.id), ['auth', 'other']);
-      expect(controller.forTenant('t2'), isEmpty);
+      expect(captured.method, 'POST');
+      expect(captured.headers['X-Qtcloud-Tenant'], 'example-tenant');
+      expect(jsonDecode(captured.body)['name'], 'new-project');
+      expect(created.title, '新项目');
     });
 
-    test('每租户最多保留 8 条', () {
-      final controller = RecentVisitsController();
-      for (var index = 0; index < 10; index++) {
-        controller.record(
-          't1',
-          Product(
-            id: 'p$index',
-            name: '产品 $index',
-            description: '说明',
-            url: 'https://studio.example.com/$index',
-            status: 'live',
-          ),
-        );
-      }
-      final visits = controller.forTenant('t1');
-      expect(visits, hasLength(8));
-      expect(visits.first.product.id, 'p9');
+    test('类别列表、词表与启停端点', () async {
+      final requests = <String>[];
+      final repository = ProviderProjectRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient((request) async {
+          requests.add('${request.method} ${request.url.path}');
+          if (request.url.path == '/metadata') {
+            return _jsonResponse({
+              'categories': [
+                {'name': 'docs', 'title': '文档', 'description': '产品文档'},
+              ],
+            }, 200);
+          }
+          if (request.url.path.endsWith('/categories') &&
+              request.method == 'GET') {
+            return _jsonResponse({
+              'categories': [
+                {
+                  'name': 'docs',
+                  'title': '文档',
+                  'resources': 6,
+                  'updatedAt': '2026-12-17T10:00:00+08:00',
+                  'counted': true,
+                },
+              ],
+            }, 200);
+          }
+          if (request.method == 'PUT') {
+            return _jsonResponse({
+              'name': 'roadmap',
+              'title': '路线',
+              'resources': 0,
+            }, 200);
+          }
+          return http.Response('', 204);
+        }),
+      );
+
+      final categories = await repository.listCategories(
+        'example-tenant',
+        'identity',
+      );
+      expect(categories.single.resourceCount, 6);
+      expect(requests.first, 'GET /projects/identity/categories');
+
+      final vocabulary = await repository.listCategoryVocabulary();
+      expect(vocabulary.single.name, 'docs');
+
+      final enabled = await repository.enableCategory(
+        'example-tenant',
+        'identity',
+        'roadmap',
+      );
+      expect(enabled.name, 'roadmap');
+      await repository.disableCategory('example-tenant', 'identity', 'roadmap');
+      expect(
+        requests,
+        contains('DELETE /projects/identity/categories/roadmap'),
+      );
     });
 
-    test('clearTenant 清空指定租户', () {
-      final controller = RecentVisitsController();
-      controller.record('t1', auth);
-      controller.clearTenant('t1');
-      expect(controller.forTenant('t1'), isEmpty);
+    test('资源列表、详情与带 If-Match 的写入', () async {
+      http.Request? putRequest;
+      final repository = ProviderProjectRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient((request) async {
+          if (request.method == 'PUT') {
+            putRequest = request;
+            return _jsonResponse({
+              'name': 'getting-started.md',
+              'size': 20,
+              'etag': 'E2',
+              'updatedAt': '2026-12-17T15:02:00+08:00',
+            }, 200);
+          }
+          if (request.url.path.endsWith('/resources/getting-started.md')) {
+            return _jsonResponse({
+              'name': 'getting-started.md',
+              'size': 20,
+              'etag': 'E1',
+              'updatedAt': '2026-12-17T09:12:00+08:00',
+              'contentType': 'text/markdown; charset=utf-8',
+              'content': '# 快速开始\n',
+            }, 200);
+          }
+          return _jsonResponse({
+            'resources': [
+              {
+                'name': 'getting-started.md',
+                'size': 20,
+                'etag': 'E1',
+                'updatedAt': '2026-12-17T09:12:00+08:00',
+              },
+            ],
+            'nextCursor': 'cursor-2',
+          }, 200);
+        }),
+      );
+
+      final page = await repository.listResources(
+        'example-tenant',
+        'identity',
+        'docs',
+        cursor: 'cursor-1',
+        limit: 5,
+      );
+      expect(page.resources.single.name, 'getting-started.md');
+      expect(page.nextCursor, 'cursor-2');
+
+      final resource = await repository.getResource(
+        'example-tenant',
+        'identity',
+        'docs',
+        'getting-started.md',
+      );
+      expect(resource.content, '# 快速开始\n');
+
+      final saved = await repository.putResource(
+        'example-tenant',
+        'identity',
+        'docs',
+        'getting-started.md',
+        '# 新内容\n',
+        ifMatch: 'E1',
+      );
+      expect(saved.etag, 'E2');
+      expect(putRequest?.headers['If-Match'], 'E1');
+      expect(
+        putRequest?.headers['Content-Type'],
+        'text/markdown; charset=utf-8',
+      );
+      expect(utf8.decode(putRequest!.bodyBytes), '# 新内容\n');
+    });
+
+    test('写入冲突 409 抛出 ResourceConflictException', () async {
+      final repository = ProviderProjectRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient(
+          (request) async => _jsonResponse({
+            'error': {'code': 'etag_mismatch', 'message': 'etag 不匹配'},
+          }, 409),
+        ),
+      );
+      await expectLater(
+        repository.putResource(
+          'example-tenant',
+          'identity',
+          'docs',
+          'faq.md',
+          '# x',
+          ifMatch: 'old',
+        ),
+        throwsA(isA<ResourceConflictException>()),
+      );
     });
   });
 
   group('ProviderProductRepository', () {
-    test('解析 GET /products?surface=studio 并携带鉴权头', () async {
+    test('GET /products?surface=studio 解析产品入口清单', () async {
       late http.Request captured;
-      final client = MockClient((request) async {
-        captured = request;
-        return _jsonResponse([
-          {
-            'id': 'auth',
-            'name': '身份云 · 管理后台',
-            'description': '账号管理',
-            'url': 'https://studio.auth.cloud.quanttide.com/',
-            'status': 'live',
-          },
-        ], 200);
-      });
       final repository = ProviderProductRepository(
         baseUrl: 'https://provider.example.com/',
-        client: client,
         authorization: 'Bearer demo',
+        client: MockClient((request) async {
+          captured = request;
+          return _jsonResponse([
+            {
+              'id': 'auth',
+              'name': '身份云 · 管理后台',
+              'description': '账号管理',
+              'url': 'https://studio.auth.cloud.quanttide.com/',
+              'status': 'live',
+            },
+          ], 200);
+        }),
       );
 
-      final products = await repository.listStudioProducts();
+      final products = await repository.listProducts('example-tenant');
       expect(
         captured.url.toString(),
         'https://provider.example.com/products?surface=studio',
@@ -177,19 +288,23 @@ void main() {
       expect(captured.headers['Authorization'], 'Bearer demo');
       expect(products, hasLength(1));
       expect(products.first.id, 'auth');
-      expect(products.first.isLive, isTrue);
-      expect(repository.isDemoData, isFalse);
+      expect(products.first.statusLabel, '可访问');
+      expect(products.first.url, 'https://studio.auth.cloud.quanttide.com/');
+
+      final found = await repository.findProduct('example-tenant', 'auth');
+      expect(found?.name, '身份云 · 管理后台');
+      expect(await repository.findProduct('example-tenant', 'missing'), isNull);
     });
 
     test('非 200 与格式错误均抛 RepositoryException', () async {
-      final notFound = ProviderProductRepository(
+      final unavailable = ProviderProductRepository(
         baseUrl: 'https://provider.example.com',
         client: MockClient(
-          (request) async => _jsonResponse({'error': 'x'}, 404),
+          (request) async => _jsonResponse({'error': 'x'}, 500),
         ),
       );
       await expectLater(
-        notFound.listStudioProducts(),
+        unavailable.listProducts('example-tenant'),
         throwsA(isA<RepositoryException>()),
       );
 
@@ -200,24 +315,13 @@ void main() {
         ),
       );
       await expectLater(
-        malformed.listStudioProducts(),
+        malformed.listProducts('example-tenant'),
         throwsA(isA<RepositoryException>()),
-      );
-    });
-
-    test('租户产品投影缺失时显式拒绝', () async {
-      final repository = ProviderProductRepository(
-        baseUrl: 'https://provider.example.com',
-        client: MockClient((request) async => _jsonResponse([], 200)),
-      );
-      await expectLater(
-        repository.listTenantProducts('example-tenant'),
-        throwsA(isA<UnsupportedError>()),
       );
     });
   });
 
-  group('ProviderWorkspaceRepository', () {
+  group('ProviderOrganizationRepository', () {
     test('解析 GET /tenants 并补齐缺省字段', () async {
       late http.Request captured;
       final client = MockClient((request) async {
@@ -228,60 +332,41 @@ void main() {
           ],
         }, 200);
       });
-      final repository = ProviderWorkspaceRepository(
+      final repository = ProviderOrganizationRepository(
         baseUrl: 'https://provider.example.com/',
         client: client,
         authorization: 'Bearer demo',
       );
 
-      final tenants = await repository.listTenants();
+      final organizations = await repository.listOrganizations();
       expect(captured.url.toString(), 'https://provider.example.com/tenants');
       expect(captured.headers['Authorization'], 'Bearer demo');
-      expect(tenants, hasLength(1));
-      expect(tenants.first.id, 'example-tenant');
-      expect(tenants.first.title, 'example-tenant');
-      expect(tenants.first.organization.id, 'unassigned');
-      expect(tenants.first.roleLabel, '所有者');
-
-      final found = await repository.findTenant('example-tenant');
-      expect(found?.id, 'example-tenant');
-      expect(await repository.findTenant('missing'), isNull);
+      expect(organizations.first.id, 'example-tenant');
+      expect(organizations.first.name, 'example-tenant');
+      expect(organizations.first.roleLabel, '所有者');
     });
 
     test('非 200 与格式错误均抛 RepositoryException', () async {
-      final unauthorized = ProviderWorkspaceRepository(
+      final unauthorized = ProviderOrganizationRepository(
         baseUrl: 'https://provider.example.com',
         client: MockClient(
           (request) async => _jsonResponse({'error': 'x'}, 401),
         ),
       );
       await expectLater(
-        unauthorized.listTenants(),
+        unauthorized.listOrganizations(),
         throwsA(isA<RepositoryException>()),
       );
 
-      final malformed = ProviderWorkspaceRepository(
+      final malformed = ProviderOrganizationRepository(
         baseUrl: 'https://provider.example.com',
         client: MockClient(
           (request) async => _jsonResponse({'tenants': 'x'}, 200),
         ),
       );
       await expectLater(
-        malformed.listTenants(),
+        malformed.listOrganizations(),
         throwsA(isA<RepositoryException>()),
-      );
-    });
-
-    test('成员接口缺失时显式拒绝', () async {
-      final repository = ProviderWorkspaceRepository(
-        baseUrl: 'https://provider.example.com',
-        client: MockClient(
-          (request) async => _jsonResponse({'tenants': []}, 200),
-        ),
-      );
-      await expectLater(
-        repository.listMembers('example-tenant'),
-        throwsA(isA<UnsupportedError>()),
       );
     });
   });

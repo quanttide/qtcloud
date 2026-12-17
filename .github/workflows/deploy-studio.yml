@@ -50,7 +50,11 @@ jobs:
 
       - name: Build Web
         working-directory: src/studio
-        run: flutter build web --release
+        # QTCLOUD_API_TOKEN 为登录态接入前的过渡配置，切勿在公开日志中明文输出
+        run: |
+          flutter build web --release \
+            --dart-define=QTCLOUD_API_BASE=${{ vars.QTCLOUD_API_BASE || 'https://api.quanttide.com/qtcloud' }} \
+            --dart-define=QTCLOUD_API_TOKEN=${{ secrets.QTCLOUD_API_TOKEN }}
 
       - name: Setup ossutil
         uses: manyuanrong/setup-ossutil@v3.0

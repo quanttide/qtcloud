@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../data/recent_visits.dart';
+import '../data/organization_repository.dart';
 import '../data/repository_exception.dart';
-import '../data/workspace_repository.dart';
-import '../models/product.dart';
-import '../models/tenant.dart';
+import '../models/organization.dart';
 import '../open_url.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_header.dart';
@@ -14,27 +12,25 @@ import '../widgets/state_views.dart';
 import 'routes.dart';
 
 class _ShellData {
-  const _ShellData({required this.tenant, required this.tenants});
+  const _ShellData({required this.organization, required this.organizations});
 
-  final Tenant tenant;
-  final List<Tenant> tenants;
+  final Organization organization;
+  final List<Organization> organizations;
 }
 
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
-    required this.tenantId,
+    required this.organizationId,
     required this.currentPath,
-    required this.workspaceRepository,
-    required this.recentVisits,
+    required this.organizationRepository,
     required this.openUrl,
     required this.child,
   });
 
-  final String tenantId;
+  final String organizationId;
   final String currentPath;
-  final WorkspaceRepository workspaceRepository;
-  final RecentVisitsController recentVisits;
+  final OrganizationRepository organizationRepository;
   final UrlOpener openUrl;
   final Widget child;
 
@@ -55,22 +51,25 @@ class _AppShellState extends State<AppShell> {
   @override
   void didUpdateWidget(covariant AppShell oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.tenantId != widget.tenantId ||
-        oldWidget.workspaceRepository != widget.workspaceRepository) {
+    if (oldWidget.organizationId != widget.organizationId ||
+        oldWidget.organizationRepository != widget.organizationRepository) {
       _future = _fetch();
     }
   }
 
   Future<_ShellData> _fetch() async {
     final results = await Future.wait<Object?>([
-      widget.workspaceRepository.findTenant(widget.tenantId),
-      widget.workspaceRepository.listTenants(),
+      widget.organizationRepository.findOrganization(widget.organizationId),
+      widget.organizationRepository.listOrganizations(),
     ]);
-    final tenant = results[0] as Tenant?;
-    if (tenant == null) {
-      throw const RepositoryException('工作空间不存在');
+    final organization = results[0] as Organization?;
+    if (organization == null) {
+      throw const RepositoryException('组织不存在');
     }
-    return _ShellData(tenant: tenant, tenants: results[1] as List<Tenant>);
+    return _ShellData(
+      organization: organization,
+      organizations: results[1] as List<Organization>,
+    );
   }
 
   void _reload() {
@@ -87,17 +86,6 @@ class _AppShellState extends State<AppShell> {
     context.go(location);
   }
 
-  void _openRecent(Product product) {
-    final url = product.url;
-    if (!product.isLive || url == null || url.isEmpty) {
-      return;
-    }
-    widget.openUrl(url);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('已在新标签页打开 ${product.name}')));
-  }
-
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<_ShellData>(
@@ -112,7 +100,7 @@ class _AppShellState extends State<AppShell> {
                   onGoHome: () => context.go(AppRoutes.home),
                   openUrl: widget.openUrl,
                 ),
-                const Expanded(child: AppLoadingView(message: '正在加载工作空间…')),
+                const Expanded(child: AppLoadingView(message: '正在加载组织…')),
               ],
             ),
           );
@@ -127,7 +115,7 @@ class _AppShellState extends State<AppShell> {
                 ),
                 Expanded(
                   child: AppErrorView(
-                    title: '加载工作空间失败',
+                    title: '加载组织失败',
                     message: repositoryErrorMessage(snapshot.error),
                     onRetry: _reload,
                   ),
@@ -145,7 +133,7 @@ class _AppShellState extends State<AppShell> {
                   onGoHome: () => context.go(AppRoutes.home),
                   openUrl: widget.openUrl,
                 ),
-                const Expanded(child: AppLoadingView(message: '正在加载工作空间…')),
+                const Expanded(child: AppLoadingView(message: '正在加载组织…')),
               ],
             ),
           );
@@ -156,17 +144,13 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildShell(BuildContext context, _ShellData data) {
-    final isDemo = widget.workspaceRepository.isDemoData;
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 760;
         final sidebar = AppSidebar(
-          tenant: data.tenant,
+          organization: data.organization,
           currentPath: widget.currentPath,
-          recentVisits: widget.recentVisits,
           onNavigate: _navigate,
-          onOpenProduct: _openRecent,
-          isDemoData: isDemo,
         );
         return Scaffold(
           key: _scaffoldKey,
@@ -181,10 +165,10 @@ class _AppShellState extends State<AppShell> {
               AppHeader(
                 onGoHome: () => context.go(AppRoutes.home),
                 openUrl: widget.openUrl,
-                currentTenant: data.tenant,
-                tenants: data.tenants,
-                onSelectTenant: (tenant) =>
-                    context.go(AppRoutes.overview(tenant.id)),
+                currentOrganization: data.organization,
+                organizations: data.organizations,
+                onSelectOrganization: (organization) =>
+                    context.go(AppRoutes.overview(organization.id)),
                 leading: narrow
                     ? Builder(
                         builder: (headerContext) => IconButton(

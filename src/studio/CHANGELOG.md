@@ -4,21 +4,31 @@
 
 ### Added
 
-- **多工作空间管理控制台 MVP**：根路径按可访问 Tenant 数量分流——单 Tenant 直入总览、多 Tenant 进按 Organization 分组的选择页、无 Tenant 展示空状态
-- 进入工作空间后提供总览、管理系统、成员管理与工作空间设置页面；顶栏可切换工作空间并重置到新总览
-- 全局壳与响应式布局：56px 顶栏、232px 侧边栏、最大 1440px 主内容容器；窄屏隐藏侧边栏改为抽屉导航
-- 领域模型 `Organization` / `Tenant` / `TenantMember` / `Product`
-- Repository 层：`WorkspaceRepository`、`ProductRepository` 抽象接口，含本地 Mock 实现与 Provider 读接口适配预留；页面诚实标注演示数据
-- 会话内最近访问记录：打开可访问管理系统后记录并在侧边栏与总览页展示，可再次打开；规划中系统不放无响应按钮
-- 交互反馈：加载态、错误态与重试、空状态、打开外部地址与个人账号跳转的 SnackBar 提示；成员管理与工作空间设置只读展示并标注待接入
-- Flutter 测试套件：模型解析、Mock 仓库与 Provider 适配、主题字号约束、多/单/无 Tenant 分流、权限切换、导航与窄屏抽屉流程
+- **以组织为第一层的项目看板与产品看板**：侧边栏为概览、项目看板、产品看板、设置，移除成员管理与平台管理系统导航
+- **组织级分流**：根路径按可访问 Organization 数量分流——单组织直入概览、多组织进选择页、无组织展示空状态；顶栏可切换组织
+- **项目看板**：项目列表、新建项目（名称校验与重名提示）、项目详情（概览、分类、资源三个选项卡）
+- **分类管理**：按结构清单词表启用分类、停用空分类；非空分类不可停用
+- **资源管理**：按名称排序分页（上一页/下一页游标栈）、Markdown 编辑、新建资源、保存后更新 ETag 与更新时间
+- **乐观锁**：资源保存携带 `If-Match`，冲突时提示重新加载；Mock 与 Provider 适配均实现冲突异常
+- **产品看板**：产品列表与产品详情，只读展示 Provider 产品入口清单
+- **Provider 接入**：移除所有页面 Mock 数据与演示标注，默认使用 Provider 云 API——组织读 `/tenants`、项目/类别/资源读 `/projects*`、产品看板读 `/products?surface=studio`；构建参数 `QTCLOUD_API_BASE` 与 `QTCLOUD_API_TOKEN` 注入基址与凭据
+- **数据层**：`OrganizationRepository`、`ProjectRepository`、`ProductRepository` 全部为 Provider 适配，租户映射为组织
+- **界面组件与响应式布局**：56px 顶栏、224px 侧边栏、最大 1440px 主内容容器、页面标题、列表表格、项目页壳；窄屏隐藏侧边栏改为抽屉导航
+- **交互反馈**：加载态、错误态与重试、空状态、创建/保存 SnackBar 提示；设置页只读展示并标注边界
+- **Flutter 测试套件**：模型解析、Mock 与 Provider 仓库、主题字号约束、分流与组织切换、项目/分类/资源/产品流程与乐观锁
 
 ### Changed
 
-- 路由改用 GoRouter 与 Hash 策略（`/#/workspaces/:tenant/...`），保证阿里云 OSS 静态托管下子路由刷新不 404
-- 依赖新增 `go_router` 与 `http`，SDK 约束提升至 `^3.12.0`
-- 移除静态 `entries` 常量与旧入口列表页，页面统一经 Repository 注入数据；`theme.dart` 迁至 `theme/app_theme.dart`
-- 同步更新 `README.md`、`docs/api-references/studio.md`、`docs/dev-guide/studio.md`、门户工作台文案与上架指南
+- 路由使用 GoRouter 与 Hash 策略（`/#/organizations/:organization/...`），保证阿里云 OSS 静态托管下子路由刷新不 404
+- 依赖包含 `go_router`、`http` 与 `web`，SDK 约束提升至 `^3.12.0`
+- 概览页改为展示当前组织的业务概览：当前组织、项目看板与产品看板数量及最近更新对象，最近活动诚实标注待接入
+- 设置页收缩为组织基本信息（名称、标识、角色与状态），保留只读与权限说明
+- 文档、README、ROADMAP 与页面参考同步到组织与看板语义
+
+### Removed
+
+- 旧的成员管理页、最近访问控制器、管理系统卡片、`TenantMember` 模型与平台管理系统入口
+- 静态 `entries` 常量与旧入口列表页，页面统一经 Repository 注入数据；`theme.dart` 迁至 `theme/app_theme.dart`
 
 ## [0.1.0-alpha.2] - 2026-12-08
 

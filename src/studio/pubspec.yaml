@@ -1,5 +1,5 @@
 name: qtcloud_studio
-description: "量潮云工作台（多工作空间管理控制台）"
+description: "量潮云工作台（Tenant 内的 Project 与 Product 管理）"
 publish_to: 'none'
 version: 0.1.0-alpha.3
 

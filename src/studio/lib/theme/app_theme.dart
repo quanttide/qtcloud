@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 class AppDimensions {
   static const double headerHeight = 56;
-  static const double sidebarWidth = 232;
+  static const double sidebarWidth = 224;
   static const double maxContentWidth = 1440;
   static const double pagePadding = 24;
   static const double cardRadius = 12;

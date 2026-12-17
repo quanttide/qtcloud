@@ -41,19 +41,3 @@ class NoticeBanner extends StatelessWidget {
     );
   }
 }
-
-class DemoDataBanner extends StatelessWidget {
-  const DemoDataBanner({super.key, required this.visible});
-
-  final bool visible;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!visible) {
-      return const SizedBox.shrink();
-    }
-    return const NoticeBanner(
-      message: '演示数据：当前内容来自本地 Mock，尚未接入 Provider 真实接口。',
-    );
-  }
-}
