@@ -15,6 +15,5 @@ name = "qtcloud"
 path = "src/main.rs"
 
 [dependencies]
-agent-skills-rs = "0.3"
 clap = { version = "4", features = ["derive"] }
 qtcloud-devops-cli = "0.11"

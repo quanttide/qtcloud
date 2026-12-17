@@ -4,16 +4,17 @@
 
 ## 命令
 
-### skills
+### skills（已迁出）
 
-内置 agent skills 管理：skill 源文件在 `skills/`（`qtcloud-` 前缀命名），编译期嵌入二进制，运行时安装到目标仓的 `.agents/skills/`。
+内置 skill 管理命令保留，但本仓不再内嵌任何 skill——原先那份 `qtcloud-devops-release` 已搬到
+`quanttide/qtcloud-devops` 仓的 `assets/skills/qtcloud-devops-release/`（按仓差异见其 `references/qtcloud.md`）。
 
 ```bash
-qtcloud skills list                                      # 列出内置 skills
-qtcloud skills install                                   # 安装全部到当前目录
-qtcloud skills install --skill qtcloud-devops-release    # 只装指定的
-qtcloud skills install --dir /path/to/repo               # 装到指定仓
+qtcloud skills list      # 退 3：目标缺席，并指路到 qtcloud-devops
+qtcloud skills install   # 同上
 ```
+
+命令不删（命令面冻结、废弃不删），但两条都按「没有这个对象」退出。
 
 ## 退出码
 
