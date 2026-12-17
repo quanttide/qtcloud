@@ -29,13 +29,42 @@ projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里
 - **路径里不写租户**：`/projects/...` 而不是 `/tenants/{租户}/projects/...`。租户是服务端从凭据推出来的隔离边界，让它出现在路径里就等于把边界交给请求方自报——越权面从服务端挪到请求里
 - 响应里回显 `tenant` 字段，调用方核对用
 - `GET /tenants` 列当前凭据可用的租户（名字与在该租户里的角色）
-- 平台角色 `role=admin` 可读所有租户，写仍按所属租户判；跨租户读写都要留审计记录
+- 平台角色 `role=admin` 可读写所有租户：管理员不能替别的租户修文件，跨租户排障就得找对应租户的人代劳，把能力缺口留给人工。但**每一次跨租户写都落审计**（见「审计」一节）
+- **凭据分权**（三种，能力不相交，见「凭据与权限」一节）：用户凭据（身份云回查）、项目令牌（agent 用，只能读写自己项目下的资源）、管理员口令（结构、产品与跨租户写）
 
 **待定**（这几条先按上面的写法，接口面定死之前还会动）：
 
 1. **账号 → 租户的映射**。现在按组织名与租户名同形（组织 `quanttide-founder` → 租户 `quanttide-founder`），身份云若给不出组织归属，就退回静态映射表（配置文件里一份，改它要发版记一条）
 2. **一个账号进多个租户时的默认租户**。现在要求显式带 `X-Qtcloud-Tenant`，不猜
 3. **租户自身要不要有读写接口**（建租户、改租户说明）。现在不提供：租户是桶里的一级目录，由人建、由 `metadata.json` 记（见 [provider 决策](../dev-guide/provider.md)）
+
+## 凭据与权限
+
+三种凭据，能力不相交——**能写内容的不许改结构，能改结构的不必拿内容口令**：
+
+| 凭据 | 谁用 | 能做什么 | 不能做什么 |
+|:-----|:-----|:---------|:---------|
+| 用户凭据 `Authorization: Bearer <身份云令牌>` | 各端位、人 | 读所属租户的 projects 组；写 `role=admin` 或所属租户下的资源 | 改 `metadata.json`、写 products 集合 |
+| **项目令牌** `Authorization: Bearer qtpt_<...>` | agent（Hermes 写日志这类） | 只读写它绑定的那一个项目（`<租户>/<项目>/`）下的资源 | 碰别的项目、碰结构清单与产品集合 |
+| 管理员口令 `Authorization: Bearer <QTCLOUD_ADMIN_TOKEN>` | 运维、CI | 写结构清单（`PUT /metadata`、`POST /metadata/apply`）、写 products 集合、跨租户写 | —— |
+
+项目令牌的形状：绑定 `tenant` + `project` + 权限（现在只有 `rw`），由管理员签发；服务端只存哈希。它是 agent 的默认凭据——**写日志的 agent 不该拿着能改整个桶结构定义的口令**。
+
+- 身份接线完成之前，项目令牌先由环境变量落一个：`QTCLOUD_PROJECT_TOKEN`（令牌值）配 `QTCLOUD_PROJECT_SCOPE=quanttide-founder/hermes`（它作用的 `<租户>/<项目>`）。一个进程只管一个项目；要管多个项目就起多个进程，不做一令牌多项目
+- 身份接线之后：`POST /projects/{项目}/tokens` 签发、`GET /projects/{项目}/tokens` 列出（脱敏）、`DELETE /projects/{项目}/tokens/{id}` 撤销；令牌归属项目，只能读写项目的资源
+- 任何凭据都不进 URL（不带 `?token=`），只认 `Authorization` 头
+- **身份接线完成前的读**：projects 组的 GET 临时接受管理员口令（响应头带 `X-Qtcloud-Auth-Mode: token-preview`，注明这是过渡形态）；缺凭据一律 401，不做匿名读。身份接通后这条关闭，同一口令不再能读 projects 组
+
+## 审计
+
+跨租户写、结构写、项目令牌的每一次写，都落一条审计记录：
+
+- 位置：平台级集合 `audit`，键 `audit/<YYYY-MM-DD>/<ulid>.json`，登记在 `metadata.json` 的 `collections` 里（同 `products`）
+- 一条记录：`{at, actor, authMode, tenant, project, category, resource, action, method, path, requestId}`
+  - `actor`：`user:<sub>` / `token:<项目令牌 id>` / `admin-token`
+  - `action`：`resource.put` / `resource.delete` / `metadata.put` / `metadata.apply` / `product.put` / `token.create` / `token.revoke`
+- 写入失败不阻断业务，但要打 `slog` 错误日志（审计丢条比请求失败更该被看见）
+- **现状**：先只打日志（结构化 `slog` 一行），`audit` 集合与它的写入排在实现顺序里（第 13 步）；在那之前审计只在进程日志里
 
 ## products 组（已实现）
 
@@ -171,8 +200,20 @@ projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里
 | GET | `/projects/{项目}/categories/{类别}/resources/{资源}` | 取一个资源（元信息 + 正文） | 后续 |
 | PUT | `/projects/{项目}/categories/{类别}/resources/{资源}` | 建或整份覆盖一个资源（写接口） | 后续 |
 | DELETE | `/projects/{项目}/categories/{类别}/resources/{资源}` | 删一个资源（写接口） | 后续 |
+| POST | `/projects/{项目}/tokens` | 签发项目令牌（管理员口令） | 后续 |
+| GET | `/projects/{项目}/tokens` | 列出项目的令牌（脱敏，管理员口令） | 后续 |
+| DELETE | `/projects/{项目}/tokens/{id}` | 撤销项目令牌（管理员口令） | 后续 |
 
-PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身份云后改用凭据 + 租户归属判定，与读接口同一套身份。
+资源写接口认两种凭据：**项目令牌**（只能写它自己项目的资源）与用户凭据里 `role=admin` 的人；管理员口令在过渡期也认。结构与产品的写接口只认管理员口令（见「凭据与权限」）。
+
+### 写入白名单：`metadata.json` 的 `contents` 说了算
+
+`contents` 就是白名单，**它管项目也管类别，按路径各判各的**：
+
+- **项目**：`contents.<租户>` 下没有这个项目 → `PUT` 回 400 `project_unknown`。**不自动建**——自动建等于桶里凭空多一个未登记的项目，`GET /metadata/check` 立刻报 `unexpected`，与「结构变更三步（改清单 → check → apply）」直接打架。开新项目＝改清单一次
+- **类别**：`contents.<租户>.<项目>` 下没有这个类别 → `PUT` 回 400 `category_unknown`。`GET` 一律按桶里实情回，清单里没有但桶里有对象照样读得出来（读不设白名单，写才设）
+- **白名单是哪一份**：树状嵌套那一份，每个项目有自己的一张类别表。标准范畴名（`journal` / `profile` / …）只是命名约定，**不是全局白名单**——某个项目下没登记 `journal`，往那个项目写 `journal` 就是 400
+- 所有写路径先过这一层判定，再碰桶：不合法就 400，什么都不落
 
 ### 与桶内路径的对应
 
@@ -183,7 +224,7 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 | `GET /projects/hermes/categories/journal/resources/2026-12-17.md` | `<租户>/hermes/journal/2026-12-17.md` |
 | `GET /projects` | 列 `<租户>/` 下的二级前缀 |
 
-- 项目与类别的存在性由桶根 `metadata.json` 的清单决定：清单外的类别，`PUT` 回 400 `category_unknown`，`GET` 回 404
+- 写入合法性的判定见上节「写入白名单」：读按桶里实情，写按 `contents`
 - 资源名就是对象键的最后一段，带扩展名（`2026-12-17-session-3f6c64e6.md`），不得含 `/`
 - 桶内可能还有 `README.md` 这类说明对象，它们同样是资源，不特殊处理
 
@@ -191,11 +232,11 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 
 | 字段 | 类型 | 必填 | 说明 |
 |:-----|:-----|:----:|:-----|
-| `name` | string | 是 | 项目标识（路径段与桶内二级目录同名），小写字母、数字与连字符；`default` 是未分应用的默认项目 |
+| `name` | string | 是 | 项目标识（路径段与桶内二级目录同名），小写字母、数字与连字符；`default` 是未分项目时的落点 |
 | `categories` | array | 是 | 该项目下现有类别的名字清单（只读投影） |
 
 ```json
-// GET /projects/hermes
+// GET /projects/hermes?withCounts=1
 {
   "name": "hermes",
   "categories": [
@@ -204,6 +245,12 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 }
 ```
 
+**`resources` 与 `updatedAt` 是可选字段，要 `?withCounts=1` 才算**：OSS 没有目录元信息，数一遍就是把这前缀下的对象全列一次；日志类内容持续增长，缺省每个请求都重算会越来越慢。规矩：
+
+- 不带 `withCounts` → `categories` 只回 `[{"name":"journal"}]`，一次 `ListObjects` 的分隔符列目录就够
+- 带 `withCounts=1` → 再逐个前缀数对象、取最近修改时间；**上限 10000 个对象**，超过就回 `counted: false` 并说明（不为了个数字把请求拖死）
+- 要常看计数的地方走索引（provider 写入时维护），那属于后续优化，不在本版
+
 项目与类别的显示名、说明还没落（等 `metadata.json` 收进来），现在缺省等于 `name`。
 
 ### Category
@@ -211,8 +258,8 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 | 字段 | 类型 | 必填 | 说明 |
 |:-----|:-----|:----:|:-----|
 | `name` | string | 是 | 量潮标准范畴名（`journal`、`profile`、`roadmap` …），与桶内三级目录同名 |
-| `resources` | number | 是 | 该类别下现有资源数（只读投影） |
-| `updatedAt` | string | 否 | 该类别下最近一次写入的时间 |
+| `resources` | number | 否 | 该类别下现有资源数，仅在 `?withCounts=1` 时给（同上限） |
+| `updatedAt` | string | 否 | 该类别下最近一次写入的时间，同样只在 `?withCounts=1` 时给 |
 
 ### Resource
 
@@ -250,7 +297,7 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 
 ### 写资源
 
-- 请求体是正文本身：`Content-Type: text/markdown`（或 `application/json` 里带 `{"content":"..."}`）
+- 请求体只有一种形态：**正文原文**，`Content-Type: text/markdown; charset=utf-8`（不接受 `{"content":"..."}` 包装——资源就是桶里那个对象，多一层包装只让客户端与测试各多一个分支）
 - 成功回 200 与写入后的元信息（`name` / `size` / `etag` / `updatedAt`）
 - **整份覆盖**，不支持追加——OSS 没有追加写。要续写就 GET 回来拼好再 PUT 回去，或用 `If-Match` 防覆盖
 - `If-Match: <etag>`：与当前对象 ETag 不符回 409 `etag_mismatch`；对象不存在而带了 `If-Match` 也回 409（说明客户端持有的是过期视图）
@@ -260,7 +307,8 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 
 - projects 组所有响应 `Cache-Control: private, no-store`：这些内容与身份绑定，任何一层缓存一份都等于跨账号泄露
 - 读接口也要凭据：缺凭据或凭据无效 401；凭据有效但不属该租户 403
-- 写接口在接身份云之前沿用 `QTCLOUD_ADMIN_TOKEN`；接完之后按「凭据 + 租户归属」判，不再有共享口令
+- 写资源认项目令牌或 `role=admin` 的用户凭据；**身份接线完成之前**另认管理员口令（过渡），并在响应头标 `X-Qtcloud-Auth-Mode: token-preview`
+- 结构清单与 products 的写接口只认管理员口令，项目令牌碰不到（见「凭据与权限」）
 
 ## 结构清单
 
@@ -275,10 +323,10 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 {
   "schema": "qtcloud.tenancy/1",
   "bucket": "qtcloud-provider",
-  "path_rule": "<租户>/<应用|项目>/<类别>/<文件名>",
+  "path_rule": "<租户>/<项目>/<类别>/<文件名>",
   "levels": [
     {"level": 1, "unit": "租户", "meaning": "隔离单位，桶里的一级目录"},
-    {"level": 2, "unit": "应用或项目", "meaning": "租户内按应用隔离（hermes、pi）；无归属落 default/"},
+    {"level": 2, "unit": "项目", "meaning": "租户内的项目（hermes、pi 这类主体名）；无归属落 default/"},
     {"level": 3, "unit": "类别", "meaning": "内容类别（量潮标准范畴名）"}
   ]
 }
@@ -309,9 +357,14 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 | `path_rule` | string | 是 | 给人看的路径形状，段数须与 `levels` 的条数相等 |
 | `levels` | array | 是 | 逐层的 `level` / `unit` / `meaning`，决定前缀按几层解析 |
 | `collections` | array | 否 | **不属于三级结构的平台级集合**登记：`name` / `keys` / `tenant`（为 `null`）/ `owner` / `note` / `status`；`products` 就登记在这里 |
-| `contents` | object | 否 | 租户内容的现有结构说明，按同名层级嵌套；`apply` 只按它建目录对象 |
+| `contents` | object | 否 | **写入白名单**，按 租户 → 项目 → 类别 嵌套；同时是现状投影（`missing` 按它算，`apply` 按它补目录对象） |
 
-`contents` 是**说明与现状**，不参与 `missing` 的计算——`missing` 由 `levels` 决定的层数与 `contents` 里出现过的前缀合起来算，所以补一个租户＝改清单一次，不是改代码。
+**`contents` 一个角色：写入白名单**（顺带充当期望状态）。判读写两处：
+
+- `PUT` 一个资源：`contents.<租户>.<项目>.<类别>` 里没有这条路径 → 400（项目缺 `project_unknown`、类别缺 `category_unknown`）。写不进去
+- `GET /metadata/check` 的 `missing`：按 `levels` 定层数、按 `contents` 取应当存在的前缀，逐层比对；`POST /metadata/apply` 只补这几层
+
+也就是说：**写按清单，读按桶**。清单是写入白名单（也是期望状态），桶里实际有什么、读接口就回什么——清单漏登记不影响读，只影响写。
 
 `collections` 里的集合按各自的 `keys` 落前缀（`products/<产品id>.json`），不套三级结构。桶根的规矩因此是三类：租户目录、这些集合前缀、`metadata.json` 自己。
 
@@ -342,9 +395,9 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 
 | HTTP | code | 场景 |
 |:-----|:-----|:-----|
-| 400 | — | 写入校验不通过；`category_unknown`（类别不在清单里）；`tenant_required`（凭据属多个租户又没带 `X-Qtcloud-Tenant`） |
-| 401 | — | 缺凭据或凭据无效；写接口 token 不匹配或服务端没配 token |
-| 403 | `tenant_forbidden` | 凭据有效，但不属该租户 |
+| 400 | `bad_request` / `project_unknown` / `category_unknown` / `tenant_required` | 写入校验不通过；项目或类别不在 `contents` 白名单里；凭据属多个租户又没带 `X-Qtcloud-Tenant` |
+| 401 | `unauthorized` | 缺凭据或凭据无效；写接口口令不匹配或服务端没配口令；项目令牌过期或已撤销 |
+| 403 | `tenant_forbidden` / `project_forbidden` | 凭据有效但不属该租户；项目令牌试图读写别的项目 |
 | 404 | — | 路径不存在、`surface` 取值非法、产品 / 项目 / 类别 / 资源不存在；`GET /metadata` 时桶里没有这份清单 |
 | 405 | — | 方法不匹配 |
 | 409 | `etag_mismatch` | `If-Match` 与当前对象 ETag 不符，或对象已不存在 |
@@ -360,9 +413,11 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 4. 把当前三处清单合并成产品记录 seed 进 store：有 `lite.{id}.cloud.quanttide.com` 的取该段为 id，只有门户卡片的云（知识云、写作云、沟通云、智能体云、资产云）另起 id；之后上架新入口只提交一次 PUT，不再改客户端代码、不再发客户端版本
 5. 结构清单的读面：`internal/store` 增加桶根对象的读写（`metadata.json` 不走 `<集合>/<id>.json` 的键映射），`GET /metadata` 回本体、缺对象回 404，不拿空对象冒充
 6. 一致性比对：`GET /metadata/check` 按 `levels` 的层数列实际前缀（OSS 驱动用 `ListObjectsV2` 的分隔符、file 驱动遍历目录），逐层出 `missing` / `unexpected`
-7. 写面收口：`PUT /metadata` 校验五条（schema、bucket、段数、level 连续、名字字符集）与 `POST /metadata/apply` 只增不删的幂等补齐
-8. 身份接线：`Authorization` 交 `qtcloud-auth/userinfo` 回查（形状照 `qtfounder-provider` 的 `/me`，四类失败 401/502），账号所属组织映射到租户，`X-Qtcloud-Tenant` 选择与 403/400 判定；`GET /tenants` 随之立起来
-9. projects 读面：`GET /tenants`、`/projects`、`/projects/{项目}`、`.../categories`、`.../categories/{类别}`——都是按前缀列目录加计数，类别是否存在按 `metadata.json` 判
-10. resources 读面：列表带 `prefix` / `limit` / `cursor`，单条 GET 回元信息 + 正文（>1 MiB 只走 `?raw=1` 或 `Accept: text/markdown`）
-11. resources 写面：`PUT` 整份覆盖 + `If-Match` 防覆盖（409）、`DELETE` 幂等；写前按清单判项目与类别，清单外回 400 `category_unknown`
-12. 测试：租户选择三态（唯一 / 多租户未指定 400 / 越权 403）、清单外类别写 400、`If-Match` 冲突 409、`?raw=1` 回原文与超大正文不内联、列表游标翻页不重不漏
+7. 写面收口：`PUT /metadata` 校验六条（schema、bucket、段数、level 连续、contents 名字字符集、collections 的 keys 前缀）与 `POST /metadata/apply` 只增不删的幂等补齐
+8. **projects 读面先通（不卡在身份上）**：`GET /projects`、`/projects/{项目}`、`.../categories`、`.../categories/{类别}`、`.../resources`——按前缀列目录，`?withCounts=1` 才算计数（上限 10000，超了回 `counted: false`）。**凭据在这一步先用管理员口令**，响应头标 `X-Qtcloud-Auth-Mode: token-preview`；缺凭据 401。桶里手工建的目录已经在那儿，这样第 5~7 步做完就能拿真路径验接口形状，不必等身份
+9. resources 读面：列表带 `prefix` / `limit` / `cursor`，单条 GET 回元信息 + 正文（>1 MiB 只走 `?raw=1` 或 `Accept: text/markdown`）
+10. resources 写面：请求体只有 `text/markdown` 一种形态；整份覆盖 + `If-Match` 防覆盖（409）、`DELETE` 幂等；写前按 `contents` 判项目与类别，缺则 400 `project_unknown` / `category_unknown`
+11. 项目令牌：`QTCLOUD_PROJECT_TOKEN` + `QTCLOUD_PROJECT_SCOPE`（过渡）→ 之后 `POST/GET/DELETE /projects/{项目}/tokens`；项目令牌只能读写自己项目的资源，碰结构清单与 products 回 403 `project_forbidden`
+12. 身份接线：`Authorization` 交 `qtcloud-auth/userinfo` 回查（形状照 `qtfounder-provider` 的 `/me`，四类失败 401/502），账号所属组织映射到租户，`X-Qtcloud-Tenant` 选择与 403/400 判定；`GET /tenants` 随之立起来；**接完即关掉第 8 步那条口令读**（同一口令不再能读 projects 组）
+13. 审计：跨租户写、结构写、项目令牌写各落一条到 `audit/<YYYY-MM-DD>/<ulid>.json`（先只打 `slog`，这一步落成对象），并在 `metadata.json` 的 `collections` 里登记 `audit` 集合
+14. 测试：租户选择三态（唯一 / 多租户未指定 400 / 越权 403）、清单外项目与类别写 400、项目令牌越项目 403、口令读只在 token-preview 下放行、`If-Match` 冲突 409、`?raw=1` 回原文与超大正文不内联、`?withCounts=1` 超上限回 `counted: false`、列表游标翻页不重不漏
