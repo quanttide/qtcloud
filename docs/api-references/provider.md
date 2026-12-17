@@ -1,8 +1,10 @@
 # 云 API
 
-qtcloud provider 提供健康检查与产品入口清单的读写。本页列出已实现与后续的端点，状态见端点表。
+qtcloud provider 对外两组接口：**products**（门户入口清单，已实现）与 **projects**（租户内容，按桶内结构新增，状态见端点表）。两组可以读同一套约定，但用途不同：products 是公开的门户数据，projects 是租户的私有内容。
 
 产品入口接口有明确调用方：入口清单硬编码在三处客户端（`src/lite/src/pages/index/index.tsx` 的 `features`、`src/studio/lib/main.dart` 的 `entries`、`src/site/src/App.tsx` 的 `clouds`），上架一个新入口要改三处代码、发三个客户端版本。改为服务端供数后，上架只改数据，客户端只渲染。
+
+projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里按 `<租户>/<项目>/<类别>/<资源>` 存内容（如 `quanttide-founder/hermes/journal/2026-12-17-session-3f6c64e6.md`），这组接口就是把那条路径上的东西读写成 REST 形状。为什么由 `metadata.json` 管结构见 [provider 决策](../dev-guide/provider.md)。
 
 ## 基址与约定
 
@@ -12,30 +14,40 @@ qtcloud provider 提供健康检查与产品入口清单的读写。本页列出
 - 不叫 `catalog`：那只说明服务三份清单，没说明内容是什么，而且按消费端切分，数据身份反而不清楚
 - 不叫 `scope`：与 `qtcloud-devops` 的发布 scope（`lite` / `cli` / `studio`）撞名，那边指发布单元，不是产品的端
 - 不叫 `clients`：本仓三端本身就是接口的消费方（客户端），产品语境下 client 指用户，`products/auth/clients/lite` 会被读成“身份云的用户在 lite”
-- 响应为 JSON，`Content-Type: application/json; charset=utf-8`
-- 读接口无鉴权，回 `Cache-Control: public, max-age=60`，数据改动最长 60 秒生效
+- 响应为 JSON，`Content-Type: application/json; charset=utf-8`（资源正文可用 `text/markdown; charset=utf-8`，见 GET resource）
+- products 组的读接口无鉴权，回 `Cache-Control: public, max-age=60`，数据改动最长 60 秒生效；**projects 组全部需凭据**，回 `Cache-Control: private, no-store`（内容与身份相关，缓存一份就等于跨账号泄露）
 - 读接口回 CORS 白名单头，来源限 `https://cloud.quanttide.com`、`https://lite.cloud.quanttide.com`、`https://studio.cloud.quanttide.com`，并处理 `OPTIONS` 预检
 - 技术栈对齐 qtclass-provider：Go 标准库 + `net/http`，除阿里云 OSS SDK（仅 `oss` 驱动用到）外无第三方依赖
 - 配置只经环境变量注入
 
-## 端点
+## 租户：隔离单元，但不进路径
+
+租户（tenant）是隔离单元：桶里是一级目录，在 API 里是**身份作用域**。它不进 URL。
+
+- **凭据决定租户**：`Authorization: Bearer <token>` 交身份云 `qtcloud-auth` 回查（形状同 `qtfounder-provider` 的 `/me`），拿到账号后看它属于哪些租户
+- **选择租户用请求头**：`X-Qtcloud-Tenant: quanttide-founder`。只属一个租户时可省；属多个租户又没带这个头，回 400 `tenant_required`；带了但不在自己的租户里，回 403 `tenant_forbidden`
+- **路径里不写租户**：`/projects/...` 而不是 `/tenants/{租户}/projects/...`。租户是服务端从凭据推出来的隔离边界，让它出现在路径里就等于把边界交给请求方自报——越权面从服务端挪到请求里
+- 响应里回显 `tenant` 字段，调用方核对用
+- `GET /tenants` 列当前凭据可用的租户（名字与在该租户里的角色）
+- 平台角色 `role=admin` 可读所有租户，写仍按所属租户判；跨租户读写都要留审计记录
+
+**待定**（这几条先按上面的写法，接口面定死之前还会动）：
+
+1. **账号 → 租户的映射**。现在按组织名与租户名同形（组织 `quanttide-founder` → 租户 `quanttide-founder`），身份云若给不出组织归属，就退回静态映射表（配置文件里一份，改它要发版记一条）
+2. **一个账号进多个租户时的默认租户**。现在要求显式带 `X-Qtcloud-Tenant`，不猜
+3. **租户自身要不要有读写接口**（建租户、改租户说明）。现在不提供：租户是桶里的一级目录，由人建、由 `metadata.json` 记（见 [provider 决策](../dev-guide/provider.md)）
+
+## products 组（已实现）
 
 | 方法 | 路径 | 说明 | 状态 |
 |:-----|:-----|:-----|:-----|
-| GET | `/healthz` | 健康检查，回带当前存储驱动 | 已实现 |
 | GET | `/products?surface={端}` | 该端的产品入口清单，投影后按 `order` 升序 | 已实现 |
 | GET | `/products/{产品}` | 单个产品记录，上架后核对与排障用 | 已实现 |
 | PUT | `/products/{产品}` | 建或改产品，请求体是产品记录，可一次带多端 | 已实现 |
 | PUT | `/products/{产品}/surfaces/{端}` | 上架或修改单端入口 | 已实现 |
 | DELETE | `/products/{产品}/surfaces/{端}` | 下架单端；用 PUT 删掉该端键也能达到同样效果 | 后续 |
-| GET | `/metadata` | 桶内结构清单（期望状态），即桶根 `metadata.json` 的本体 | 后续 |
-| GET | `/metadata/check` | 清单与桶内实际前缀逐层比对，回差异报告 | 后续 |
-| PUT | `/metadata` | 换一份清单（写接口，需 token） | 后续 |
-| POST | `/metadata/apply` | 按清单补齐缺失的目录对象（写接口，需 token，只增不删） | 后续 |
 
 `surface` 不在 `lite` / `studio` / `site` 内回 404；产品不存在回 404。
-
-## 数据模型
 
 ### Product
 
@@ -117,22 +129,137 @@ qtcloud provider 提供健康检查与产品入口清单的读写。本页列出
 }
 ```
 
-## 存储
+### 存储（products）
 
 - 集合固定为 `products`，键为产品 id，用 `store.Put` 整存整取；展示顺序存在记录的 `order` 里，因为 `store.List` 按键排序，按键序不等于展示序
 - 驱动沿用 `QTCLOUD_STORE_DRIVER`：`file` 一个集合一个文件，落 `data/products.json`，内容形如 `{"records":{"auth":{...}}}`；`oss` 一条记录一个对象，落桶内 `products/auth.json`
 - store 里没有该键时回退编译内嵌的种子产品（当前三处清单合并后的产品记录），保证读接口始终 200，不出现空列表；store 报错则回 500，不拿种子冒充读到的数据——“读不到”与“读到空”按 `internal/store` 的既有语义分开表达
 - 新增环境变量只有 `QTCLOUD_ADMIN_TOKEN`，写接口鉴权用；存储相关配置不新增
 
-## 写接口
+### 写接口（products）
 
-- 鉴权：`Authorization: Bearer <QTCLOUD_ADMIN_TOKEN>`，缺失、不匹配回 401；服务端没配这个环境变量时同样一律 401，宁可写不进去
+- 鉴权：`Authorization: Bearer <QTCLOUD_ADMIN_TOKEN>`，不匹配回 401；服务端没配这个环境变量时同样一律 401，宁可写不进去
 - 校验：`id` 缺失、带 `/`、与路径不一致；`surfaces` 的键不在三端内；`status` 不在枚举内；`live` 条目缺 `url` 或非 https；任一不满足回 400 且不落库
 - `PUT /products/{产品}/surfaces/{端}` 只改该端，产品不存在回 404，先建产品再上架单端
 - 成功回 200 与写入后的产品记录；写入时在记录里写 `updatedAt`（ISO 8601），供排查“什么时候改的”，首次写入前无此字段
 - 上架一个新云是 `PUT /products/{产品}` 一次带齐要上的端；只上一端用单端 PUT；下架用 DELETE，或 PUT 时去掉该端键
 - 首次写入前先把种子落进 store，否则只上架一个产品，读接口就从“种子全量”切成“store 里那一条”，其余产品凭空消失
 - 单一共享口令是现阶段的取舍，后续接身份云按 `role=admin` 收口，先例是 qtclass-provider 的 `/admin/enrollments`
+
+### 客户端接入
+
+三处硬编码清单降级为兜底常量：先请求，失败、超时或非 200 时回退内置数据，网络抖动不出空列表。响应形状与现有数组一致，客户端只需把“读常量”换成“读接口 + 常量兜底”。
+
+- lite：`Taro.request` 拉取，超时 3 秒，基址由 `QTCLOUD_API_BASE` 注入 `.env.development` / `.env.test` / `.env.production`
+- studio：用 `package:http` 拉取，Flutter Web 上 `dart:io` 的 `HttpClient` 不可用，需在 `pubspec.yaml` 加依赖
+- site：模块加载时 `fetch`，`status` 枚举映射已上线与规划中
+- 接入只发一次客户端版本，之后上架新入口不再动客户端代码
+
+## projects 组（新增）
+
+路径四段：`/projects/{项目}/categories/{类别}/resources/{资源}`。租户不在路径里（见上节）。
+
+| 方法 | 路径 | 说明 | 状态 |
+|:-----|:-----|:-----|:-----|
+| GET | `/tenants` | 当前凭据可用的租户清单 | 后续 |
+| GET | `/projects` | 当前租户的项目清单 | 后续 |
+| GET | `/projects/{项目}` | 项目详情：类别清单与各自的资源数 | 后续 |
+| GET | `/projects/{项目}/categories` | 项目下的类别清单 | 后续 |
+| GET | `/projects/{项目}/categories/{类别}` | 类别详情：资源数、最近更新 | 后续 |
+| GET | `/projects/{项目}/categories/{类别}/resources` | 资源清单（`prefix` / `limit` / `cursor`） | 后续 |
+| GET | `/projects/{项目}/categories/{类别}/resources/{资源}` | 取一个资源（元信息 + 正文） | 后续 |
+| PUT | `/projects/{项目}/categories/{类别}/resources/{资源}` | 建或整份覆盖一个资源（写接口） | 后续 |
+| DELETE | `/projects/{项目}/categories/{类别}/resources/{资源}` | 删一个资源（写接口） | 后续 |
+
+PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身份云后改用凭据 + 租户归属判定，与读接口同一套身份。
+
+### 与桶内路径的对应
+
+一个资源就是桶里的一个对象，键由三段加资源名拼成：
+
+| API | 桶内键 |
+|:-----|:-----|
+| `GET /projects/hermes/categories/journal/resources/2026-12-17.md` | `<租户>/hermes/journal/2026-12-17.md` |
+| `GET /projects` | 列 `<租户>/` 下的二级前缀 |
+
+- 项目与类别的存在性由桶根 `metadata.json` 的清单决定：清单外的类别，`PUT` 回 400 `category_unknown`，`GET` 回 404
+- 资源名就是对象键的最后一段，带扩展名（`2026-12-17-session-3f6c64e6.md`），不得含 `/`
+- 桶内可能还有 `README.md` 这类说明对象，它们同样是资源，不特殊处理
+
+### Project
+
+| 字段 | 类型 | 必填 | 说明 |
+|:-----|:-----|:----:|:-----|
+| `name` | string | 是 | 项目标识（路径段与桶内二级目录同名），小写字母、数字与连字符；`default` 是未分应用的默认项目 |
+| `categories` | array | 是 | 该项目下现有类别的名字清单（只读投影） |
+
+```json
+// GET /projects/hermes
+{
+  "name": "hermes",
+  "categories": [
+    {"name": "journal", "resources": 108, "updatedAt": "2026-12-17T14:55:00+08:00"}
+  ]
+}
+```
+
+项目与类别的显示名、说明还没落（等 `metadata.json` 收进来），现在缺省等于 `name`。
+
+### Category
+
+| 字段 | 类型 | 必填 | 说明 |
+|:-----|:-----|:----:|:-----|
+| `name` | string | 是 | 量潮标准范畴名（`journal`、`profile`、`roadmap` …），与桶内三级目录同名 |
+| `resources` | number | 是 | 该类别下现有资源数（只读投影） |
+| `updatedAt` | string | 否 | 该类别下最近一次写入的时间 |
+
+### Resource
+
+资源的元信息（列表里逐条给出）与正文分开取：列表只回元信息，正文在单条 GET 里。
+
+| 字段 | 类型 | 必填 | 说明 |
+|:-----|:-----|:----:|:-----|
+| `name` | string | 是 | 资源名，桶内键的最后一段，带扩展名 |
+| `size` | number | 是 | 正文字节数 |
+| `etag` | string | 是 | 对象 ETag，用作并发写的判定（`If-Match`） |
+| `updatedAt` | string | 是 | 最后写入时间（ISO 8601） |
+| `content` | string | 否 | 正文，只在单条 GET 且不超过 1 MiB 时内联 |
+
+```json
+// GET /projects/hermes/categories/journal/resources/2026-12-17.md
+{
+  "name": "2026-12-17.md",
+  "size": 1834,
+  "etag": "5A2F1C0B8E1F2C9D1B6F0E2C3A4B5C6D",
+  "updatedAt": "2026-12-17T09:12:00+08:00",
+  "content": "# 2026-12-17\n\n…"
+}
+```
+
+### 读资源正文的两种形态
+
+- 缺省：JSON 包装（上例），元信息与正文一起回，适合解析
+- `?raw=1` 或 `Accept: text/markdown`：原样回对象内容，`Content-Type: text/markdown; charset=utf-8`，**正文超过 1 MiB 时只能走这条**（JSON 不内联）
+
+`GET /projects/{项目}/categories/{类别}/resources` 的列表回 `{"resources":[...], "nextCursor":"..."}`：
+
+- `prefix` 按资源名前缀过滤（取某一天的流水很顺手）
+- `limit` 缺省 100、上限 1000；超过上限按 1000 回
+- `cursor` 是上一页回的 `nextCursor`，不透明串，别自己拼
+
+### 写资源
+
+- 请求体是正文本身：`Content-Type: text/markdown`（或 `application/json` 里带 `{"content":"..."}`）
+- 成功回 200 与写入后的元信息（`name` / `size` / `etag` / `updatedAt`）
+- **整份覆盖**，不支持追加——OSS 没有追加写。要续写就 GET 回来拼好再 PUT 回去，或用 `If-Match` 防覆盖
+- `If-Match: <etag>`：与当前对象 ETag 不符回 409 `etag_mismatch`；对象不存在而带了 `If-Match` 也回 409（说明客户端持有的是过期视图）
+- 资源不存在时 `PUT` 直接建；`DELETE` 幂等，对象不存在也回 204
+
+### 读缓存与鉴权
+
+- projects 组所有响应 `Cache-Control: private, no-store`：这些内容与身份绑定，任何一层缓存一份都等于跨账号泄露
+- 读接口也要凭据：缺凭据或凭据无效 401；凭据有效但不属该租户 403
+- 写接口在接身份云之前沿用 `QTCLOUD_ADMIN_TOKEN`；接完之后按「凭据 + 租户归属」判，不再有共享口令
 
 ## 结构清单
 
@@ -194,9 +321,9 @@ qtcloud provider 提供健康检查与产品入口清单的读写。本页列出
 
 按清单补齐缺失的目录对象（OSS 没有真目录，就是补一串以 `/` 结尾的 0 字节对象），写接口同上鉴权。
 
-- **只增不删**：`unexpected` 里的前缀一个都不动，删不删由人定；前缀下面可能已经有对象，自动删等于删数据。
-- **幂等**：已经存在的目录对象不重写，`applied` 只数这一次真补上的。
-- 桶里没有 `metadata.json` 时回 412——先把清单写进去，再谈收敛。
+- **只增不删**：`unexpected` 里的前缀一个都不动，删不删由人定；前缀下面可能已经有对象，自动删等于删数据
+- **幂等**：已经存在的目录对象不重写，`applied` 只数这一次真补上的
+- 桶里没有 `metadata.json` 时回 412——先把清单写进去，再谈收敛
 
 ```json
 // POST /metadata/apply → 200
@@ -207,33 +334,31 @@ qtcloud provider 提供健康检查与产品入口清单的读写。本页列出
 }
 ```
 
-## 客户端接入
-
-三处硬编码清单降级为兜底常量：先请求，失败、超时或非 200 时回退内置数据，网络抖动不出空列表。响应形状与现有数组一致，客户端只需把“读常量”换成“读接口 + 常量兜底”。
-
-- lite：`Taro.request` 拉取，超时 3 秒，基址由 `QTCLOUD_API_BASE` 注入 `.env.development` / `.env.test` / `.env.production`
-- studio：用 `package:http` 拉取，Flutter Web 上 `dart:io` 的 `HttpClient` 不可用，需在 `pubspec.yaml` 加依赖
-- site：模块加载时 `fetch`，`status` 枚举映射已上线与规划中
-- 接入只发一次客户端版本，之后上架新入口不再动客户端代码
-
 ## 错误码
 
-| HTTP | 场景 |
-|:-----|:-----|
-| 400 | 写入校验不通过 |
-| 401 | 写接口缺 token 或 token 不匹配 |
-| 404 | 路径不存在、`surface` 取值非法、产品不存在；`GET /metadata` 时桶里没有这份清单 |
-| 405 | 方法不匹配 |
-| 412 | 桶里没有 `metadata.json` 却调了写结构接口（`POST /metadata/apply`），错误码 `metadata_missing` |
-| 500 | 存储层错误 |
+| HTTP | code | 场景 |
+|:-----|:-----|:-----|
+| 400 | — | 写入校验不通过；`category_unknown`（类别不在清单里）；`tenant_required`（凭据属多个租户又没带 `X-Qtcloud-Tenant`） |
+| 401 | — | 缺凭据或凭据无效；写接口 token 不匹配或服务端没配 token |
+| 403 | `tenant_forbidden` | 凭据有效，但不属该租户 |
+| 404 | — | 路径不存在、`surface` 取值非法、产品 / 项目 / 类别 / 资源不存在；`GET /metadata` 时桶里没有这份清单 |
+| 405 | — | 方法不匹配 |
+| 409 | `etag_mismatch` | `If-Match` 与当前对象 ETag 不符，或对象已不存在 |
+| 412 | `metadata_missing` | 桶里没有 `metadata.json` 却调了写结构接口（`POST /metadata/apply`） |
+| 500 | — | 存储层错误 |
+| 502 | `auth_upstream_unavailable` | 身份云不可用——身份判定失败不放行 |
 
 ## 实施顺序
 
 1. provider 接线：`buildRouter(cfg)` 改为传入 `st`，当前 `store.New` 建好的实例没有路由能用它；新增 products handler，含投影读、种子回退、写校验、CORS 与缓存头，`QTCLOUD_ADMIN_TOKEN` 进 `internal/config`
-2. handler 测试：种子回退读到全量且按 `order` 排序、写后读到新数据、无 token 写 401、非法 `status` 400 且不落库、产品不存在读 404
-3. 三端接入拉取与兜底，内置清单保留为兜底常量，`status` 枚举映射标签
+2. products handler 测试：种子回退读到全量且按 `order` 排序、写后读到新数据、无 token 写 401、非法 `status` 400 且不落库、产品不存在读 404
+3. 三端接入 products 拉取与兜底，内置清单保留为兜底常量，`status` 枚举映射标签
 4. 把当前三处清单合并成产品记录 seed 进 store：有 `lite.{id}.cloud.quanttide.com` 的取该段为 id，只有门户卡片的云（知识云、写作云、沟通云、智能体云、资产云）另起 id；之后上架新入口只提交一次 PUT，不再改客户端代码、不再发客户端版本
 5. 结构清单的读面：`internal/store` 增加桶根对象的读写（`metadata.json` 不走 `<集合>/<id>.json` 的键映射），`GET /metadata` 回本体、缺对象回 404，不拿空对象冒充
 6. 一致性比对：`GET /metadata/check` 按 `levels` 的层数列实际前缀（OSS 驱动用 `ListObjectsV2` 的分隔符、file 驱动遍历目录），逐层出 `missing` / `unexpected`
-7. 写面收口：`PUT /metadata` 校验五条（schema、bucket、段数、level 连续、名字字符集）与 `POST /metadata/apply` 只增不删的幂等补齐；`apply` 与写接口共用 `QTCLOUD_ADMIN_TOKEN`，后续接身份云按 `role=admin` 一起收口
-8. 写路径纳入判定：往桶里写内容时先按清单解析租户/应用/类别，清单外的拒收（400），不落到桶里再说
+7. 写面收口：`PUT /metadata` 校验五条（schema、bucket、段数、level 连续、名字字符集）与 `POST /metadata/apply` 只增不删的幂等补齐
+8. 身份接线：`Authorization` 交 `qtcloud-auth/userinfo` 回查（形状照 `qtfounder-provider` 的 `/me`，四类失败 401/502），账号所属组织映射到租户，`X-Qtcloud-Tenant` 选择与 403/400 判定；`GET /tenants` 随之立起来
+9. projects 读面：`GET /tenants`、`/projects`、`/projects/{项目}`、`.../categories`、`.../categories/{类别}`——都是按前缀列目录加计数，类别是否存在按 `metadata.json` 判
+10. resources 读面：列表带 `prefix` / `limit` / `cursor`，单条 GET 回元信息 + 正文（>1 MiB 只走 `?raw=1` 或 `Accept: text/markdown`）
+11. resources 写面：`PUT` 整份覆盖 + `If-Match` 防覆盖（409）、`DELETE` 幂等；写前按清单判项目与类别，清单外回 400 `category_unknown`
+12. 测试：租户选择三态（唯一 / 多租户未指定 400 / 越权 403）、清单外类别写 400、`If-Match` 冲突 409、`?raw=1` 回原文与超大正文不内联、列表游标翻页不重不漏
