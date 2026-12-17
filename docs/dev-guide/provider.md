@@ -49,6 +49,8 @@ quanttide-founder/hermes/journal/2026-12-17-session-3f6c64e6.md
 - **审计有落点**：跨租户写、结构写、项目令牌写各落一条到平台级集合 `audit`（键 `audit/<YYYY-MM-DD>/<ulid>.json`，登记在 `collections`）；落成对象之前先打 `slog`
 - **管理员可跨租户写**（不是只读）：否则跨租户排障得找租户的人代劳；写必留审计
 - **计数按需**：`resources` / `updatedAt` 只有 `?withCounts=1` 才算（上限 10000，超了回 `counted: false`）——OSS 没有目录元信息，数一遍就是列一遍前缀
+- **账号系统直接用 `qtcloud-auth` 的 API**：认人只调 `GET /qtcloud-auth/userinfo`（`Authorization` 原样透传，不验签、不缓存）；令牌不由我们发，用户向身份云要（`/oauth/token` 或 `/tokens`）。失败映射照 `qtfounder-provider` 那套（401 三码 + 502 上游故障，404 按 401 算），超时给 10~15 秒避开冷启动假 502
+- **租户归属落桶**：`qtcloud-auth` 的 userinfo 里没有组织/租户字段（也没有成员接口），所以归属表放平台级集合 `tenants`（`tenants/<租户>.json`：`members[{sub, role}]`，登记在 `collections`），等身份云出组织接口后降级成覆盖表
 
 ## 相关
 

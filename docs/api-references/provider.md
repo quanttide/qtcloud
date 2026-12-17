@@ -24,19 +24,61 @@ projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里
 
 租户（tenant）是隔离单元：桶里是一级目录，在 API 里是**身份作用域**。它不进 URL。
 
-- **凭据决定租户**：`Authorization: Bearer <token>` 交身份云 `qtcloud-auth` 回查（形状同 `qtfounder-provider` 的 `/me`），拿到账号后看它属于哪些租户
+- **身份只有一个来源：身份云 `qtcloud-auth` 的 API**。基址 `<API_BASE_URL>/qtcloud-auth`，本项目只用它两个面（详见下节「身份：qtcloud-auth 的 API」）：`GET /userinfo` 回当前账号，`/tokens` 是它自己的长期令牌面（我们只读不写客户端令牌）
+- **凭据决定租户**：`Authorization: Bearer <令牌>` 原样交给 `GET /userinfo`，拿回 `sub` 等账号字段；再按 `sub` 查租户归属
 - **选择租户用请求头**：`X-Qtcloud-Tenant: quanttide-founder`。只属一个租户时可省；属多个租户又没带这个头，回 400 `tenant_required`；带了但不在自己的租户里，回 403 `tenant_forbidden`
 - **路径里不写租户**：`/projects/...` 而不是 `/tenants/{租户}/projects/...`。租户是服务端从凭据推出来的隔离边界，让它出现在路径里就等于把边界交给请求方自报——越权面从服务端挪到请求里
 - 响应里回显 `tenant` 字段，调用方核对用
 - `GET /tenants` 列当前凭据可用的租户（名字与在该租户里的角色）
-- 平台角色 `role=admin` 可读写所有租户：管理员不能替别的租户修文件，跨租户排障就得找对应租户的人代劳，把能力缺口留给人工。但**每一次跨租户写都落审计**（见「审计」一节）
-- **凭据分权**（三种，能力不相交，见「凭据与权限」一节）：用户凭据（身份云回查）、项目令牌（agent 用，只能读写自己项目下的资源）、管理员口令（结构、产品与跨租户写）
+- 平台角色可读写所有租户（见「凭据与权限」），但**每一次跨租户写都落审计**（见「审计」一节）
+
+### 租户归属：`tenants` 集合（身份云现在给不出这个字段）
+
+`qtcloud-auth` 的 `GET /userinfo` 只回账号本身（`sub` / `username` / `email` / `phone` / `nickname` / `picture` / `is_active` / `updated_at`），**没有组织或租户归属**，也没有成员接口。所以归属表由 provider 自己维护：
+
+- 平台级集合 `tenants`，键 `tenants/<租户>.json`，登记在 `metadata.json` 的 `collections` 里
+
+```json
+// tenants/quanttide-founder.json
+{
+  "name": "quanttide-founder",
+  "members": [
+    {"sub": "2e427416-fd73-448c-bc72-cc46893e2e50", "role": "admin"}
+  ],
+  "updatedAt": "2026-12-17T15:30:00+08:00"
+}
+```
+
+- 判定：`userinfo.sub` 出现在哪些租户的 `members` 里，它就有哪些租户；`role` 按成员记录里那条判（`admin` 看全租户）
+- 维护：`GET /tenants/{租户}`、`PUT /tenants/{租户}`（管理员口令），整份覆盖，写落审计
+- **这是补偿而不是终态**：等身份云出组织/成员接口，这张表降级成覆盖表（身份云说有的以身份云为准），判定代码不动
+
+### 身份：qtcloud-auth 的 API
+
+| 用途 | 调用 | 说明 |
+|:-----|:-----|:-----|
+| 认人 | `GET /qtcloud-auth/userinfo` | 请求头 `Authorization` 原样透传；回账号字段（见上） |
+| 令牌怎么来 | 不由我们发 | 用户向身份云要：`POST /qtcloud-auth/oauth/token`（`grant_type=password` / `sms_code` / `refresh_token`，access_token 是 RS256 JWT，有效期 7 天）；或登录后 `POST /qtcloud-auth/tokens` 建长期令牌（明文只回一次，`DELETE /tokens/{id}` 撤销即生效） |
+
+- **不本地化判定**：不解析 JWT、不验签、不缓存 userinfo 结果——撤销要即时生效，缓存会让「撤销后还能用」出现一段窗口
+- **失败映射**（按 `identity` 包的四类语义判，不比字符串）：`token_revoked` / `token_expired` / `authorization_required` → 401 带 `WWW-Authenticate`；身份云返回 404（令牌对应的账号不存在）与任何上游故障 → 401/502，**绝不放行**：
+
+| 身份云给的 | 我们回 |
+|:-----------|:-------|
+| 401 + `token_revoked` | 401 `token_revoked` |
+| 401 + `token_expired` | 401 `token_expired` |
+| 401 无上面两码（头缺失、令牌无效或无效格式） | 401 `authorization_required` |
+| 404（账号不存在） | 401 `authorization_required`（视为凭据无效） |
+| 5xx、连不上、回包不可解析、回包 `sub` 为空 | 502 `auth_upstream_unavailable` |
+
+- **超时**：`identity` 默认 5 秒；容器冷启动时第一次 TLS 握手能把 5 秒吃满，第一次 `/me` 式请求会假 502——**客户端超时给到 10~15 秒**，不改错误映射（`qtfounder-provider` 实测过的坑）
+- 账号字段里我们只用 `sub`（唯一稳定标识）与 `is_active`（停用即不放行）；昵称、头像这些不进判定
 
 **待定**（这几条先按上面的写法，接口面定死之前还会动）：
 
-1. **账号 → 租户的映射**。现在按组织名与租户名同形（组织 `quanttide-founder` → 租户 `quanttide-founder`），身份云若给不出组织归属，就退回静态映射表（配置文件里一份，改它要发版记一条）
+1. **租户归属的终态**。现在落 `tenants` 集合（上面那节）；身份云出组织接口后以它为准
 2. **一个账号进多个租户时的默认租户**。现在要求显式带 `X-Qtcloud-Tenant`，不猜
-3. **租户自身要不要有读写接口**（建租户、改租户说明）。现在不提供：租户是桶里的一级目录，由人建、由 `metadata.json` 记（见 [provider 决策](../dev-guide/provider.md)）
+3. **租户的新建与删除**。租户在桶里是一级目录，由人建、由 `metadata.json` 记；接口上只提供成员维护（`PUT /tenants/{租户}`），不提供建租户
 
 ## 凭据与权限
 
@@ -44,7 +86,7 @@ projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里
 
 | 凭据 | 谁用 | 能做什么 | 不能做什么 |
 |:-----|:-----|:---------|:---------|
-| 用户凭据 `Authorization: Bearer <身份云令牌>` | 各端位、人 | 读所属租户的 projects 组；写 `role=admin` 或所属租户下的资源 | 改 `metadata.json`、写 products 集合 |
+| 用户凭据 `Authorization: Bearer <qtcloud-auth 的 access_token 或长期令牌>` | 各端位、人 | 读所属租户的 projects 组；写所属租户下的资源（成员记录里 `role=admin` 的看全租户） | 改 `metadata.json`、写 products 集合 |
 | **项目令牌** `Authorization: Bearer qtpt_<...>` | agent（Hermes 写日志这类） | 只读写它绑定的那一个项目（`<租户>/<项目>/`）下的资源 | 碰别的项目、碰结构清单与产品集合 |
 | 管理员口令 `Authorization: Bearer <QTCLOUD_ADMIN_TOKEN>` | 运维、CI | 写结构清单（`PUT /metadata`、`POST /metadata/apply`）、写 products 集合、跨租户写 | —— |
 
@@ -191,7 +233,9 @@ projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里
 
 | 方法 | 路径 | 说明 | 状态 |
 |:-----|:-----|:-----|:-----|
-| GET | `/tenants` | 当前凭据可用的租户清单 | 后续 |
+| GET | `/tenants` | 当前凭据可用的租户清单（按 `tenants` 集合 + userinfo.sub 算） | 后续 |
+| GET | `/tenants/{租户}` | 租户成员表（脱敏） | 后续 |
+| PUT | `/tenants/{租户}` | 维护租户成员（管理员口令，整份覆盖，落审计） | 后续 |
 | GET | `/projects` | 当前租户的项目清单 | 后续 |
 | GET | `/projects/{项目}` | 项目详情：类别清单与各自的资源数 | 后续 |
 | GET | `/projects/{项目}/categories` | 项目下的类别清单 | 后续 |
@@ -418,6 +462,6 @@ projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里
 9. resources 读面：列表带 `prefix` / `limit` / `cursor`，单条 GET 回元信息 + 正文（>1 MiB 只走 `?raw=1` 或 `Accept: text/markdown`）
 10. resources 写面：请求体只有 `text/markdown` 一种形态；整份覆盖 + `If-Match` 防覆盖（409）、`DELETE` 幂等；写前按 `contents` 判项目与类别，缺则 400 `project_unknown` / `category_unknown`
 11. 项目令牌：`QTCLOUD_PROJECT_TOKEN` + `QTCLOUD_PROJECT_SCOPE`（过渡）→ 之后 `POST/GET/DELETE /projects/{项目}/tokens`；项目令牌只能读写自己项目的资源，碰结构清单与 products 回 403 `project_forbidden`
-12. 身份接线：`Authorization` 交 `qtcloud-auth/userinfo` 回查（形状照 `qtfounder-provider` 的 `/me`，四类失败 401/502），账号所属组织映射到租户，`X-Qtcloud-Tenant` 选择与 403/400 判定；`GET /tenants` 随之立起来；**接完即关掉第 8 步那条口令读**（同一口令不再能读 projects 组）
+12. 身份接线：`Authorization` 原样交 `qtcloud-auth` 的 `GET /userinfo`（客户端超时 10~15 秒；四类失败映射 401 `token_revoked` / `token_expired` / `authorization_required` 与 502 `auth_upstream_unavailable`，404 按 401 算；不缓存、不验签）；`sub` 查 `tenants` 集合定归属与角色，`X-Qtcloud-Tenant` 选择与 403/400 判定；`GET /tenants` 随之立起来；**接完即关掉第 8 步那条口令读**（同一口令不再能读 projects 组）
 13. 审计：跨租户写、结构写、项目令牌写各落一条到 `audit/<YYYY-MM-DD>/<ulid>.json`（先只打 `slog`，这一步落成对象），并在 `metadata.json` 的 `collections` 里登记 `audit` 集合
 14. 测试：租户选择三态（唯一 / 多租户未指定 400 / 越权 403）、清单外项目与类别写 400、项目令牌越项目 403、口令读只在 token-preview 下放行、`If-Match` 冲突 409、`?raw=1` 回原文与超大正文不内联、`?withCounts=1` 超上限回 `counted: false`、列表游标翻页不重不漏
