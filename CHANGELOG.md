@@ -22,6 +22,7 @@
 
 - `.quanttide/devops/contract.yaml`：scope 注册已过时删除（六个端位与各自部署工作流的映射，`workflow` 本身就是正本）；引用它的三处同步改——`docs/dev-guide/index.md` 的「Scope 注册」一节改成「部署流水线」表（逐条按 workflow 实际触发写，补上原先漏掉的 `cli` 与 `provider`）、`src/cli/skills/qtcloud-devops-release/SKILL.md` 的 scope 表补齐两行
 - `src/cli/skills/qtcloud-devops-release/SKILL.md` 迁出到 `quanttide/qtcloud-devops` 仓（该仓早有同名 skill，qtcloud 专属内容写成它的 `references/qtcloud.md`，主文件只加一行指引）；本仓 `src/cli/skills/` 与 `agent-skills-rs` 依赖删掉，`qtcloud skills list|install` 命令保留但退 3 并指路（详见 `src/cli/CHANGELOG.md`）
+- `.agents/` 整个删掉（`README.md` 与 `skills/` 下七个副本：devops-review、devops-commit、docs-deploy、product-studio、product-brd、product-drd、product-prd）——它们是当年 `qtcloud skills install` 散发的副本，正本在各职能仓，留着只会与正本各走各的；`AGENTS.md` 首段对 `.agents/README.md` 的指向同步去掉
 
 ## [0.1.0-alpha.1] - 2026-08-08
 
