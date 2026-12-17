@@ -21,9 +21,9 @@ export async function listLiteProducts(): Promise<LiteProduct[]> {
     .filter(item => item && typeof item === 'object' && typeof item.id === 'string')
     .map(item => ({
       id: item.id as string,
-      name: item.name?.trim() || (item.id as string),
-      description: item.description?.trim() || '',
-      url: item.url?.trim() || '',
+      name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : (item.id as string),
+      description: typeof item.description === 'string' ? item.description.trim() : '',
+      url: typeof item.url === 'string' ? item.url.trim() : '',
       status: item.status === 'live' ? 'live' : 'planned',
     }))
 }

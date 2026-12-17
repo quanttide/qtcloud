@@ -75,7 +75,7 @@ export async function listProjects(tenant: string): Promise<ProjectSummary[]> {
     .filter((item): item is Record<string, any> => Boolean(item) && typeof item === 'object')
     .map(item => ({
       name: typeof item.name === 'string' ? item.name : '',
-      title: typeof item.title === 'string' && item.title ? item.title : String(item.name ?? ''),
+      title: typeof item.title === 'string' && item.title ? item.title : String(typeof item.name === 'string' ? item.name : ''),
       description: typeof item.description === 'string' ? item.description : '',
       categories: Array.isArray(item.categories)
         ? item.categories.filter((c: unknown): c is string => typeof c === 'string')
@@ -128,7 +128,7 @@ export async function listCategories(
     .filter((item): item is Record<string, any> => Boolean(item) && typeof item === 'object')
     .map(item => ({
       name: typeof item.name === 'string' ? item.name : '',
-      title: typeof item.title === 'string' && item.title ? item.title : String(item.name ?? ''),
+      title: typeof item.title === 'string' && item.title ? item.title : String(typeof item.name === 'string' ? item.name : ''),
       resources: typeof item.resources === 'number' ? item.resources : 0,
       updatedAt: typeof item.updatedAt === 'string' ? item.updatedAt : undefined,
     }))

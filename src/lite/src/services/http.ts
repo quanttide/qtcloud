@@ -38,7 +38,7 @@ function parsePayload(data: unknown): Record<string, any> | null {
 
 function errorFromResponse(data: unknown, statusCode: number): ApiError {
   const payload = parsePayload(data)
-  const providerError = payload?.error
+  const providerError = payload && payload.error
   if (providerError && typeof providerError === 'object') {
     const code = typeof providerError.code === 'string' ? providerError.code : undefined
     const message =
@@ -47,9 +47,11 @@ function errorFromResponse(data: unknown, statusCode: number): ApiError {
         : `请求失败（HTTP ${statusCode}）`
     return new ApiError(message, statusCode, code)
   }
-  const code = typeof payload?.error === 'string' ? payload.error : undefined
+  const code = payload && typeof payload.error === 'string' ? payload.error : undefined
   const description =
-    typeof payload?.error_description === 'string' ? payload.error_description.trim() : ''
+    payload && typeof payload.error_description === 'string'
+      ? payload.error_description.trim()
+      : ''
   const message =
     description || (code ? oauthErrorMessage(code) : '') || `请求失败（HTTP ${statusCode}）`
   return new ApiError(message, statusCode, code)
@@ -75,13 +77,13 @@ export async function request<T>(options: RequestOptions): Promise<T> {
   try {
     response = await Taro.request({
       url: options.url,
-      method: options.method ?? 'GET',
+      method: options.method || 'GET',
       data: options.data as any,
       header: {
         Accept: 'application/json',
-        ...(options.header ?? {}),
+        ...(options.header || {}),
       },
-      timeout: options.timeout ?? 15000,
+      timeout: options.timeout || 15000,
     })
   } catch {
     throw new ApiError('网络不可用，请检查网络后重试', 0, 'network_error')

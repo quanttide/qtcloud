@@ -96,7 +96,7 @@ export default function ProjectsPage() {
         returnToProjects: true,
         view: view === 'list' ? undefined : view === 'resource' ? 'resource' : 'project',
         tenant: tenant || undefined,
-        project: projectDetail?.name || undefined,
+        project: projectDetail ? projectDetail.name : undefined,
         category: selectedCategory || undefined,
         resource: view === 'resource' && resourceName ? resourceName : undefined,
       })
@@ -146,7 +146,7 @@ export default function ProjectsPage() {
     try {
       const page = await listResources(currentTenant, currentProject, categoryName, cursor)
       setResources(prev => (append ? [...prev, ...page.resources] : page.resources))
-      setNextCursor(page.nextCursor ?? '')
+      setNextCursor(page.nextCursor || '')
     } catch (err) {
       const message = handleError(err, '加载资源失败')
       if (message) {
@@ -162,9 +162,10 @@ export default function ProjectsPage() {
     name: string,
     context?: { tenant?: string; project?: string; category?: string },
   ) => {
-    const activeTenant = context?.tenant ?? tenant
-    const activeProject = context?.project ?? projectDetail?.name
-    const activeCategory = context?.category ?? selectedCategory
+    const activeTenant = context && context.tenant ? context.tenant : tenant
+    const activeProject =
+      context && context.project ? context.project : projectDetail ? projectDetail.name : undefined
+    const activeCategory = context && context.category ? context.category : selectedCategory
     if (!activeProject || !activeCategory) {
       return
     }
@@ -193,8 +194,8 @@ export default function ProjectsPage() {
       keepScroll?: boolean
     },
   ) => {
-    const activeTenant = options?.tenant ?? tenant
-    if (!options?.keepScroll) {
+    const activeTenant = options && options.tenant ? options.tenant : tenant
+    if (!options || !options.keepScroll) {
       listScrollRef.current = scrollRef.current
     }
     setView('project')
@@ -218,15 +219,15 @@ export default function ProjectsPage() {
       }
       setProjectDetail(detail)
       setCategories(categoryList)
-      const chosen =
-        categoryList.find(category => category.name === options?.category)?.name ??
-        categoryList[0]?.name ??
-        ''
+      const requested = categoryList.find(
+        category => options && category.name === options.category,
+      )
+      const chosen = requested ? requested.name : categoryList.length > 0 ? categoryList[0].name : ''
       setSelectedCategory(chosen)
       if (chosen) {
         await loadResourcesFor(activeTenant, project.name, chosen)
       }
-      if (options?.resource && chosen) {
+      if (options && options.resource && chosen) {
         setResourceName(options.resource)
         setShowSource(false)
         setView('resource')
@@ -289,7 +290,7 @@ export default function ProjectsPage() {
       const target = getLoginReturn()
       const stored = getStoredTenant()
       const selected =
-        target?.tenant && list.some(item => item.name === target.tenant)
+        target && target.tenant && list.some(item => item.name === target.tenant)
           ? target.tenant
           : list.some(item => item.name === stored)
             ? stored
@@ -479,7 +480,9 @@ export default function ProjectsPage() {
   }
 
   const currentTenant = tenants.find(item => item.name === tenant)
-  const currentTenantName = currentTenant?.title || currentTenant?.name || tenant
+  const currentTenantName = currentTenant
+    ? currentTenant.title || currentTenant.name || tenant
+    : tenant
 
   const renderList = () => (
     <>
@@ -503,7 +506,9 @@ export default function ProjectsPage() {
           ) : (
             <View className='workspaceSelector workspaceSelectorStatic'>
               <Text className='workspaceName'>{currentTenantName}</Text>
-              <Text className='workspaceRole'>{roleLabel(currentTenant?.role || '')}</Text>
+              <Text className='workspaceRole'>
+                {roleLabel(currentTenant ? currentTenant.role || '' : '')}
+              </Text>
             </View>
           )}
         </View>

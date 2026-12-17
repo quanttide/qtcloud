@@ -28,9 +28,9 @@ const PALETTE = [
 
 export default function ProductMark({ id, name }: ProductMarkProps) {
   const preset = MARKS[id]
-  const glyph = preset?.glyph ?? (name.trim().slice(0, 1) || '量')
+  const glyph = preset ? preset.glyph : (name.trim().slice(0, 1) || '量')
   const seed = id.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0)
-  const color = preset ?? PALETTE[seed % PALETTE.length]
+  const color = preset || PALETTE[seed % PALETTE.length]
   return (
     <View className='productMark' style={{ backgroundColor: color.bg }}>
       <Text className='productMarkText' style={{ color: color.fg }}>
