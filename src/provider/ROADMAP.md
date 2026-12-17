@@ -20,6 +20,10 @@ alpha.3 只做一件事：**让这些已有的东西能按接口读出来**，�
 | 过渡期凭据 | 云 API「凭据与权限」 | projects 组读面临时认 `QTCLOUD_ADMIN_TOKEN`，响应头带 `X-Qtcloud-Auth-Mode: token-preview`；缺凭据 401，不做匿名读 |
 | 存储层 | — | `store` 增加桶根对象读写（`metadata.json` 不走 `<集合>/<id>.json` 键映射）与前缀列举（`ListObjectsV2` 分隔符 / file 驱动遍历目录） |
 
+> 进展（2026-12-17）：上表「做」的七项已实现并本地验收——`go build ./... && go vet ./... && go test ./...` 全绿，
+> 并拿真桶内容（132 个对象）在本地跑通 `/metadata`、`/metadata/check`、`/metadata/apply`、`/projects` 三层与资源 `?raw=1`。
+> 待发 `provider/v0.1.0-alpha.3`。
+
 ### 不做（留给 alpha.4 及以后）
 
 - **资源写面**：`PUT` / `DELETE` 资源、`If-Match` 防覆盖（409 `etag_mismatch`）——先读通了再开写

@@ -48,6 +48,17 @@ type Store interface {
 	// Delete 删除集合中指定 ID 的记录。
 	Delete(collection, id string) error
 
+	// GetObject 读一个对象——键是对象键本身，不走 <集合>/<id>.json 映射。
+	// 桶根的结构清单、租户成员表与租户内容都按这条路径读。键不存在报 ErrNotFound。
+	GetObject(key string) ([]byte, error)
+
+	// PutObject 整份写一个对象；键以 / 结尾时写的是目录占位（0 字节）。
+	PutObject(key string, data []byte) error
+
+	// ListObjects 按前缀列举对象与子前缀。delimiter 为 "/" 时只列当前层，
+	// 下一层进 Prefixes；delimiter 为空时递归列出全部对象。
+	ListObjects(prefix, delimiter string) (Listing, error)
+
 	// Close 释放存储资源。
 	Close() error
 }

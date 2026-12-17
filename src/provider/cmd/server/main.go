@@ -41,6 +41,10 @@ func buildRouter(cfg *config.Config, st store.Store) *http.ServeMux {
 	})
 
 	handler.NewProducts(st, cfg.AdminToken).Register(mux)
+	// 结构清单（桶根 metadata.json）与租户内容的读面：alpha.3 开的是读，
+	// 写接口仍按管理员口令；租户由 X-Qtcloud-Tenant 指定（身份接线前）。
+	handler.NewMetadata(st, cfg.AdminToken, cfg.BucketName()).Register(mux)
+	handler.NewProjects(st, cfg.AdminToken).Register(mux)
 
 	return mux
 }
