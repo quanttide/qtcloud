@@ -16,12 +16,12 @@
 
 - **应用级**（`qtcloud-<env>` 命名）：
   - `sites.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-static-site` 模块（桶 `qtcloud-site`、`qtcloud-studio`、`qtcloud-lite` 及对应 CDN、DNS）
-  - `provider.tf`：FC 3.0 容器函数 `qtcloud-prod` + 私有桶 `qtcloud-provider` + RAM 角色 + HTTP 触发器
+  - `provider.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-fc-service` 模块（FC 函数、角色、HTTP 触发器）+ 私有桶 `qtcloud-provider`
 - **不含** 数据库、API 网关挂载与证书内容；证书由 acme.sh 与脚本绑定，不进 tfstate
 
 ## provider 发布
 
-- 基础设施：`terraform apply`（`provider.tf`，状态 key `qtcloud/provider.tfstate`，与站点状态分开）
+- 基础设施：`terraform apply`（`provider.tf`，状态 key `qtcloud/provider.tfstate`，与站点状态分开；FC 函数调用 `aliyun-fc-service` 模块）
 - 构建上传：`.github/workflows/deploy-provider.yml`（推送 tag `provider/*` 触发 → go vet/test → 构建镜像推 ACR → terraform apply -target → 回读 `/healthz`）
 - 环境变量：`QTCLOUD_STORE_DRIVER=oss`、`QTCLOUD_STORE_PATH=qtcloud-provider`、`QTCLOUD_OSS_*`（AK/SK 由 workflow 从 org secrets 注入，明文落 tfstate）
 - 数据维护：桶内对象键 `<集合>/<id>.json`，改数据不发版、不重启

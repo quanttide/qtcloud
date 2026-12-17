@@ -126,10 +126,7 @@ jobs:
           terraform plan -input=false -no-color -out=tfplan \
             -target=alicloud_oss_bucket.provider \
             -target=alicloud_oss_bucket_acl.provider \
-            -target=alicloud_ram_role.fc \
-            -target=alicloud_ram_role_policy_attachment.fc_vpc \
-            -target=alicloud_fcv3_function.this \
-            -target=alicloud_fcv3_trigger.http
+            -target=module.provider
 
       - name: Terraform Apply
         working-directory: manifests/terraform
