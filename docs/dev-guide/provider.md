@@ -42,6 +42,6 @@ quanttide-founder/hermes/journal/2026-12-17-session-3f6c64e6.md
 
 ## 相关
 
-- 接口面与数据模型：[云 API](../api-references/provider.md) 的「结构清单」一节
+- 接口面与数据模型：[云 API](../api-references/provider.md)——products 组（门户入口清单，已实现）与 projects 组（租户内容，`/projects/{项目}/categories/{类别}/resources/{资源}`），以及「结构清单」一节（`/metadata*`）
 - 命令行用法：[命令行参考](../api-references/cli.md)
 - 桶与部署：`manifests/terraform/provider.tf`、`.github/workflows/deploy-provider.yml`
