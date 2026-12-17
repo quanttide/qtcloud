@@ -2,7 +2,7 @@
 # 构建 Taro 产物并用 miniprogram-ci 上传体验版，随后在微信公众平台「版本管理」验收。
 #
 # 触发说明：
-#   lite/v* 与 v*.*.* 两种 tag 均可触发；日常 push 不触发，避免污染开发版本列表。
+#   lite/v* tag 触发；日常 push 与主仓库 v*.*.* tag 不触发，避免误部署客户端。
 #   亦可在 Actions 页面手动触发（可指定版本号，缺省回退 package.json 版本）。
 #
 # 版本号取 tag 最后一段并去掉 v 前缀（lite/v1.0.0 → 1.0.0），保证与代码版本一一对应。
@@ -19,7 +19,6 @@ on:
   push:
     tags:
       - 'lite/v*'
-      - 'v*.*.*'
   workflow_dispatch:
     inputs:
       version:
