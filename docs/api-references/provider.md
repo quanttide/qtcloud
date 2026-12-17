@@ -6,8 +6,8 @@
 
 ## 2. 基础信息
 
-- 基址：本地默认 `http://127.0.0.1:8080`（`LISTEN_ADDR` 可改）；线上部署在阿里云 FC，地址取 `terraform output fc_http_url`；
-- 网关：`https://api.quanttide.com/qtcloud` 尚未接入网关；
+- 基址：本地默认 `http://127.0.0.1:8080`（`LISTEN_ADDR` 可改）；线上网关 `https://api.quanttide.com/qtcloud`，后端为 FC HTTP 触发器；
+- 网关：`api.quanttide.com` 的 `qtcloud` 分组已接入 provider 路由，透传 `Authorization`、`X-Qtcloud-Tenant`、`If-Match` 与查询参数；
 - 路径约定：根级资源路径，不带版本前缀；
 - 响应格式：默认 `application/json; charset=utf-8`，资源正文支持 `text/markdown; charset=utf-8`；
 - 健康检查：`GET /healthz` 返回 `{"status":"ok","driver":"file|oss"}`；

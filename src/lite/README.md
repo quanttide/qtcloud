@@ -37,7 +37,7 @@ npm run build:weapp  # 构建产物到 dist/
 npm run build:h5     # 构建 H5 产物到 dist-h5/
 ```
 
-开发环境 `.env.development` 写入 `TARO_APP_API_BASE=http://127.0.0.1:8080` 与 `TARO_APP_AUTH_BASE=http://127.0.0.1:8081`；生产环境写入 `.env.production`，`TARO_APP_API_BASE` 指向 Provider 的 FC HTTP 触发器地址（`terraform output fc_http_url`），`TARO_APP_AUTH_BASE` 为 `https://api.quanttide.com/qtcloud-auth`。微信公众平台需把 Provider 与身份云域名加入 `request` 合法域名。
+开发环境 `.env.development` 写入 `TARO_APP_API_BASE=http://127.0.0.1:8080` 与 `TARO_APP_AUTH_BASE=http://127.0.0.1:8081`；生产环境写入 `.env.production`，`TARO_APP_API_BASE` 为网关地址 `https://api.quanttide.com/qtcloud`，`TARO_APP_AUTH_BASE` 为 `https://api.quanttide.com/qtcloud-auth`。微信公众平台需把 Provider 与身份云域名加入 `request` 合法域名。
 
 ## 上架准备
 

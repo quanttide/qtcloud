@@ -9,7 +9,7 @@
 | 展示站 | <https://cloud.quanttide.com> | 对外介绍：这个仓管什么、边界在哪 |
 | 客户端（Lite） | 微信小程序 | 微信公众平台注册 AppID 后可导入预览；当前 AppID 是占位值 |
 | 观测面（Studio） | <https://studio.cloud.quanttide.com> | 选择工作空间后查看总览、管理系统、成员管理与设置（当前为本地演示数据） |
-| 接口 | provider（FC，地址取 `terraform output fc_http_url`；`api.quanttide.com/qtcloud` 未接入网关） | 健康检查与产品入口清单（`/products?surface=lite` 等），三端的入口数据从这里取 |
+| 接口 | provider（线上网关 <https://api.quanttide.com/qtcloud>，后端 FC） | 健康检查与产品入口清单（`/products?surface=lite` 等），三端的入口数据从这里取 |
 
 ## 现在能做什么
 
