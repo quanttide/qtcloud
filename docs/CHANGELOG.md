@@ -2,6 +2,14 @@
 
 文档站的版本记录。每次 `docs/*` tag 对应一次发布，条目按站点内容写。首版走预发布（alpha），稳定后再转正式。
 
+## [Unreleased]
+
+### Added
+
+- 决策记录：provider 通过桶根 `metadata.json` 管理 OSS 的结构（租户 → 应用或项目 → 类别三层）；桶本身在 terraform，桶内结构不进 IaC，由这份清单管
+- 云 API 补「结构清单」一节：`GET /metadata`、`GET /metadata/check`、`PUT /metadata`、`POST /metadata/apply` 四个端点（状态：后续）与差异报告形状；错误码补 412 `metadata_missing`
+- 命令行参考首版：`qtcloud metadata show|check|apply|push` 四条命令，与上述端点一一对应，沿用仓内四档退出码，不设 `--yes`（`apply` 只增不删、幂等）
+
 ## [0.1.0-alpha.2] - 2026-12-10
 
 ### Changed

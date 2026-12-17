@@ -28,6 +28,10 @@ qtcloud provider 提供健康检查与产品入口清单的读写。本页列出
 | PUT | `/products/{产品}` | 建或改产品，请求体是产品记录，可一次带多端 | 已实现 |
 | PUT | `/products/{产品}/surfaces/{端}` | 上架或修改单端入口 | 已实现 |
 | DELETE | `/products/{产品}/surfaces/{端}` | 下架单端；用 PUT 删掉该端键也能达到同样效果 | 后续 |
+| GET | `/metadata` | 桶内结构清单（期望状态），即桶根 `metadata.json` 的本体 | 后续 |
+| GET | `/metadata/check` | 清单与桶内实际前缀逐层比对，回差异报告 | 后续 |
+| PUT | `/metadata` | 换一份清单（写接口，需 token） | 后续 |
+| POST | `/metadata/apply` | 按清单补齐缺失的目录对象（写接口，需 token，只增不删） | 后续 |
 
 `surface` 不在 `lite` / `studio` / `site` 内回 404；产品不存在回 404。
 
@@ -130,6 +134,79 @@ qtcloud provider 提供健康检查与产品入口清单的读写。本页列出
 - 首次写入前先把种子落进 store，否则只上架一个产品，读接口就从“种子全量”切成“store 里那一条”，其余产品凭空消失
 - 单一共享口令是现阶段的取舍，后续接身份云按 `role=admin` 收口，先例是 qtclass-provider 的 `/admin/enrollments`
 
+## 结构清单
+
+桶内结构由桶根的 `metadata.json` 管，provider 读它定位写入、判定合法性、比对实际前缀。为什么这么定见 [provider 决策](../dev-guide/provider.md)。
+
+### GET /metadata
+
+回清单本体（桶根 `metadata.json` 的内容），读接口，沿用 `Cache-Control: public, max-age=60`。桶里没有这份对象时回 404，不拿空对象冒充。
+
+```json
+// GET /metadata
+{
+  "schema": "qtcloud.tenancy/1",
+  "bucket": "qtcloud-provider",
+  "path_rule": "<租户>/<应用|项目>/<类别>/<文件名>",
+  "levels": [
+    {"level": 1, "unit": "租户", "meaning": "隔离单位，桶里的一级目录"},
+    {"level": 2, "unit": "应用或项目", "meaning": "租户内按应用隔离（hermes、pi）；无归属落 default/"},
+    {"level": 3, "unit": "类别", "meaning": "内容类别（量潮标准范畴名）"}
+  ]
+}
+```
+
+### GET /metadata/check
+
+把清单与桶里实际存在的顶层前缀逐层比对，回差异报告。读接口但**不缓存**——它的全部价值就是当下那一刻。
+
+```json
+// GET /metadata/check
+{
+  "ok": false,
+  "missing": ["quanttide-tech/", "quanttide-founder/pi/journal/"],
+  "unexpected": ["quanttide-founder/hermes/old-journal/"],
+  "checked": 7
+}
+```
+
+`ok` 为 `true` 时 `missing` 与 `unexpected` 都是空数组；`checked` 是比过的前缀数（排查时看它有没有把整棵树都走完）。
+
+### Metadata
+
+| 字段 | 类型 | 必填 | 说明 |
+|:-----|:-----|:----:|:-----|
+| `schema` | string | 是 | 清单格式版本，当前只认 `qtcloud.tenancy/1` |
+| `bucket` | string | 是 | 这份清单描述的桶名，与当前命中 provider 的桶一致 |
+| `path_rule` | string | 是 | 给人看的路径形状，段数须与 `levels` 的条数相等 |
+| `levels` | array | 是 | 逐层的 `level` / `unit` / `meaning`，决定前缀按几层解析 |
+| `contents` | object | 否 | 现有结构的说明，按同名层级嵌套；`apply` 只按它建目录对象 |
+
+`contents` 是**说明与现状**，不参与 `missing` 的计算——`missing` 由 `levels` 决定的层数与 `contents` 里出现过的前缀合起来算，所以补一个租户＝改清单一次，不是改代码。
+
+### PUT /metadata
+
+写接口，鉴权与 `/products` 的写接口同一条（`Authorization: Bearer <QTCLOUD_ADMIN_TOKEN>`）。请求体就是新的清单本体，整份覆盖桶根对象。
+
+校验不通过回 400 且不落库：`schema` 不是 `qtcloud.tenancy/1`；`bucket` 与当前桶不一致；`path_rule` 的段数与 `levels` 条数不等；`levels` 的 `level` 不是从 1 起的连续整数；`contents` 里的名字不是小写字母、数字与连字符。
+
+### POST /metadata/apply
+
+按清单补齐缺失的目录对象（OSS 没有真目录，就是补一串以 `/` 结尾的 0 字节对象），写接口同上鉴权。
+
+- **只增不删**：`unexpected` 里的前缀一个都不动，删不删由人定；前缀下面可能已经有对象，自动删等于删数据。
+- **幂等**：已经存在的目录对象不重写，`applied` 只数这一次真补上的。
+- 桶里没有 `metadata.json` 时回 412——先把清单写进去，再谈收敛。
+
+```json
+// POST /metadata/apply → 200
+{
+  "applied": ["quanttide-tech/", "quanttide-founder/pi/journal/"],
+  "unchanged": 5,
+  "unexpected": ["quanttide-founder/hermes/old-journal/"]
+}
+```
+
 ## 客户端接入
 
 三处硬编码清单降级为兜底常量：先请求，失败、超时或非 200 时回退内置数据，网络抖动不出空列表。响应形状与现有数组一致，客户端只需把“读常量”换成“读接口 + 常量兜底”。
@@ -145,8 +222,9 @@ qtcloud provider 提供健康检查与产品入口清单的读写。本页列出
 |:-----|:-----|
 | 400 | 写入校验不通过 |
 | 401 | 写接口缺 token 或 token 不匹配 |
-| 404 | 路径不存在、`surface` 取值非法、产品不存在 |
+| 404 | 路径不存在、`surface` 取值非法、产品不存在；`GET /metadata` 时桶里没有这份清单 |
 | 405 | 方法不匹配 |
+| 412 | 桶里没有 `metadata.json` 却调了写结构接口（`POST /metadata/apply`），错误码 `metadata_missing` |
 | 500 | 存储层错误 |
 
 ## 实施顺序
@@ -155,3 +233,7 @@ qtcloud provider 提供健康检查与产品入口清单的读写。本页列出
 2. handler 测试：种子回退读到全量且按 `order` 排序、写后读到新数据、无 token 写 401、非法 `status` 400 且不落库、产品不存在读 404
 3. 三端接入拉取与兜底，内置清单保留为兜底常量，`status` 枚举映射标签
 4. 把当前三处清单合并成产品记录 seed 进 store：有 `lite.{id}.cloud.quanttide.com` 的取该段为 id，只有门户卡片的云（知识云、写作云、沟通云、智能体云、资产云）另起 id；之后上架新入口只提交一次 PUT，不再改客户端代码、不再发客户端版本
+5. 结构清单的读面：`internal/store` 增加桶根对象的读写（`metadata.json` 不走 `<集合>/<id>.json` 的键映射），`GET /metadata` 回本体、缺对象回 404，不拿空对象冒充
+6. 一致性比对：`GET /metadata/check` 按 `levels` 的层数列实际前缀（OSS 驱动用 `ListObjectsV2` 的分隔符、file 驱动遍历目录），逐层出 `missing` / `unexpected`
+7. 写面收口：`PUT /metadata` 校验五条（schema、bucket、段数、level 连续、名字字符集）与 `POST /metadata/apply` 只增不删的幂等补齐；`apply` 与写接口共用 `QTCLOUD_ADMIN_TOKEN`，后续接身份云按 `role=admin` 一起收口
+8. 写路径纳入判定：往桶里写内容时先按清单解析租户/应用/类别，清单外的拒收（400），不落到桶里再说
