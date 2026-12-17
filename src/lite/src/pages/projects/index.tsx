@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import Taro, { useDidShow } from '@tarojs/taro'
+import { useEffect, useRef, useState } from 'react'
+import Taro, { useDidShow, usePageScroll, usePullDownRefresh } from '@tarojs/taro'
 import { View, Text, Button, ScrollView } from '@tarojs/components'
 
 import MarkdownView from '../../components/MarkdownView'
@@ -23,6 +23,11 @@ import {
   storeTenant,
 } from '../../services/project_api'
 import { formatShortDate, formatSize, roleLabel } from '../../utils/format'
+import {
+  clearLoginReturn,
+  getLoginReturn,
+  setLoginReturn,
+} from '../../utils/login_return'
 import './index.scss'
 
 type Status = 'loading' | 'guest' | 'error' | 'ready'
@@ -55,15 +60,59 @@ export default function ProjectsPage() {
   const [resourceLoadError, setResourceLoadError] = useState('')
   const [showSource, setShowSource] = useState(false)
 
-  const resetToGuest = (message: string) => {
+  const scrollRef = useRef(0)
+  const listScrollRef = useRef(0)
+  const projectScrollRef = useRef(0)
+  const statusRef = useRef(status)
+  statusRef.current = status
+  const viewRef = useRef(view)
+  viewRef.current = view
+  const showHandlerRef = useRef<() => void>(() => {})
+  const initializedRef = useRef(false)
+
+  usePageScroll(result => {
+    scrollRef.current = result.scrollTop
+  })
+
+  useEffect(() => {
+    if (view === 'list') {
+      Taro.setNavigationBarTitle({ title: '项目' })
+    } else if (view === 'project' && projectDetail) {
+      Taro.setNavigationBarTitle({ title: projectDetail.title || projectDetail.name })
+    } else if (view === 'resource' && resourceName) {
+      Taro.setNavigationBarTitle({ title: resourceName })
+    }
+  }, [projectDetail, resourceName, view])
+
+  const scrollTo = (top: number) => {
+    setTimeout(() => {
+      void Taro.pageScrollTo({ scrollTop: top, duration: 0 })
+    }, 50)
+  }
+
+  const resetToGuest = (message: string, rememberReturn = true) => {
+    if (rememberReturn) {
+      setLoginReturn({
+        returnToProjects: true,
+        view: view === 'list' ? undefined : view === 'resource' ? 'resource' : 'project',
+        tenant: tenant || undefined,
+        project: projectDetail?.name || undefined,
+        category: selectedCategory || undefined,
+        resource: view === 'resource' && resourceName ? resourceName : undefined,
+      })
+    }
     clearAccessToken()
     setStatus('guest')
     setGuestMessage(message)
     setView('list')
     setTenants([])
+    setTenant('')
     setProjects([])
     setProjectDetail(null)
     setResourceDetail(null)
+    setResourceName('')
+    setDetailError('')
+    setResourceLoadError('')
   }
 
   const handleError = (err: unknown, fallback: string): string => {
@@ -74,24 +123,147 @@ export default function ProjectsPage() {
     return describeError(err, fallback)
   }
 
-  const loadProjectsFor = useCallback(async (selectedTenant: string) => {
-    setStatus('loading')
-    setError('')
+  const loadResourcesFor = async (
+    currentTenant: string,
+    currentProject: string,
+    categoryName: string,
+    cursor?: string,
+    append = false,
+  ) => {
+    if (!categoryName) {
+      setResources([])
+      setNextCursor('')
+      return
+    }
+    if (append) {
+      setLoadingMore(true)
+    } else {
+      setLoadingResources(true)
+      setResources([])
+      setNextCursor('')
+    }
+    setResourceError('')
     try {
-      const list = await listProjects(selectedTenant)
+      const page = await listResources(currentTenant, currentProject, categoryName, cursor)
+      setResources(prev => (append ? [...prev, ...page.resources] : page.resources))
+      setNextCursor(page.nextCursor ?? '')
+    } catch (err) {
+      const message = handleError(err, '加载资源失败')
+      if (message) {
+        setResourceError(message)
+      }
+    } finally {
+      setLoadingResources(false)
+      setLoadingMore(false)
+    }
+  }
+
+  const loadResource = async (
+    name: string,
+    context?: { tenant?: string; project?: string; category?: string },
+  ) => {
+    const activeTenant = context?.tenant ?? tenant
+    const activeProject = context?.project ?? projectDetail?.name
+    const activeCategory = context?.category ?? selectedCategory
+    if (!activeProject || !activeCategory) {
+      return
+    }
+    setResourceLoading(true)
+    setResourceLoadError('')
+    setResourceDetail(null)
+    try {
+      const detail = await getResource(activeTenant, activeProject, activeCategory, name)
+      setResourceDetail(detail)
+    } catch (err) {
+      const message = handleError(err, '加载资源失败')
+      if (message) {
+        setResourceLoadError(message)
+      }
+    } finally {
+      setResourceLoading(false)
+    }
+  }
+
+  const openProject = async (
+    project: ProjectSummary,
+    options?: {
+      tenant?: string
+      category?: string
+      resource?: string
+      keepScroll?: boolean
+    },
+  ) => {
+    const activeTenant = options?.tenant ?? tenant
+    if (!options?.keepScroll) {
+      listScrollRef.current = scrollRef.current
+    }
+    setView('project')
+    setProjectDetail(project)
+    setCategories([])
+    setSelectedCategory('')
+    setResources([])
+    setNextCursor('')
+    setDetailError('')
+    setResourceError('')
+    setDetailLoading(true)
+    scrollTo(0)
+    try {
+      const [detail, categoryList] = await Promise.all([
+        getProject(activeTenant, project.name),
+        listCategories(activeTenant, project.name),
+      ])
+      if (!detail) {
+        setDetailError('项目不存在或已被移除')
+        return
+      }
+      setProjectDetail(detail)
+      setCategories(categoryList)
+      const chosen =
+        categoryList.find(category => category.name === options?.category)?.name ??
+        categoryList[0]?.name ??
+        ''
+      setSelectedCategory(chosen)
+      if (chosen) {
+        await loadResourcesFor(activeTenant, project.name, chosen)
+      }
+      if (options?.resource && chosen) {
+        setResourceName(options.resource)
+        setShowSource(false)
+        setView('resource')
+        await loadResource(options.resource, {
+          tenant: activeTenant,
+          project: project.name,
+          category: chosen,
+        })
+      }
+    } catch (err) {
+      const message = handleError(err, '加载项目失败')
+      if (message) {
+        setDetailError(message)
+      }
+    } finally {
+      setDetailLoading(false)
+    }
+  }
+
+  const refreshList = async (): Promise<void> => {
+    if (!tenant) {
+      return
+    }
+    try {
+      const list = await listProjects(tenant)
       setProjects(list)
       setStatus('ready')
     } catch (err) {
-      const message = handleError(err, '加载项目失败')
-      if (!message) {
+      if (err instanceof ApiError && err.status === 401) {
+        resetToGuest('登录已过期，请重新登录。')
         return
       }
-      setError(message)
-      setStatus('error')
+      Taro.showToast({ title: describeError(err, '刷新项目失败'), icon: 'none' })
     }
-  }, [])
+  }
 
-  const load = useCallback(async () => {
+  const load = async () => {
     if (!getAccessToken()) {
       setStatus('guest')
       setGuestMessage('')
@@ -111,115 +283,103 @@ export default function ProjectsPage() {
         setTenant('')
         setProjects([])
         setStatus('ready')
+        clearLoginReturn()
         return
       }
+      const target = getLoginReturn()
       const stored = getStoredTenant()
-      const selected = list.some(item => item.name === stored) ? stored : list[0].name
+      const selected =
+        target?.tenant && list.some(item => item.name === target.tenant)
+          ? target.tenant
+          : list.some(item => item.name === stored)
+            ? stored
+            : list[0].name
       setTenant(selected)
       storeTenant(selected)
       const projectList = await listProjects(selected)
       setProjects(projectList)
       setStatus('ready')
+      if (target) {
+        clearLoginReturn()
+        if (target.view && target.project) {
+          const project = projectList.find(item => item.name === target.project)
+          if (project) {
+            await openProject(project, {
+              tenant: selected,
+              category: target.category,
+              resource: target.view === 'resource' ? target.resource : undefined,
+            })
+          }
+        }
+      }
     } catch (err) {
       const message = handleError(err, '加载工作空间失败')
-      if (!message) {
-        return
+      if (message) {
+        setError(message)
+        setStatus('error')
       }
-      setError(message)
-      setStatus('error')
     }
-  }, [])
+  }
+
+  showHandlerRef.current = () => {
+    const token = getAccessToken()
+    if (!initializedRef.current) {
+      initializedRef.current = true
+      void load()
+      return
+    }
+    if (!token) {
+      if (statusRef.current !== 'guest') {
+        clearLoginReturn()
+        setStatus('guest')
+        setGuestMessage('')
+        setView('list')
+        setTenants([])
+        setProjects([])
+        setTenant('')
+        setProjectDetail(null)
+        setResourceDetail(null)
+        setResourceName('')
+      }
+      return
+    }
+    if (statusRef.current === 'ready') {
+      if (viewRef.current === 'list') {
+        void refreshList()
+      }
+      return
+    }
+    if (statusRef.current === 'guest' || statusRef.current === 'error') {
+      void load()
+    }
+  }
 
   useDidShow(() => {
-    void load()
+    showHandlerRef.current()
   })
 
-  useEffect(() => {
-    if (view === 'list') {
-      Taro.setNavigationBarTitle({ title: '项目' })
-    } else if (view === 'project' && projectDetail) {
-      Taro.setNavigationBarTitle({ title: projectDetail.title || projectDetail.name })
-    } else if (view === 'resource' && resourceName) {
-      Taro.setNavigationBarTitle({ title: resourceName })
+  usePullDownRefresh(() => {
+    const finish = () => {
+      void Taro.stopPullDownRefresh()
     }
-  }, [projectDetail, resourceName, view])
-
-  const loadResourcesFor = useCallback(
-    async (
-      currentTenant: string,
-      currentProject: string,
-      categoryName: string,
-      cursor?: string,
-      append = false,
-    ) => {
-      if (!categoryName) {
-        setResources([])
-        setNextCursor('')
-        return
-      }
-      if (append) {
-        setLoadingMore(true)
-      } else {
-        setLoadingResources(true)
-        setResources([])
-        setNextCursor('')
-      }
-      setResourceError('')
-      try {
-        const page = await listResources(currentTenant, currentProject, categoryName, cursor)
-        setResources(prev => (append ? [...prev, ...page.resources] : page.resources))
-        setNextCursor(page.nextCursor ?? '')
-      } catch (err) {
-        const message = handleError(err, '加载资源失败')
-        if (!message) {
-          return
-        }
-        setResourceError(message)
-      } finally {
-        setLoadingResources(false)
-        setLoadingMore(false)
-      }
-    },
-    [],
-  )
-
-  const openProject = useCallback(
-    async (project: ProjectSummary) => {
-      setView('project')
-      setProjectDetail(project)
-      setCategories([])
-      setSelectedCategory('')
-      setResources([])
-      setNextCursor('')
-      setDetailError('')
-      setDetailLoading(true)
-      try {
-        const [detail, categoryList] = await Promise.all([
-          getProject(tenant, project.name),
-          listCategories(tenant, project.name),
-        ])
-        if (!detail) {
-          setDetailError('项目不存在或已被移除')
-          return
-        }
-        setProjectDetail(detail)
-        setCategories(categoryList)
-        const first = categoryList[0]?.name ?? ''
-        setSelectedCategory(first)
-        if (first) {
-          await loadResourcesFor(tenant, project.name, first)
-        }
-      } catch (err) {
-        const message = handleError(err, '加载项目失败')
-        if (message) {
-          setDetailError(message)
-        }
-      } finally {
-        setDetailLoading(false)
-      }
-    },
-    [loadResourcesFor, tenant],
-  )
+    if (statusRef.current !== 'ready') {
+      finish()
+      return
+    }
+    if (view === 'list') {
+      void refreshList().finally(finish)
+      return
+    }
+    if (view === 'project' && projectDetail) {
+      void openProject(projectDetail, { keepScroll: true, category: selectedCategory }).finally(finish)
+      return
+    }
+    if (view === 'resource' && resourceName) {
+      void loadResource(resourceName).finally(finish)
+      return
+    }
+    finish()
+  })
 
   const selectCategory = (name: string) => {
     if (!projectDetail || name === selectedCategory) {
@@ -237,33 +397,15 @@ export default function ProjectsPage() {
     void loadResourcesFor(tenant, projectDetail.name, selectedCategory, nextCursor, true)
   }
 
-  const loadResource = useCallback(
-    async (name: string) => {
-      if (!projectDetail || !selectedCategory) {
-        return
-      }
-      setResourceLoading(true)
-      setResourceLoadError('')
-      setResourceDetail(null)
-      try {
-        const detail = await getResource(tenant, projectDetail.name, selectedCategory, name)
-        setResourceDetail(detail)
-      } catch (err) {
-        const message = handleError(err, '加载资源失败')
-        if (message) {
-          setResourceLoadError(message)
-        }
-      } finally {
-        setResourceLoading(false)
-      }
-    },
-    [projectDetail, selectedCategory, tenant],
-  )
-
   const openResource = (resource: ProjectResource) => {
+    if (!projectDetail || !selectedCategory) {
+      return
+    }
+    projectScrollRef.current = scrollRef.current
     setResourceName(resource.name)
     setShowSource(false)
     setView('resource')
+    scrollTo(0)
     void loadResource(resource.name)
   }
 
@@ -272,12 +414,20 @@ export default function ProjectsPage() {
     setProjectDetail(null)
     setResourceDetail(null)
     setResourceName('')
+    restoreScroll(listScrollRef.current)
   }
 
   const backToProject = () => {
     setView('project')
     setResourceDetail(null)
     setResourceLoadError('')
+    restoreScroll(projectScrollRef.current)
+  }
+
+  const restoreScroll = (top: number) => {
+    setTimeout(() => {
+      void Taro.pageScrollTo({ scrollTop: top, duration: 0 })
+    }, 50)
   }
 
   const selectTenant = (name: string) => {
@@ -288,16 +438,28 @@ export default function ProjectsPage() {
     storeTenant(name)
     setProjectDetail(null)
     setResourceDetail(null)
+    setResourceName('')
     setView('list')
-    void loadProjectsFor(name)
+    listScrollRef.current = 0
+    scrollTo(0)
+    setStatus('loading')
+    setError('')
+    void listProjects(name)
+      .then(list => {
+        setProjects(list)
+        setStatus('ready')
+      })
+      .catch(err => {
+        const message = handleError(err, '加载项目失败')
+        if (message) {
+          setError(message)
+          setStatus('error')
+        }
+      })
   }
 
   const openWorkspacePicker = () => {
-    if (tenants.length === 0) {
-      return
-    }
-    if (tenants.length === 1) {
-      Taro.showToast({ title: '当前只有一个工作空间', icon: 'none' })
+    if (tenants.length <= 1) {
       return
     }
     Taro.showActionSheet({
@@ -311,7 +473,13 @@ export default function ProjectsPage() {
     })
   }
 
+  const goLogin = () => {
+    setLoginReturn({ returnToProjects: true })
+    void Taro.switchTab({ url: '/pages/mine/index' })
+  }
+
   const currentTenant = tenants.find(item => item.name === tenant)
+  const currentTenantName = currentTenant?.title || currentTenant?.name || tenant
 
   const renderList = () => (
     <>
@@ -321,21 +489,22 @@ export default function ProjectsPage() {
       </View>
 
       {tenants.length > 0 ? (
-        <View
-          className='workspaceCard'
-          hoverClass='tap-hover'
-          onClick={openWorkspacePicker}
-        >
-          <View className='workspaceInfo'>
-            <Text className='workspaceLabel'>当前工作空间</Text>
-            <Text className='workspaceName'>
-              {currentTenant?.title || currentTenant?.name || tenant}
-            </Text>
-          </View>
+        <View className='workspaceSection'>
+          <Text className='workspaceLabel'>工作空间</Text>
           {tenants.length > 1 ? (
-            <Text className='workspaceSwitch'>切换 ›</Text>
+            <View
+              className='workspaceSelector'
+              hoverClass='tap-hover'
+              onClick={openWorkspacePicker}
+            >
+              <Text className='workspaceName'>{currentTenantName}</Text>
+              <Text className='workspaceChevron'>▼</Text>
+            </View>
           ) : (
-            <Text className='workspaceRole'>{roleLabel(currentTenant?.role || '')}</Text>
+            <View className='workspaceSelector workspaceSelectorStatic'>
+              <Text className='workspaceName'>{currentTenantName}</Text>
+              <Text className='workspaceRole'>{roleLabel(currentTenant?.role || '')}</Text>
+            </View>
           )}
         </View>
       ) : null}
@@ -382,7 +551,7 @@ export default function ProjectsPage() {
   const renderProject = () => (
     <>
       <View className='backBar' hoverClass='tap-hover' onClick={backToList}>
-        <Text className='backText'>‹ 返回项目</Text>
+        <Text className='backText'>‹ 返回项目列表</Text>
       </View>
       {detailLoading ? (
         <View className='qt-card qt-state'>
@@ -396,7 +565,7 @@ export default function ProjectsPage() {
             className='qt-primary-button actionButton'
             onClick={() => {
               if (projectDetail) {
-                void openProject(projectDetail)
+                void openProject(projectDetail, { keepScroll: true })
               }
             }}
           >
@@ -507,7 +676,7 @@ export default function ProjectsPage() {
   const renderResource = () => (
     <>
       <View className='backBar' hoverClass='tap-hover' onClick={backToProject}>
-        <Text className='backText'>‹ 返回项目</Text>
+        <Text className='backText'>‹ 返回项目详情</Text>
       </View>
       {resourceLoading ? (
         <View className='qt-card qt-state'>
@@ -527,21 +696,19 @@ export default function ProjectsPage() {
       ) : resourceDetail ? (
         <>
           <View className='qt-card'>
-            <View className='resourceTitleRow'>
-              <Text className='resourceTitle'>{resourceDetail.name}</Text>
-              <Text
-                className='sourceToggle'
-                onClick={() => setShowSource(value => !value)}
-              >
+            <Text className='resourceTitle'>{resourceDetail.name}</Text>
+            <View className='resourceMeta'>
+              <Text className='metaText'>
+                {selectedCategory} · {formatSize(resourceDetail.size)}
+              </Text>
+              {resourceDetail.updatedAt ? (
+                <Text className='metaText'>更新于 {formatShortDate(resourceDetail.updatedAt)}</Text>
+              ) : null}
+            </View>
+            <View className='sourceRow'>
+              <Text className='sourceToggle' onClick={() => setShowSource(value => !value)}>
                 {showSource ? '查看渲染' : '查看源码'}
               </Text>
-            </View>
-            <View className='resourceMeta'>
-              <Text className='metaText'>{selectedCategory}</Text>
-              <Text className='metaText'>{formatSize(resourceDetail.size)}</Text>
-              {resourceDetail.updatedAt ? (
-                <Text className='metaText'>{formatShortDate(resourceDetail.updatedAt)}更新</Text>
-              ) : null}
             </View>
           </View>
           <View className='qt-card contentCard'>
@@ -569,12 +736,7 @@ export default function ProjectsPage() {
             <Text className='qt-state-text'>
               {guestMessage || '项目按工作空间隔离，需要先登录量潮账号。'}
             </Text>
-            <Button
-              className='qt-primary-button actionButton'
-              onClick={() => {
-                void Taro.switchTab({ url: '/pages/mine/index' })
-              }}
-            >
+            <Button className='qt-primary-button actionButton' onClick={goLogin}>
               去登录
             </Button>
           </View>

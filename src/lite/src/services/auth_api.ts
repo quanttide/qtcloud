@@ -97,6 +97,9 @@ export async function sendSmsCode(phone: string): Promise<void> {
     if (error instanceof ApiError && error.status === 429) {
       throw new ApiError('验证码发送太频繁或已达今日上限，请稍后再试', 429)
     }
+    if (error instanceof ApiError && error.code === 'invalid_request') {
+      throw new ApiError('手机号格式无效', error.status, error.code)
+    }
     throw error
   }
 }

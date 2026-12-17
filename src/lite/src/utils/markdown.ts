@@ -11,6 +11,7 @@ export type MarkdownBlock =
   | { type: 'list'; ordered: boolean; items: string[] }
   | { type: 'quote'; text: string }
   | { type: 'divider' }
+  | { type: 'image'; alt: string; url: string }
   | { type: 'table'; header: string[]; rows: string[][] }
 
 export function parseInline(text: string): InlineToken[] {
@@ -93,6 +94,13 @@ export function parseMarkdown(source: string): MarkdownBlock[] {
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     if (heading) {
       blocks.push({ type: 'heading', level: heading[1].length, text: heading[2].trim() })
+      index += 1
+      continue
+    }
+
+    const image = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(trimmed)
+    if (image) {
+      blocks.push({ type: 'image', alt: image[1].trim(), url: image[2].trim() })
       index += 1
       continue
     }

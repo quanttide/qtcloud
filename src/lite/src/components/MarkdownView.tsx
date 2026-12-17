@@ -1,10 +1,21 @@
-import { View, Text, ScrollView } from '@tarojs/components'
+import Taro from '@tarojs/taro'
+import { View, Text, ScrollView, Image } from '@tarojs/components'
 
 import { parseInline, parseMarkdown, type InlineToken } from '../utils/markdown'
 import './MarkdownView.scss'
 
 interface MarkdownViewProps {
   content: string
+}
+
+function copyCode(code: string) {
+  Taro.setClipboardData({ data: code })
+    .then(() => {
+      Taro.showToast({ title: '代码已复制', icon: 'none' })
+    })
+    .catch(() => {
+      Taro.showToast({ title: '复制失败，请长按选择代码', icon: 'none' })
+    })
 }
 
 function InlineText({ text, className }: { text: string; className?: string }) {
@@ -58,9 +69,17 @@ export default function MarkdownView({ content }: MarkdownViewProps) {
         }
         if (block.type === 'code') {
           return (
-            <ScrollView key={index} scrollX className='mdCodeBlock'>
-              <Text className='mdCodeText'>{block.code || ' '}</Text>
-            </ScrollView>
+            <View key={index} className='mdCodeWrap'>
+              <View className='mdCodeHeader'>
+                <Text className='mdCodeLang'>{block.language || 'text'}</Text>
+                <Text className='mdCodeCopy' onClick={() => copyCode(block.code)}>
+                  复制
+                </Text>
+              </View>
+              <ScrollView scrollX className='mdCodeBlock'>
+                <Text className='mdCodeText'>{block.code || ' '}</Text>
+              </ScrollView>
+            </View>
           )
         }
         if (block.type === 'quote') {
@@ -88,6 +107,16 @@ export default function MarkdownView({ content }: MarkdownViewProps) {
         }
         if (block.type === 'divider') {
           return <View key={index} className='mdDivider' />
+        }
+        if (block.type === 'image') {
+          return (
+            <Image
+              key={index}
+              className='mdImage'
+              src={block.url}
+              mode='widthFix'
+            />
+          )
         }
         if (block.type === 'table') {
           return (

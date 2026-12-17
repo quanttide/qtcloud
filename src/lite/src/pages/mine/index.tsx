@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { View, Text, Button, Input } from '@tarojs/components'
 
@@ -15,6 +15,7 @@ import {
 } from '../../services/auth_api'
 import { ApiError, describeError } from '../../services/http'
 import { initials, maskPhone } from '../../utils/format'
+import { clearLoginReturn, getLoginReturn } from '../../utils/login_return'
 import { openExternalUrl } from '../../utils/open_feature'
 import './index.scss'
 
@@ -39,14 +40,19 @@ export default function MinePage() {
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState('')
   const [noticeError, setNoticeError] = useState(false)
+  const statusRef = useRef(status)
+  statusRef.current = status
+  const showHandlerRef = useRef<() => void>(() => {})
 
-  const loadAccount = useCallback(async () => {
+  const loadAccount = useCallback(async (silent = false) => {
     if (!getAccessToken()) {
       setUser(null)
       setStatus('guest')
       return
     }
-    setStatus('loading')
+    if (!silent) {
+      setStatus('loading')
+    }
     setError('')
     try {
       const info = await fetchUserInfo()
@@ -59,13 +65,20 @@ export default function MinePage() {
         setStatus('guest')
         return
       }
+      if (silent) {
+        return
+      }
       setError(describeError(err, '加载账号信息失败'))
       setStatus('error')
     }
   }, [])
 
+  showHandlerRef.current = () => {
+    void loadAccount(statusRef.current === 'ready')
+  }
+
   useDidShow(() => {
-    void loadAccount()
+    showHandlerRef.current()
   })
 
   useEffect(() => {
@@ -128,6 +141,9 @@ export default function MinePage() {
     if (message) {
       Taro.showToast({ title: message, icon: 'success' })
     }
+    if (getLoginReturn()) {
+      void Taro.switchTab({ url: '/pages/projects/index' })
+    }
   }
 
   const submit = async () => {
@@ -178,6 +194,7 @@ export default function MinePage() {
           return
         }
         clearAccessToken()
+        clearLoginReturn()
         setUser(null)
         setStatus('guest')
         setNotice('')

@@ -32,7 +32,7 @@
 
   .brandDesc {
     font-size: 26rpx;
-    color: #888888;
+    color: #666666;
     line-height: 1.6;
   }
 
@@ -46,7 +46,7 @@
 
   .authTab {
     flex: 1;
-    height: 72rpx;
+    min-height: 88rpx;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -69,14 +69,15 @@
 
   .methodRow {
     display: flex;
-    gap: 32rpx;
+    gap: 48rpx;
     margin-bottom: 12rpx;
   }
 
   .methodItem {
+    min-height: 72rpx;
+    line-height: 72rpx;
     font-size: 26rpx;
-    color: #888888;
-    padding-bottom: 6rpx;
+    color: #666666;
   }
 
   .methodItemActive {
@@ -89,7 +90,7 @@
     display: block;
     margin-bottom: 20rpx;
     font-size: 26rpx;
-    color: #888888;
+    color: #666666;
     line-height: 1.6;
   }
 
@@ -124,8 +125,10 @@
     position: absolute;
     right: 24rpx;
     top: 0;
+    min-width: 88rpx;
     height: 88rpx;
     line-height: 88rpx;
+    text-align: right;
     font-size: 26rpx;
     color: #576b95;
   }
@@ -220,7 +223,7 @@
 
   .profileUsername {
     font-size: 26rpx;
-    color: #888888;
+    color: #666666;
   }
 
   .profileBadge {
@@ -248,7 +251,7 @@
 
   .infoLabel {
     font-size: 28rpx;
-    color: #888888;
+    color: #666666;
     flex-shrink: 0;
   }
 
@@ -276,7 +279,7 @@
     display: block;
     margin-top: 6rpx;
     font-size: 24rpx;
-    color: #888888;
+    color: #666666;
     line-height: 1.5;
   }
 

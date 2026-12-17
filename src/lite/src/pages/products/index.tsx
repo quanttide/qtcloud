@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import Taro, { usePullDownRefresh } from '@tarojs/taro'
 import { View, Text, Button } from '@tarojs/components'
 
 import FeatureCard from '../../components/FeatureCard'
@@ -13,23 +14,38 @@ export default function ProductsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const loadProducts = useCallback(async () => {
-    setLoading(true)
+  const loadProducts = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true)
+    }
     setError('')
     try {
       const list = await listLiteProducts()
       setProducts(list)
     } catch (err) {
-      setProducts([])
-      setError(describeError(err, '加载产品入口失败'))
+      const message = describeError(err, '加载产品入口失败')
+      if (silent) {
+        Taro.showToast({ title: message, icon: 'none' })
+      } else {
+        setProducts([])
+        setError(message)
+      }
     } finally {
-      setLoading(false)
+      if (!silent) {
+        setLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
     void loadProducts()
   }, [loadProducts])
+
+  usePullDownRefresh(() => {
+    void loadProducts(true).finally(() => {
+      void Taro.stopPullDownRefresh()
+    })
+  })
 
   const isMiniProgram = process.env.TARO_ENV !== 'h5'
 

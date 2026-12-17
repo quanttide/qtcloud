@@ -5,27 +5,30 @@
     margin-top: 8rpx;
   }
 
-  .workspaceCard {
+  .workspaceSection {
+    margin-bottom: 24rpx;
+  }
+
+  .workspaceLabel {
+    display: block;
+    margin-bottom: 12rpx;
+    font-size: 24rpx;
+    color: #666666;
+  }
+
+  .workspaceSelector {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 24rpx;
-    padding: 28rpx 32rpx;
-    margin-bottom: 24rpx;
+    min-height: 88rpx;
+    padding: 0 32rpx;
     background: #ffffff;
     border-radius: 24rpx;
   }
 
-  .workspaceInfo {
-    display: flex;
-    flex-direction: column;
-    gap: 8rpx;
-    min-width: 0;
-  }
-
-  .workspaceLabel {
-    font-size: 24rpx;
-    color: #888888;
+  .workspaceSelectorStatic {
+    background: #ffffff;
   }
 
   .workspaceName {
@@ -34,15 +37,15 @@
     color: #191919;
   }
 
-  .workspaceSwitch {
-    font-size: 26rpx;
-    color: #576b95;
+  .workspaceChevron {
+    font-size: 24rpx;
+    color: #666666;
     flex-shrink: 0;
   }
 
   .workspaceRole {
     font-size: 24rpx;
-    color: #888888;
+    color: #666666;
     flex-shrink: 0;
   }
 
@@ -80,7 +83,7 @@
     display: block;
     margin-top: 6rpx;
     font-size: 24rpx;
-    color: #888888;
+    color: #666666;
   }
 
   .projectDesc {
@@ -100,16 +103,19 @@
 
   .metaText {
     font-size: 24rpx;
-    color: #888888;
+    color: #666666;
   }
 
   .metaMuted {
     font-size: 22rpx;
-    color: #b2b2b2;
+    color: #767676;
   }
 
   .backBar {
-    padding: 8rpx 4rpx 20rpx;
+    display: flex;
+    align-items: center;
+    min-height: 88rpx;
+    padding: 0 4rpx;
     margin-bottom: 4rpx;
   }
 
@@ -125,8 +131,10 @@
   .categoryChip {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 10rpx;
-    padding: 12rpx 28rpx;
+    height: 88rpx;
+    padding: 0 28rpx;
     margin-right: 16rpx;
     border-radius: 999rpx;
     background: #f2f2f2;
@@ -184,7 +192,7 @@
     display: block;
     margin-top: 8rpx;
     font-size: 24rpx;
-    color: #888888;
+    color: #666666;
   }
 
   .loadMoreButton {
@@ -202,7 +210,7 @@
   .emptyText {
     display: block;
     font-size: 26rpx;
-    color: #888888;
+    color: #666666;
     line-height: 1.6;
   }
 
@@ -219,32 +227,33 @@
     line-height: 1.6;
   }
 
-  .resourceTitleRow {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 20rpx;
-  }
-
   .resourceTitle {
-    flex: 1;
+    display: block;
     font-size: 34rpx;
     font-weight: 700;
     color: #191919;
-    word-break: break-all;
+    line-height: 1.4;
+    word-break: break-word;
+  }
+
+  .sourceRow {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 16rpx;
   }
 
   .sourceToggle {
-    flex-shrink: 0;
+    min-height: 72rpx;
+    line-height: 72rpx;
+    padding: 0 8rpx;
     font-size: 24rpx;
     color: #576b95;
-    padding-top: 6rpx;
   }
 
   .resourceMeta {
     display: flex;
-    flex-wrap: wrap;
-    gap: 20rpx;
+    flex-direction: column;
+    gap: 6rpx;
     margin-top: 12rpx;
   }
 

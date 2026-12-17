@@ -63,13 +63,39 @@
     word-break: break-all;
   }
 
+  .mdCodeWrap {
+    margin-bottom: 24rpx;
+    border-radius: 16rpx;
+    overflow: hidden;
+    background: #f7f7f7;
+  }
+
+  .mdCodeHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12rpx 24rpx;
+    border-bottom: 1rpx solid #ececec;
+  }
+
+  .mdCodeLang {
+    font-size: 22rpx;
+    color: #666666;
+    text-transform: uppercase;
+  }
+
+  .mdCodeCopy {
+    min-height: 72rpx;
+    line-height: 72rpx;
+    padding: 0 16rpx;
+    font-size: 24rpx;
+    color: #576b95;
+  }
+
   .mdCodeBlock {
     width: 100%;
-    margin-bottom: 24rpx;
     padding: 24rpx;
     box-sizing: border-box;
-    background: #f7f7f7;
-    border-radius: 16rpx;
     white-space: nowrap;
   }
 
@@ -129,6 +155,14 @@
     background: #f0f0f0;
   }
 
+  .mdImage {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin-bottom: 24rpx;
+    border-radius: 12rpx;
+  }
+
   .mdTableWrap {
     width: 100%;
     margin-bottom: 24rpx;
@@ -175,6 +209,6 @@
 
   .mdEmpty {
     font-size: 28rpx;
-    color: #888888;
+    color: #666666;
   }
 }
