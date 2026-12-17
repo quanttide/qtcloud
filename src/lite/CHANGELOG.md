@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- 项目页组织选择器文案由“工作空间”改为“组织”，与 Studio 和 Provider 术语一致
+
 ## [0.1.0] - 2026-12-17
 
 ### Changed

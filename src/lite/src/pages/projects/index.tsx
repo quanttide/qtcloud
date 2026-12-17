@@ -318,7 +318,7 @@ export default function ProjectsPage() {
         }
       }
     } catch (err) {
-      const message = handleError(err, '加载工作空间失败')
+      const message = handleError(err, '加载组织失败')
       if (message) {
         setError(message)
         setStatus('error')
@@ -499,7 +499,7 @@ export default function ProjectsPage() {
 
       {tenants.length > 0 ? (
         <View className='workspaceSection'>
-          <Text className='workspaceLabel'>工作空间</Text>
+          <Text className='workspaceLabel'>组织</Text>
           {tenants.length > 1 ? (
             <View className={workspaceOpen ? 'workspaceCard workspaceCardOpen' : 'workspaceCard'}>
               <View
@@ -551,7 +551,7 @@ export default function ProjectsPage() {
         <View className='qt-card qt-state'>
           <Text className='qt-state-title'>还没有项目</Text>
           <Text className='qt-state-text'>
-            {tenants.length === 0 ? '当前账号还没有可访问的工作空间。' : '当前工作空间里还没有项目。'}
+            {tenants.length === 0 ? '当前账号还没有可访问的组织。' : '当前组织里还没有项目。'}
           </Text>
         </View>
       ) : (
@@ -772,7 +772,7 @@ export default function ProjectsPage() {
           <View className='qt-card qt-state'>
             <Text className='qt-state-title'>登录后查看项目</Text>
             <Text className='qt-state-text'>
-              {guestMessage || '项目按工作空间隔离，需要先登录量潮账号。'}
+              {guestMessage || '项目按组织隔离，需要先登录量潮账号。'}
             </Text>
             <Button className='qt-primary-button actionButton' onClick={goLogin}>
               去登录
