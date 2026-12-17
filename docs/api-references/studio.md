@@ -10,7 +10,7 @@
 - Lite（`lite.<云>.cloud.quanttide.com`）：手机端个人功能列表；
 - Studio（`studio.<云>.cloud.quanttide.com`）：桌面端管理工作台，放需要坐在电脑前做的管理操作。
 
-原 CoWork 工作台（方案工作物、内联 diff 验收、河床自动流转、意图派活）、CoWork 模型层与 journal 日志模块均已移除。当前线上版本（`0.1.0-alpha.2`）收缩为纯静态入口列表；下一版（`0.2.0`）演进为以 Tenant（工作空间）为第一层组织单位的多工作空间管理控制台。
+原 CoWork 工作台（方案工作物、内联 diff 验收、河床自动流转、意图派活）、CoWork 模型层与 journal 日志模块均已移除。
 
 ## 2. 当前页面描述（0.1.0-alpha.2）
 
