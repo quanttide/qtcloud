@@ -75,6 +75,11 @@ func TestJWTStaticPEMVerification(t *testing.T) {
 		t.Fatalf("NewVerifier: %v", err)
 	}
 
+	// base64(PEM) 形式（与身份云 JWT_PRIVATE_KEY 注入方式一致）也接受
+	if _, err := NewVerifier(JWTConfig{PublicKeyPEM: base64.StdEncoding.EncodeToString([]byte(pubPEM))}); err != nil {
+		t.Fatalf("NewVerifier base64 PEM: %v", err)
+	}
+
 	now := time.Now().Unix()
 	valid := signJWT(t, priv,
 		map[string]any{"alg": "RS256", "typ": "JWT"},

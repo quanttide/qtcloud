@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.0-alpha.7] - 2026-12-17
+
+### Fixed
+
+- 生产 FC 注入身份云验签公钥（`QTCLOUD_AUTH_PUBLIC_KEY`，支持 base64(PEM)），修复登录后解析身份云 JWT 返回 401 的问题
+
 ## [0.1.0-alpha.6] - 2026-12-17
 
 ### Fixed

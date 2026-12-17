@@ -81,6 +81,11 @@ func NewVerifier(cfg JWTConfig) (*Verifier, error) {
 		pemData = string(raw)
 	}
 	if strings.TrimSpace(pemData) != "" {
+		if !strings.Contains(pemData, "-----BEGIN") {
+			if decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(pemData)); err == nil {
+				pemData = string(decoded)
+			}
+		}
 		keys, err := parsePublicKeysPEM(pemData)
 		if err != nil {
 			return nil, fmt.Errorf("auth: parse public key: %w", err)

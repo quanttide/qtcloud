@@ -50,6 +50,12 @@ variable "oss_access_key_secret" {
   default     = ""
 }
 
+variable "auth_public_key" {
+  description = "身份云 RS256 JWT 验签公钥（base64(PEM)，对应 qtcloud-auth 的 JWT_PRIVATE_KEY）"
+  type        = string
+  default     = "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FROEFNSUlCQ2dLQ0FRRUFuYlk5MWNDdzVtd05KMFZINnErZgpVdjFocEIyZzUwczZHVGJyM1pkYTdES3dkdFhrcUlTUCt2bll2SGJwYU5kUFdvUVR2UjZXOHVYQVZ4VjhuMEVPCnhTMUt3TGVTN2xKRHZ6MitVR3VDYXRVbC81OCtGUnFPS2tITFFGcWtzM0xaUW1YMlg0dUFsMDM0djAxMVBrWEgKVFlxNHlVMTRqYnhWdnpzbDhjaGpKemRNYlgyRGVnN3U4VDBNdm5naFhmWWMvMnJkUTV5SjBMUUlwb3o1VjlEawpnMHNwcWtMMnRxZ2FwNHFBRU93YW5QeGxXS3JSTkhZQ3VSNUVZNFNGVS9ScjgwRkVkWmFJMVUvTzAvVURVdmYvClJ5VGFjeGpQUTdackN5Z25aWTk3Z0drbUR6eEFOWjMzT0w1KzhhRGw4V1Bha0Rza0xLYkNjVytKMEZkeUU1NjAKQlFJREFRQUIKLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg=="
+}
+
 variable "fc_memory" {
   description = "FC 函数内存（MB）"
   type        = number

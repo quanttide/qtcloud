@@ -32,7 +32,7 @@ go run ./cmd/server
 | `QTCLOUD_OSS_ENDPOINT` | `oss-cn-hangzhou.aliyuncs.com` | oss 驱动端点 |
 | `QTCLOUD_OSS_ACCESS_KEY_ID` / `QTCLOUD_OSS_ACCESS_KEY_SECRET` | 无 | oss 驱动凭据，缺了启动即报错 |
 | `QTCLOUD_ADMIN_TOKEN` | 无 | 平台级管理口令，未配时管理口令鉴权一律 `401` |
-| `QTCLOUD_AUTH_PUBLIC_KEY_PATH` / `QTCLOUD_AUTH_PUBLIC_KEY` | 无 | 身份云 RSA 公钥 PEM 文件路径或内容（静态验签，零网络依赖） |
+| `QTCLOUD_AUTH_PUBLIC_KEY_PATH` / `QTCLOUD_AUTH_PUBLIC_KEY` | 无 | 身份云 RSA 公钥 PEM 路径或内容，支持 base64(PEM) 单行（对应 `qtcloud-auth` 的 `JWT_PRIVATE_KEY`） |
 | `QTCLOUD_AUTH_JWKS_URL` | 无 | 可选身份云 JWKS 地址，冷启动或遇未知 `kid` 时拉取并缓存 |
 | `QTCLOUD_AUTH_ISSUER` / `QTCLOUD_AUTH_AUDIENCE` | 无 | 可选 JWT `iss` / `aud` 声明校验 |
 
