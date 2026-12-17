@@ -4,7 +4,15 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.1] - 2026-12-18
 
+### Added
+- API参考补齐 Studio 与 Lite 页面参考，按 ASCII 线框描述页面结构与交互；provider 参考补项目可用类别词表接口（`GET /projects/{project}/categories/available`）
+- 开发者指南补 Lite 接口与配置（Provider 入口、身份云登录、H5 路由与 OSS 入口对象）与 Studio 登录和统一错误提示约定
+
+### Changed
+- 介绍页重写为组织记忆：量潮云是什么、组织与项目的层级、各端如何共用同一份记忆
+- API参考与开发者指南随 Studio、Lite 0.1.0 正式版同步：组织优先、项目与产品看板、Markdown 阅读
 
 ## [0.1.0-alpha.2] - 2026-12-10
 
