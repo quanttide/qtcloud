@@ -1,6 +1,6 @@
 # Studio 开发者设计
 
-本页面向开发者，记录量潮云工作台（`src/studio/`，`qtcloud_studio`）的信息架构基线、工作台布局与实施优先级。页面线框、接口与交互描述见 [Studio 接口参考](../api-references/studio.md)。`0.1.0-alpha.3` 已按本基线落地 P0、P1、P2 页面，数据全部来自 Provider 云 API，通过构建参数 `QTCLOUD_API_BASE` 与 `QTCLOUD_API_TOKEN` 配置；登录态与组织产品业务 API 待接入。
+本页面向开发者，记录量潮云工作台（`src/studio/`，`qtcloud_studio`）的信息架构基线、工作台布局与实施优先级。页面线框、接口与交互描述见 [Studio 接口参考](../api-references/studio.md)。`0.1.0-beta.1` 已按本基线落地 P0、P1、P2 页面，数据全部来自 Provider 云 API，通过构建参数 `QTCLOUD_API_BASE` 与 `QTCLOUD_API_TOKEN` 配置；登录态与组织产品业务 API 待接入。
 
 Studio 定位为：以 Organization 为第一层组织单位，组织下设置项目看板与产品看板。它不再沿用“总览—管理系统—成员管理”的通用管理后台结构，而是从真实业务实体出发组织导航和页面。
 
@@ -211,4 +211,8 @@ CURRENT ORGANIZATION
 
 核心架构判断：Studio 不应成为量潮云所有平台产品的导航目录，而应成为组织内业务对象的工作台。Project 和 Product 是两个真正的业务入口，平台级 Metadata、产品目录等管理能力不应混入普通组织的日常工作流。
 
-这套架构作为新的信息架构基线，`0.1.0-alpha.3` 已按三个阶段落地。后续最值得先确定的是 Product 的领域模型，而不是继续扩展页面数量。
+这套架构作为新的信息架构基线，`0.1.0-beta.1` 已按三个阶段落地。后续最值得先确定的是 Product 的领域模型，而不是继续扩展页面数量。
+
+## 6. 错误展示约定
+
+页面只展示用户可读的错误文案，统一由数据层的 `repositoryErrorMessage` 输出；不包含接口路径、HTTP 状态码、响应原文或异常对象。状态码在数据层映射为登录失效、无权限、不存在、冲突、校验失败、限流、服务不可用与网络异常等分类，未知异常折叠为“操作未能完成，请稍后重试。”。资源保存冲突单独使用 `ResourceConflictException`，提示重新加载后再保存。

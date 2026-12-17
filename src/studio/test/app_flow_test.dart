@@ -38,6 +38,22 @@ class _FlakyOrganizationRepository extends OrganizationRepository {
   }
 }
 
+class _ThrowingOrganizationRepository extends OrganizationRepository {
+  _ThrowingOrganizationRepository(this.error);
+
+  final Object error;
+
+  @override
+  Future<List<Organization>> listOrganizations() async {
+    throw error;
+  }
+
+  @override
+  Future<Organization?> findOrganization(String organizationId) async {
+    throw error;
+  }
+}
+
 class _ControlledOrganizationRepository extends OrganizationRepository {
   final Completer<List<Organization>> completer =
       Completer<List<Organization>>();
@@ -161,6 +177,20 @@ void main() {
 
     expect(repository.calls, greaterThanOrEqualTo(2));
     expect(find.text('当前组织的业务概览。'), findsOneWidget);
+  });
+
+  testWidgets('加载失败不展示底层异常文本', (tester) async {
+    await _pumpApp(
+      tester,
+      organizationRepository: _ThrowingOrganizationRepository(
+        StateError('GET /tenants 401 raw'),
+      ),
+    );
+
+    expect(find.text('加载组织失败'), findsOneWidget);
+    expect(find.textContaining('GET /tenants'), findsNothing);
+    expect(find.textContaining('401'), findsNothing);
+    expect(find.text('操作未能完成，请稍后重试。'), findsOneWidget);
   });
 
   testWidgets('概览页展示当前组织、项目与产品概览', (tester) async {

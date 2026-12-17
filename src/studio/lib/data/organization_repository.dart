@@ -39,13 +39,23 @@ class ProviderOrganizationRepository extends OrganizationRepository {
 
   @override
   Future<List<Organization>> listOrganizations() async {
-    final response = await _client.get(_uri('/tenants'), headers: _headers);
-    if (response.statusCode != 200) {
-      throw RepositoryException('GET /tenants 返回 ${response.statusCode}');
+    final http.Response response;
+    try {
+      response = await _client.get(_uri('/tenants'), headers: _headers);
+    } catch (error) {
+      throw repositoryExceptionFromError(error, action: '获取组织列表');
     }
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      throw repositoryExceptionForStatus(response.statusCode, action: '获取组织列表');
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      throw repositoryMalformedError(action: '获取组织列表');
+    }
     if (decoded is! Map<String, dynamic> || decoded['tenants'] is! List) {
-      throw const RepositoryException('GET /tenants 响应格式不合法');
+      throw repositoryMalformedError(action: '获取组织列表');
     }
     return (decoded['tenants'] as List).whereType<Map<String, dynamic>>().map((
       item,

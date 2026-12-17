@@ -1,6 +1,6 @@
 # studio ROADMAP
 
-qtcloud studio（`src/studio/`，Flutter Web）。当前版本 `0.1.0-alpha.3`：以 Organization（组织）为第一层单位，组织下设置项目看板与产品看板；数据全部接入 Provider 云 API，登录态与组织产品业务 API 待接入。
+qtcloud studio（`src/studio/`，Flutter Web）。当前版本 `0.1.0-beta.1`：以 Organization（组织）为第一层单位，组织下设置项目看板与产品看板；数据全部接入 Provider 云 API，登录态与组织产品业务 API 待接入。
 页面描述以 [Studio 接口参考](../../docs/api-references/studio.md) 为准，开发者设计以 [Studio 开发者设计](../../docs/dev-guide/studio.md) 为准。
 
 ## 0.1.0-alpha.3：以组织为第一层的项目看板与产品看板

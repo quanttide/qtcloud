@@ -258,6 +258,35 @@ void main() {
         throwsA(isA<ResourceConflictException>()),
       );
     });
+
+    test('409 冲突展示可读提示且不泄露上游原文', () async {
+      final repository = ProviderProjectRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient(
+          (request) async => _jsonResponse({
+            'error': {
+              'code': 'etag_mismatch',
+              'message': 'raw upstream detail',
+            },
+          }, 409),
+        ),
+      );
+      try {
+        await repository.putResource(
+          'example-tenant',
+          'identity',
+          'docs',
+          'faq.md',
+          '# x',
+          ifMatch: 'old',
+        );
+        fail('应当抛出 ResourceConflictException');
+      } on ResourceConflictException catch (error) {
+        expect(error.message, contains('已被其他人修改'));
+        expect(error.message, isNot(contains('raw upstream detail')));
+        expect(error.message, isNot(contains('409')));
+      }
+    });
   });
 
   group('ProviderProductRepository', () {
@@ -319,6 +348,23 @@ void main() {
         throwsA(isA<RepositoryException>()),
       );
     });
+
+    test('非 200 状态映射为可读提示', () async {
+      final unavailable = ProviderProductRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient(
+          (request) async => _jsonResponse({'error': 'x'}, 500),
+        ),
+      );
+      try {
+        await unavailable.listProducts('example-tenant');
+        fail('应当抛出 RepositoryException');
+      } on RepositoryException catch (error) {
+        expect(error.message, contains('服务'));
+        expect(error.message, isNot(contains('GET')));
+        expect(error.message, isNot(contains('500')));
+      }
+    });
   });
 
   group('ProviderOrganizationRepository', () {
@@ -368,6 +414,34 @@ void main() {
         malformed.listOrganizations(),
         throwsA(isA<RepositoryException>()),
       );
+    });
+
+    test('401 展示可读提示且不泄露端点与状态码', () async {
+      final repository = ProviderOrganizationRepository(
+        baseUrl: 'https://provider.example.com',
+        client: MockClient(
+          (request) async => _jsonResponse({'error': 'x'}, 401),
+        ),
+      );
+      try {
+        await repository.listOrganizations();
+        fail('应当抛出 RepositoryException');
+      } on RepositoryException catch (error) {
+        expect(error.kind, RepositoryErrorKind.unauthorized);
+        expect(error.message, contains('登录'));
+        expect(error.message, isNot(contains('GET')));
+        expect(error.message, isNot(contains('/tenants')));
+        expect(error.message, isNot(contains('401')));
+      }
+    });
+
+    test('未知异常折叠为通用提示', () {
+      expect(
+        repositoryErrorMessage(StateError('raw internals')),
+        '操作未能完成，请稍后重试。',
+      );
+      expect(repositoryErrorMessage(Exception('boom')), '操作未能完成，请稍后重试。');
+      expect(repositoryErrorMessage(null), '操作未能完成，请稍后重试。');
     });
   });
 }

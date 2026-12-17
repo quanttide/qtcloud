@@ -36,18 +36,26 @@ class ProviderProductRepository extends ProductRepository {
 
   @override
   Future<List<Product>> listProducts(String organizationId) async {
-    final response = await _client.get(
-      _uri('/products?surface=studio'),
-      headers: _headers,
-    );
-    if (response.statusCode != 200) {
-      throw RepositoryException(
-        'GET /products?surface=studio 返回 ${response.statusCode}',
+    final http.Response response;
+    try {
+      response = await _client.get(
+        _uri('/products?surface=studio'),
+        headers: _headers,
       );
+    } catch (error) {
+      throw repositoryExceptionFromError(error, action: '获取产品入口');
     }
-    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode != 200) {
+      throw repositoryExceptionForStatus(response.statusCode, action: '获取产品入口');
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    } catch (_) {
+      throw repositoryMalformedError(action: '获取产品入口');
+    }
     if (decoded is! List) {
-      throw const RepositoryException('产品入口清单响应格式不合法');
+      throw repositoryMalformedError(action: '获取产品入口');
     }
     return decoded
         .whereType<Map<String, dynamic>>()
