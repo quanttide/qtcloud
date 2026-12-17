@@ -7,7 +7,7 @@ export default defineAppConfig({
   window: {
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#ededed',
-    navigationBarTitleText: '量潮云',
+    navigationBarTitleText: '量潮云 Lite',
     navigationBarTextStyle: 'black',
     backgroundColor: '#ededed'
   },

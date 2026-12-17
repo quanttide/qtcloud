@@ -1,4 +1,4 @@
 export default definePageConfig({
-  navigationBarTitleText: '产品',
+  navigationBarTitleText: process.env.TARO_ENV === 'h5' ? '量潮云 Lite' : '产品',
   enablePullDownRefresh: true
 })

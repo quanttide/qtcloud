@@ -76,6 +76,9 @@ export default function ProjectsPage() {
   })
 
   useEffect(() => {
+    if (process.env.TARO_ENV === 'h5') {
+      return
+    }
     if (view === 'list') {
       Taro.setNavigationBarTitle({ title: '项目' })
     } else if (view === 'project' && projectDetail) {
