@@ -50,7 +50,7 @@
 
 ## 使用
 
-静态站桶引用 [quanttide-terraform-toolkit](https://github.com/quanttide/quanttide-terraform-toolkit) 的 `aliyun-oss-static-site` 模块（固定 tag `aliyun-oss-static-site/v0.1.0`）。`moved.tf` 保留旧资源地址到模块地址的映射，迁移时不销毁重建桶。
+静态站桶引用 [quanttide-terraform-toolkit](https://github.com/quanttide/quanttide-terraform-toolkit) 的 `aliyun-oss-static-site` 模块（固定 tag `aliyun-oss-static-site/v0.1.0`）。
 
 ```sh
 terraform init \
