@@ -1,0 +1,20 @@
+[project]
+name = "qtcloud"
+version = "0.1.0-alpha.1"
+description = "量潮云"
+readme = "README.md"
+license = "Apache-2.0"
+authors = [
+    { name = "QuantTide", email = "opensource@quanttide.com" },
+]
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

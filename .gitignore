@@ -3,3 +3,5 @@ docs/_build/
 node_modules/
 dist/
 .venv/
+.pytest_cache/
+__pycache__/
