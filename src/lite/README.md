@@ -2,8 +2,8 @@
 
 量潮云的微信小程序与 H5 客户端，基于 Taro 4、React 与 TypeScript，构建产物输出到 `dist/`，由微信开发者工具导入运行。底部标签栏分为产品、项目、我的三个页面：
 
-- 产品：从 Provider 的 `GET /products?surface=lite` 读取产品入口卡片；
-- 项目：使用身份云登录态访问 Provider，只读展示组织内的项目、类别与资源；
+- 产品：从 Provider 的 `GET /products?surface=lite` 读取产品入口，以带产品标识的卡片展示；
+- 项目：使用身份云登录态访问 Provider，在项目标签内浏览工作空间、项目、类别与资源，资源正文默认渲染 Markdown；
 - 我的：接入身份云 Lite，支持密码登录、验证码登录、手机号注册与账号信息。
 
 页面描述见 [Lite 页面参考](../../docs/api-references/lite.md)，接口约定与代码模块见 [Lite 接口参考](../../docs/dev-guide/lite.md)。
@@ -15,11 +15,11 @@ src/
 ├── config/api.ts               # Provider 与身份云基址（TARO_APP_API_BASE / TARO_APP_AUTH_BASE）
 ├── config/links.ts             # 身份云 Lite 网页地址
 ├── models/                     # 产品、项目与账号类型
-├── services/                   # 产品、项目与身份云接口封装
-├── utils/                      # 外部入口打开与格式化
-├── components/FeatureCard.tsx  # 产品入口卡片
+├── services/                   # 产品、项目、身份云接口与错误解析
+├── utils/                      # Markdown 解析、外部入口打开与格式化
+├── components/                 # 产品卡片、产品标识与 Markdown 渲染
 ├── assets/tabbar/              # 三标签栏图标
-└── pages/                      # 产品、项目、项目详情、资源内容、我的
+└── pages/                      # 产品、项目（含详情与资源）、我的
 ```
 
 ## 本地开发

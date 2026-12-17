@@ -1,10 +1,10 @@
 # Lite 接口参考
 
-`qtcloud_lite`（`src/lite/`，Taro 4 + React + TypeScript）是量潮云的客户端，构建为微信小程序与 H5（`https://lite.cloud.quanttide.com`）。页面按微信底部标签栏组织为产品、项目、我的三个入口；本页记录三类数据来源、构建配置与代码模块，页面线框与交互描述见 [Lite 页面参考](../api-references/lite.md)。
+`qtcloud_lite`（`src/lite/`，Taro 4 + React + TypeScript）是量潮云的客户端，构建为微信小程序与 H5（`https://lite.cloud.quanttide.com`）。页面按微信底部标签栏组织为产品、项目、我的三个入口；本页记录数据来源、交互与视觉约定、构建配置和代码模块，页面线框见 [Lite 页面参考](../api-references/lite.md)。
 
 ## 1. 定位与边界
 
-Lite 面向手机端：产品页展示各产品的 Lite 入口，项目页只读浏览组织内的项目、类别与资源，我的页承接身份云 Lite 的登录、注册与账号信息。需要桌面完成的管理工作留给 Studio。
+Lite 面向手机端：产品页展示各产品的 Lite 入口，项目页只读浏览工作空间内的项目、类别与资源，我的页承接身份云 Lite 的登录、注册与账号信息。需要桌面完成的管理工作留给 Studio。
 
 Lite 不写入项目与资源，不提供产品入口管理，也不实现密码修改与访问令牌管理；这些操作在身份云 Lite 与 Studio 完成。
 
@@ -18,13 +18,13 @@ Lite 不写入项目与资源，不提供产品入口管理，也不实现密码
 
 ### 2.2 项目、类别与资源
 
-项目相关请求携带 `Authorization: Bearer <access_token>`，其中 `access_token` 来自身份云登录；除 `/tenants` 外还需携带 `X-Qtcloud-Tenant: <组织标识>`，组织标识取自 `GET /tenants` 返回的 `tenants` 列表。
+项目相关请求携带 `Authorization: Bearer <access_token>` 与 `X-Qtcloud-Tenant: <组织标识>`，令牌来自身份云登录，组织标识取自 `GET /tenants` 返回的 `tenants` 列表。
 
 - `GET /tenants`：当前账号可访问的组织与角色；
 - `GET /projects?withCounts=1`：项目列表，含类别、资源数、更新时间；
 - `GET /projects/{project}?withCounts=1`：项目详情；
 - `GET /projects/{project}/categories?withCounts=1`：项目启用的类别与资源数；
-- `GET /projects/{project}/categories/{category}/resources?limit=20&cursor=...`：按名称分页读取资源元信息，响应含 `resources` 与 `nextCursor`；
+- `GET /projects/{project}/categories/{category}/resources?limit=20&cursor=...`：分页读取资源元信息；
 - `GET /projects/{project}/categories/{category}/resources/{resource}`：读取资源正文与元信息。
 
 资源正文超过 1 MiB 时 JSON 形态返回 `413 payload_too_large`，Lite 直接展示错误提示，不在移动端继续拉取原文。
@@ -36,11 +36,28 @@ Lite 不写入项目与资源，不提供产品入口管理，也不实现密码
 - `POST /oauth/token`（`grant_type=password`）：账号密码登录，提交 `username` 与 `password`；
 - `POST /oauth/token`（`grant_type=sms_code`）：手机验证码登录，提交 `phone` 与 `code`；
 - 注册沿用手机验证码首登建号：未注册的手机号验证通过后自动创建账号并登录；
-- `GET /userinfo`：读取昵称、用户名、手机号、邮箱与更新时间。
+- `GET /userinfo`：读取昵称、用户名、手机号、邮箱等账号信息。
 
-登录成功后 `access_token` 存入本地存储键 `quanttide-auth-jwt`，项目页与资源页复用该令牌访问 Provider；退出登录只清除本地存储。身份云接口定义见同域 `qtcloud-auth` 的 API 参考。
+登录成功后 `access_token` 存入本地存储键 `quanttide-auth-jwt`，项目与资源请求复用该令牌访问 Provider；退出登录只清除本地存储。身份云接口定义见同域 `qtcloud-auth` 的 API 参考。
 
-## 3. 配置
+## 3. 交互与视觉约定
+
+Lite 是工具型移动客户端，视觉保持简洁克制：浅灰页面背景、白色卡片、深灰主文字、中性灰次级文字与微信绿强调色，不使用渐变背景与重阴影。
+
+```text
+页面背景 #ededed    卡片背景 #ffffff    主文字 #191919
+次级文字 #888888    品牌绿 #07c160     危险红 #fa5151
+卡片圆角 24rpx      页面边距 32rpx     卡片内边距 32rpx
+卡片间距 24rpx      列表分隔线 #f0f0f0
+```
+
+顶部使用原生导航栏：产品、项目、我的三个一级页分别显示“产品”“项目”“我的”；项目详情显示项目名称，资源内容显示资源名称，两者都在项目页内切换并保留返回入口。底部标签栏使用图标与文字组合，选中项同时改变图标与文字颜色，并适配底部安全区域。
+
+数据页面统一处理加载、失败与空数据：初次加载展示简洁提示，失败展示原因与重试，空数据展示引导，分页加载在列表底部提示并在没有下一页后隐藏按钮。错误按原因区分提示：登录失效引导重新登录，无权限提示没有访问权限，不存在提示内容已被移除，网络异常提示检查网络后重试。
+
+产品卡片不展示 URL，平台差异在页面顶部提前说明：H5 点击卡片在新标签打开入口，微信小程序点击卡片复制链接并提示在浏览器打开。密码框支持显示与隐藏，验证码发送后显示 60 秒倒计时，表单错误就近显示，提交期间显示加载态并防止重复提交。资源正文默认渲染 Markdown，另提供“查看源码”切换。
+
+## 4. 配置
 
 Provider 与身份云的基址由构建环境变量注入，代码中保留生产地址作为缺省值。
 
@@ -51,26 +68,27 @@ Provider 与身份云的基址由构建环境变量注入，代码中保留生�
 
 微信小程序需在公众平台“开发设置 → 服务器域名”把 Provider 与身份云的域名加入 `request` 合法域名，否则真机请求会被拦截。H5 请求受两侧的 CORS 约束：Provider 需把 `https://lite.cloud.quanttide.com` 列入白名单，身份云回显请求来源。
 
-## 4. 代码模块
+## 5. 代码模块
 
 ```text
 src/lite/src/
 ├── config/api.ts               # Provider 与身份云基址、接口地址
 ├── config/links.ts             # 身份云 Lite 网页地址
-├── models/product.ts           # LiteProduct 类型与状态展示
-├── models/project.ts           # 组织、项目、类别与资源类型
-├── models/account.ts           # 账号信息类型
-├── services/http.ts            # Taro.request 封装与错误解析
+├── models/                     # 产品、项目与账号类型
+├── services/http.ts            # Taro.request 封装、错误解析与提示
 ├── services/product_api.ts     # 请求 /products?surface=lite
 ├── services/project_api.ts     # 请求组织、项目、类别与资源
 ├── services/auth_api.ts        # 登录、注册、验证码与账号信息
+├── utils/markdown.ts           # Markdown 解析为块与行内片段
 ├── utils/open_feature.ts       # 外部入口打开与规划中提示
-├── utils/format.ts             # 日期、大小、手机号脱敏
+├── utils/format.ts             # 日期、大小、手机号脱敏与角色文案
 ├── components/FeatureCard.tsx  # 产品入口卡片
+├── components/ProductMark.tsx  # 产品标识与配色
+├── components/MarkdownView.tsx # Markdown 渲染组件
 ├── assets/tabbar/              # 三标签栏图标
-└── pages/                      # 产品、项目、项目详情、资源内容、我的
+└── pages/                      # 产品、项目（含详情与资源）、我的
 ```
 
-## 5. 不做什么
+## 6. 不做什么
 
 列表不内置兜底数据：接口失败就展示错误与重试，不拿写死的入口或项目冒充线上数据。Lite 不做项目与资源的写入、不做产品入口管理、不做密码与访问令牌维护；项目访问权限由 Provider 按身份云令牌与组织成员关系判定。

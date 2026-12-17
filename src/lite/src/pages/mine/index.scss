@@ -4,7 +4,7 @@
     flex-direction: column;
     align-items: center;
     gap: 12rpx;
-    padding: 44rpx 28rpx;
+    padding: 44rpx 32rpx;
     text-align: center;
   }
 
@@ -110,6 +110,24 @@
     color: #191919;
     background: #f7f7f7;
     border-radius: 12rpx;
+  }
+
+  .passwordRow {
+    position: relative;
+  }
+
+  .passwordInput {
+    padding-right: 120rpx;
+  }
+
+  .passwordToggle {
+    position: absolute;
+    right: 24rpx;
+    top: 0;
+    height: 88rpx;
+    line-height: 88rpx;
+    font-size: 26rpx;
+    color: #576b95;
   }
 
   .codeRow {

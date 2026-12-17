@@ -71,16 +71,21 @@ function oauthErrorMessage(code: string): string {
 }
 
 export async function request<T>(options: RequestOptions): Promise<T> {
-  const response = await Taro.request({
-    url: options.url,
-    method: options.method ?? 'GET',
-    data: options.data as any,
-    header: {
-      Accept: 'application/json',
-      ...(options.header ?? {}),
-    },
-    timeout: options.timeout ?? 15000,
-  })
+  let response: { statusCode: number; data: unknown }
+  try {
+    response = await Taro.request({
+      url: options.url,
+      method: options.method ?? 'GET',
+      data: options.data as any,
+      header: {
+        Accept: 'application/json',
+        ...(options.header ?? {}),
+      },
+      timeout: options.timeout ?? 15000,
+    })
+  } catch {
+    throw new ApiError('网络不可用，请检查网络后重试', 0, 'network_error')
+  }
   if (response.statusCode >= 200 && response.statusCode < 300) {
     return response.data as T
   }
@@ -88,4 +93,23 @@ export async function request<T>(options: RequestOptions): Promise<T> {
     throw new ApiError('服务正在唤醒（首次访问约 1 分钟），请稍后重试', response.statusCode)
   }
   throw errorFromResponse(response.data, response.statusCode)
+}
+
+export function describeError(error: unknown, fallback = '请稍后重试'): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) {
+      return '登录已过期，请重新登录'
+    }
+    if (error.status === 403) {
+      return '没有访问权限'
+    }
+    if (error.status === 404) {
+      return '内容不存在或已被移除'
+    }
+    return error.message || fallback
+  }
+  if (error instanceof Error && error.message) {
+    return error.message
+  }
+  return fallback
 }

@@ -1,64 +1,96 @@
 .products-page {
+  .platformHint {
+    display: block;
+    margin-bottom: 20rpx;
+    padding: 18rpx 24rpx;
+    font-size: 24rpx;
+    color: #888888;
+    line-height: 1.5;
+    background: #ffffff;
+    border-radius: 16rpx;
+  }
+
   .featureList {
     display: flex;
     flex-direction: column;
-    gap: 20rpx;
+    gap: 24rpx;
   }
 
   .featureItem {
+    display: flex;
+    align-items: flex-start;
+    gap: 24rpx;
+    padding: 32rpx;
     background: #ffffff;
-    border-radius: 16rpx;
-    padding: 28rpx;
+    border-radius: 24rpx;
   }
 
   .featureItemPlanned {
-    opacity: 0.72;
+    opacity: 0.65;
+  }
+
+  .productMark {
+    width: 88rpx;
+    height: 88rpx;
+    border-radius: 24rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .productMarkText {
+    font-size: 40rpx;
+    font-weight: 700;
+  }
+
+  .featureBody {
+    flex: 1;
+    min-width: 0;
   }
 
   .featureHead {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 16rpx;
   }
 
   .featureName {
-    font-size: 32rpx;
+    font-size: 34rpx;
     font-weight: 600;
     color: #191919;
   }
 
   .featureStatus {
-    font-size: 24rpx;
-    font-weight: 600;
-    border-radius: 999rpx;
-    padding: 4rpx 16rpx;
+    font-size: 22rpx;
+    font-weight: 500;
   }
 
   .statusLive {
     color: #07c160;
-    background: #e8f8ef;
   }
 
   .statusPlanned {
-    color: #8a5a00;
-    background: #fff1d6;
+    color: #888888;
   }
 
   .featureDesc {
     display: block;
-    margin-top: 16rpx;
+    margin-top: 10rpx;
     font-size: 28rpx;
     color: #5b5b5b;
     line-height: 1.6;
   }
 
-  .featureUrl {
+  .featureAction {
     display: block;
     margin-top: 16rpx;
     font-size: 24rpx;
     color: #576b95;
-    word-break: break-all;
+  }
+
+  .featureActionMuted {
+    color: #b2b2b2;
   }
 
   .retryButton {

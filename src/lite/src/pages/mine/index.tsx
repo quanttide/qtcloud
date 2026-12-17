@@ -13,8 +13,8 @@ import {
   sendSmsCode,
   setAccessToken,
 } from '../../services/auth_api'
-import { ApiError } from '../../services/http'
-import { formatDateTime, initials, maskPhone } from '../../utils/format'
+import { ApiError, describeError } from '../../services/http'
+import { initials, maskPhone } from '../../utils/format'
 import { openExternalUrl } from '../../utils/open_feature'
 import './index.scss'
 
@@ -31,6 +31,7 @@ export default function MinePage() {
   const [loginMethod, setLoginMethod] = useState<LoginMethod>('password')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [phone, setPhone] = useState('')
   const [smsCode, setSmsCode] = useState('')
   const [countdown, setCountdown] = useState(0)
@@ -58,7 +59,7 @@ export default function MinePage() {
         setStatus('guest')
         return
       }
-      setError(err instanceof Error ? err.message : '加载账号信息失败')
+      setError(describeError(err, '加载账号信息失败'))
       setStatus('error')
     }
   }, [])
@@ -111,7 +112,7 @@ export default function MinePage() {
       setCountdown(60)
       showNotice('验证码已发送，请查收短信', false)
     } catch (err) {
-      showNotice(err instanceof Error ? err.message : '验证码发送失败')
+      showNotice(describeError(err, '验证码发送失败'))
     } finally {
       setSendingSms(false)
     }
@@ -120,6 +121,7 @@ export default function MinePage() {
   const finishLogin = async (token: string, message?: string) => {
     setAccessToken(token)
     setPassword('')
+    setShowPassword(false)
     setSmsCode('')
     resetNotice()
     await loadAccount()
@@ -143,7 +145,7 @@ export default function MinePage() {
         const token = await loginWithPassword(username, password)
         await finishLogin(token)
       } catch (err) {
-        showNotice(err instanceof Error ? err.message : '登录失败，请检查网络')
+        showNotice(describeError(err, '登录失败，请检查网络'))
       } finally {
         setSubmitting(false)
       }
@@ -159,7 +161,7 @@ export default function MinePage() {
       const token = await loginWithSms(phone, smsCode)
       await finishLogin(token, isRegister ? '注册成功' : undefined)
     } catch (err) {
-      showNotice(err instanceof Error ? err.message : '登录失败，请检查网络')
+      showNotice(describeError(err, '登录失败，请检查网络'))
     } finally {
       setSubmitting(false)
     }
@@ -239,13 +241,21 @@ export default function MinePage() {
                   onInput={event => setUsername(event.detail.value)}
                 />
                 <Text className='fieldLabel'>密码</Text>
-                <Input
-                  className='fieldInput'
-                  password
-                  placeholder='请输入密码'
-                  value={password}
-                  onInput={event => setPassword(event.detail.value)}
-                />
+                <View className='passwordRow'>
+                  <Input
+                    className='fieldInput passwordInput'
+                    password={!showPassword}
+                    placeholder='请输入密码'
+                    value={password}
+                    onInput={event => setPassword(event.detail.value)}
+                  />
+                  <Text
+                    className='passwordToggle'
+                    onClick={() => setShowPassword(value => !value)}
+                  >
+                    {showPassword ? '隐藏' : '显示'}
+                  </Text>
+                </View>
               </>
             ) : (
               <>
@@ -264,6 +274,7 @@ export default function MinePage() {
                     className='fieldInput codeInput'
                     type='number'
                     maxlength={6}
+                    confirmType='done'
                     placeholder='6 位验证码'
                     value={smsCode}
                     onInput={event => setSmsCode(event.detail.value)}
@@ -297,6 +308,7 @@ export default function MinePage() {
                 className='fieldInput codeInput'
                 type='number'
                 maxlength={6}
+                confirmType='done'
                 placeholder='6 位验证码'
                 value={smsCode}
                 onInput={event => setSmsCode(event.detail.value)}
@@ -345,17 +357,15 @@ export default function MinePage() {
           </View>
           <View className='profileInfo'>
             <Text className='profileName'>{displayName}</Text>
-            <Text className='profileUsername'>{account.username || '—'}</Text>
+            <Text className='profileUsername'>
+              {account.username ? `@${account.username}` : '@未设置用户名'}
+            </Text>
           </View>
           <Text className='profileBadge'>已登录</Text>
         </View>
 
         <View className='qt-card'>
-          <Text className='qt-section-title'>账号信息</Text>
-          <View className='infoRow'>
-            <Text className='infoLabel'>昵称</Text>
-            <Text className='infoValue'>{account.nickname || '未设置'}</Text>
-          </View>
+          <Text className='qt-section-title'>账号资料</Text>
           <View className='infoRow'>
             <Text className='infoLabel'>用户名</Text>
             <Text className='infoValue'>{account.username || '未设置'}</Text>
@@ -368,20 +378,18 @@ export default function MinePage() {
             <Text className='infoLabel'>邮箱</Text>
             <Text className='infoValue'>{account.email || '未绑定'}</Text>
           </View>
-          <View className='infoRow'>
-            <Text className='infoLabel'>更新时间</Text>
-            <Text className='infoValue'>{formatDateTime(account.updatedAt)}</Text>
-          </View>
         </View>
 
         <View className='qt-card'>
+          <Text className='qt-section-title'>账号管理</Text>
           <View
             className='linkRow'
+            hoverClass='tap-hover'
             onClick={() => openExternalUrl(AUTH_LITE_URL)}
           >
             <View>
-              <Text className='linkTitle'>管理账号</Text>
-              <Text className='linkDesc'>在身份云 Lite 中修改昵称、密码与访问令牌。</Text>
+              <Text className='linkTitle'>身份云 Lite</Text>
+              <Text className='linkDesc'>修改个人资料、密码与访问令牌。</Text>
             </View>
             <Text className='linkArrow'>›</Text>
           </View>

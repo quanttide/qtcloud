@@ -23,6 +23,17 @@ export function formatSize(bytes?: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+export function formatShortDate(value?: string): string {
+  if (!value) {
+    return ''
+  }
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return value
+  }
+  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`
+}
+
 export function maskPhone(phone: string): string {
   if (!phone) {
     return ''
@@ -36,4 +47,19 @@ export function maskPhone(phone: string): string {
 export function initials(name: string): string {
   const trimmed = name.trim()
   return trimmed ? trimmed.slice(0, 1).toUpperCase() : '量'
+}
+
+export function roleLabel(role: string): string {
+  switch (role) {
+    case 'owner':
+      return '所有者'
+    case 'admin':
+      return '管理员'
+    case 'member':
+      return '成员'
+    case 'agent':
+      return '项目凭据'
+    default:
+      return role
+  }
 }

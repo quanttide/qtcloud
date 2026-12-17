@@ -4,6 +4,7 @@ import { View, Text, Button } from '@tarojs/components'
 import FeatureCard from '../../components/FeatureCard'
 import type { LiteProduct } from '../../models/product'
 import { listLiteProducts } from '../../services/product_api'
+import { describeError } from '../../services/http'
 import { openFeature } from '../../utils/open_feature'
 import './index.scss'
 
@@ -20,7 +21,7 @@ export default function ProductsPage() {
       setProducts(list)
     } catch (err) {
       setProducts([])
-      setError(err instanceof Error ? err.message : '加载功能列表失败')
+      setError(describeError(err, '加载产品入口失败'))
     } finally {
       setLoading(false)
     }
@@ -30,11 +31,13 @@ export default function ProductsPage() {
     void loadProducts()
   }, [loadProducts])
 
+  const isMiniProgram = process.env.TARO_ENV !== 'h5'
+
   return (
     <View className='qt-page products-page'>
       <View className='qt-header'>
         <Text className='qt-title'>产品</Text>
-        <Text className='qt-subtitle'>量潮云 Lite 各产品入口。</Text>
+        <Text className='qt-subtitle'>量潮云服务入口。</Text>
       </View>
 
       {loading ? (
@@ -58,11 +61,16 @@ export default function ProductsPage() {
           </Button>
         </View>
       ) : (
-        <View className='featureList'>
-          {products.map(product => (
-            <FeatureCard key={product.id} product={product} onOpen={openFeature} />
-          ))}
-        </View>
+        <>
+          {isMiniProgram ? (
+            <Text className='platformHint'>在微信小程序中，点击卡片会复制入口链接，请在浏览器打开。</Text>
+          ) : null}
+          <View className='featureList'>
+            {products.map(product => (
+              <FeatureCard key={product.id} product={product} onOpen={openFeature} />
+            ))}
+          </View>
+        </>
       )}
     </View>
   )

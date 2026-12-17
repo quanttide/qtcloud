@@ -2,9 +2,7 @@ export default defineAppConfig({
   pages: [
     'pages/products/index',
     'pages/projects/index',
-    'pages/mine/index',
-    'pages/project/index',
-    'pages/resource/index'
+    'pages/mine/index'
   ],
   window: {
     backgroundTextStyle: 'light',

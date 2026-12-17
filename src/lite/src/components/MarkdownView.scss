@@ -1,0 +1,180 @@
+.markdownView {
+  font-size: 30rpx;
+  color: #333333;
+  line-height: 1.75;
+
+  .mdParagraph {
+    margin-bottom: 24rpx;
+  }
+
+  .mdParagraphText {
+    display: block;
+    font-size: 30rpx;
+    color: #333333;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .mdHeading {
+    margin-top: 32rpx;
+    margin-bottom: 20rpx;
+    font-weight: 700;
+    color: #191919;
+    line-height: 1.4;
+  }
+
+  .mdHeading:first-child {
+    margin-top: 0;
+  }
+
+  .mdHeading1 {
+    font-size: 40rpx;
+  }
+
+  .mdHeading2 {
+    font-size: 36rpx;
+  }
+
+  .mdHeading3 {
+    font-size: 32rpx;
+  }
+
+  .mdHeading4 {
+    font-size: 30rpx;
+  }
+
+  .mdBold {
+    font-weight: 700;
+    color: #191919;
+  }
+
+  .mdInlineCode {
+    padding: 2rpx 8rpx;
+    font-family: Menlo, Consolas, monospace;
+    font-size: 26rpx;
+    color: #c7254e;
+    background: #f5f5f5;
+    border-radius: 6rpx;
+  }
+
+  .mdLink {
+    color: #576b95;
+    word-break: break-all;
+  }
+
+  .mdCodeBlock {
+    width: 100%;
+    margin-bottom: 24rpx;
+    padding: 24rpx;
+    box-sizing: border-box;
+    background: #f7f7f7;
+    border-radius: 16rpx;
+    white-space: nowrap;
+  }
+
+  .mdCodeText {
+    display: inline-block;
+    min-width: 100%;
+    font-family: Menlo, Consolas, monospace;
+    font-size: 24rpx;
+    color: #191919;
+    line-height: 1.7;
+    white-space: pre;
+  }
+
+  .mdQuote {
+    margin-bottom: 24rpx;
+    padding: 12rpx 24rpx;
+    border-left: 6rpx solid #d9d9d9;
+    color: #5b5b5b;
+    background: #fafafa;
+    line-height: 1.7;
+  }
+
+  .mdList {
+    margin-bottom: 24rpx;
+  }
+
+  .mdListItem {
+    display: flex;
+    align-items: flex-start;
+    gap: 12rpx;
+    margin-bottom: 10rpx;
+  }
+
+  .mdListMarker {
+    flex-shrink: 0;
+    font-size: 28rpx;
+    color: #5b5b5b;
+    line-height: 1.75;
+  }
+
+  .mdListBody {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .mdListText {
+    display: block;
+    font-size: 30rpx;
+    color: #333333;
+    line-height: 1.75;
+    word-break: break-word;
+  }
+
+  .mdDivider {
+    height: 1rpx;
+    margin: 28rpx 0;
+    background: #f0f0f0;
+  }
+
+  .mdTableWrap {
+    width: 100%;
+    margin-bottom: 24rpx;
+  }
+
+  .mdTable {
+    display: inline-block;
+    min-width: 100%;
+    border: 1rpx solid #e5e5e5;
+    border-radius: 12rpx;
+    overflow: hidden;
+  }
+
+  .mdTableRow {
+    display: flex;
+    border-bottom: 1rpx solid #e5e5e5;
+  }
+
+  .mdTableRow:last-child {
+    border-bottom: none;
+  }
+
+  .mdTableHead {
+    background: #f7f7f7;
+  }
+
+  .mdTableCell {
+    min-width: 200rpx;
+    padding: 16rpx 20rpx;
+    box-sizing: border-box;
+    border-right: 1rpx solid #e5e5e5;
+    flex: 1;
+  }
+
+  .mdTableCell:last-child {
+    border-right: none;
+  }
+
+  .mdTableText {
+    font-size: 26rpx;
+    color: #333333;
+    line-height: 1.6;
+  }
+
+  .mdEmpty {
+    font-size: 28rpx;
+    color: #888888;
+  }
+}
