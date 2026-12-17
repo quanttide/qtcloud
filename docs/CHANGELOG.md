@@ -10,6 +10,10 @@
 - 云 API 补「结构清单」一节：`GET /metadata`、`GET /metadata/check`、`PUT /metadata`、`POST /metadata/apply` 四个端点（状态：后续）与差异报告形状；错误码补 412 `metadata_missing`
 - 命令行参考首版：`qtcloud metadata show|check|apply|push` 四条命令，与上述端点一一对应，沿用仓内四档退出码，不设 `--yes`（`apply` 只增不删、幂等）
 
+### Changed
+
+- 开发者指南「Scope 注册」一节改成「部署流水线」表：六个端位各自的 workflow 与触发，逐条按 `.github/workflows/` 实际写法核过（补上原先漏掉的 `cli` 与 `provider`）；`.quanttide/devops/contract.yaml` 已删，这张表以 workflow 为正本
+
 ## [0.1.0-alpha.2] - 2026-12-10
 
 ### Changed

@@ -12,9 +12,20 @@ manifests/     – 部署相关配置
 docs/          – 文档站（本页所在）
 ```
 
-## Scope 注册
+## 部署流水线
 
-六个 scope（site / lite / studio / provider / cli / docs）与其 CI 工作流注册在 `.quanttide/devops/contract.yaml`，`qtcloud-devops contract status` 查看，`build audit` 按它核对 `.github/workflows/{ci_workflow}.yml` 是否存在。改 scope 或新增工作流要同步这份契约。
+六个 scope（site / lite / studio / provider / cli / docs）各有自己的部署工作流，以 `.github/workflows/` 下的文件为准：
+
+| 端位 | 工作流 | 触发 |
+|:-----|:-----|:-----|
+| `site` | `deploy-site.yml` | `site/**` tag |
+| `lite` | `deploy-lite.yml` | `lite/v*`、`v*.*.*` tag，另可 `workflow_dispatch` 手工填版本号 |
+| `studio` | `deploy-studio.yml` | `studio/**` tag |
+| `provider` | `deploy-provider.yml` | `provider/**` tag |
+| `cli` | `release-cli.yml` | `cli/*` tag |
+| `docs` | `deploy-docs.yml` | `docs/**` tag |
+
+新增端位或新增工作流时，这张表与 `.github/workflows/` 一起改。仓内曾有一份 `.quanttide/devops/contract.yaml` 做 scope 注册，2026-12-17 判为过时删除——它记的 `ci_workflow` 只是上面这层映射，与真实工作流重复。
 
 ## 当前状态
 

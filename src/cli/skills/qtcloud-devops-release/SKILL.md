@@ -21,8 +21,10 @@ description: 发布 Git 仓库 Release。必须先写 CHANGELOG 再打 tag，禁
 | `studio/**` | deploy-studio.yml：构建上传 OSS 并刷新 CDN |
 | `site/**` | deploy-site.yml：门户部署 |
 | `docs/**` | deploy-docs.yml：构建 MyST 文档站并发布 |
+| `cli/*` | release-cli.yml：校验版本与 CHANGELOG、fmt/test/clippy，构建多平台二进制并发 Release |
+| `provider/**` | deploy-provider.yml：go vet + test 后上 FC |
 
-六个 scope 与各自 CI 工作流的注册在 `.quanttide/devops/contract.yaml`，`qtcloud-devops contract status` 可查；provider 走 deploy-provider（`provider/**` tag，先过 vet + test 再构建镜像上 FC）。
+仓内 `.quanttide/devops/contract.yaml` 那份 scope 注册 2026-12-17 已删——workflow 就是这份映射的正本，别再按契约查。
 
 发布这些 scope 前确认对应部署是本次想要的结果。
 
