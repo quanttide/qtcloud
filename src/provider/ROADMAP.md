@@ -1,11 +1,11 @@
 # provider ROADMAP
 
-qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.0-alpha.3`：`/healthz`、products 组（读）、结构清单读面（`/metadata`、`/metadata/check`）、projects 组（读，待身份）。
+qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.0-alpha.4`：`/healthz`、products 组（读）、结构清单读面（`/metadata`、`/metadata/check`）。
 接口面与数据模型以 [云 API](../../docs/api-references/provider.md) 为准，决策以 [provider 决策](../../docs/dev-guide/provider.md) 为准。
 
-## 刚做完：删掉共享管理员口令那组接口
+## 0.1.0-alpha.4：删掉共享管理员口令那组接口
 
-`QTCLOUD_ADMIN_TOKEN` 与以它为凭据的一切一起删（`0.1.0-alpha.3` 之后进下一版）：
+`QTCLOUD_ADMIN_TOKEN` 与以它为凭据的一切一起删：
 
 | 删掉的东西 | 现在的替代 |
 |:---|:---|
@@ -18,16 +18,16 @@ qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.0-alpha.3`：`/he
 凭据只有两种才对得上权责——用户凭据（身份云）与项目令牌——两者都还没接上，所以写面整体往后排。
 
 保留没动：`GET /products`（三端投影 + 种子兜底）、`GET /products/{产品}`、`GET /metadata`、
-`GET /metadata/check`（期望前缀含 `contents` 与 `collections`）、projects 读面的代码（等凭据）。
+`GET /metadata/check`（期望前缀含 `contents` 与 `collections`）。projects 读面的代码随口令门一起移除，在 `0.1.0-alpha.3`（`fae84e2`）里可取回。
 
-## alpha.4：身份接线与写面
+## 下一版：身份接线与写面
 
 ### 做
 
 | 项 | 对应文档 | 验收 |
 |:---|:---------|:-----|
 | 身份接线 | 云 API「身份：qtcloud-auth 的 API」 | `Authorization` 原样交 `GET /userinfo`（不缓存、不验签）；四类失败映射 401 三码 + 502；`sub` 查 `tenants` 定归属与角色；`X-Qtcloud-Tenant` 三态（唯一 / 未指定 400 / 越权 403） |
-| projects 组随身份放行 | 云 API「projects 组」 | 读面代码已在，接上凭据后按租户判归属；越租户 403 |
+| projects 组随身份放行 | 云 API「projects 组」 | 读面代码从 `fae84e2` 取回，接上凭据后按租户判归属；越租户 403 |
 | 项目令牌 | 云 API「凭据与权限」 | `qtpt_*` 只读写自己项目；`POST/GET/DELETE /projects/{项目}/tokens`；碰桶结构 403 `project_forbidden` |
 | resources 写面 | 云 API「写资源」 | 请求体只 `text/markdown`；整份覆盖 + `If-Match`（409 `etag_mismatch`）、`DELETE` 幂等；写前按 `contents` 判项目与类别（400 `project_unknown` / `category_unknown`） |
 | 审计落对象 | 云 API「审计」 | 跨租户写与令牌写各落 `audit/<YYYY-MM-DD>/<ulid>.json`，`collections` 里登记 `audit` |
