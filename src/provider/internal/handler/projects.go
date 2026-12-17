@@ -98,6 +98,7 @@ func NewProjects(st store.Store, authenticator *Auth, audit *auth.AuditLogger) *
 // Register 挂载租户、项目、类别、资源与项目级 agent 凭据路由。
 func (h *ProjectsHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tenants", h.listTenants)
+	mux.HandleFunc("OPTIONS /tenants", preflight)
 
 	mux.HandleFunc("GET /projects", h.listProjects)
 	mux.HandleFunc("POST /projects", h.createProject)
@@ -127,6 +128,8 @@ func (h *ProjectsHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /projects/{project}/tokens", h.createProjectToken)
 	mux.HandleFunc("GET /projects/{project}/tokens", h.listProjectTokens)
 	mux.HandleFunc("DELETE /projects/{project}/tokens/{tokenId}", h.deleteProjectToken)
+	mux.HandleFunc("OPTIONS /projects/{project}/tokens", preflight)
+	mux.HandleFunc("OPTIONS /projects/{project}/tokens/{tokenId}", preflight)
 }
 
 // --- 5. 租户 ---

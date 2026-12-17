@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE = 'https://api.quanttide.com/qtcloud'
+const DEFAULT_API_BASE = 'https://qtcloud-prod-assxhjdbjh.cn-hangzhou.fcapp.run'
 const DEFAULT_AUTH_BASE = 'https://api.quanttide.com/qtcloud-auth'
 
 function trimBase(value: string | undefined, fallback: string): string {

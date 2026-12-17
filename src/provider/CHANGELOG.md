@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.0-alpha.6] - 2026-12-17
+
+### Fixed
+
+- 补齐 `OPTIONS /tenants` 与项目凭据端点的 CORS 预检路由，修复 H5 携带 Authorization 访问租户列表被预检拦截
+
 ## [0.1.0-alpha.5] - 2026-12-17
 
 ### Added

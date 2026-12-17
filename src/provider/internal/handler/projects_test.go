@@ -270,6 +270,15 @@ func TestProjectsCategoriesTenantsEdgeCases(t *testing.T) {
 	mux, st, _ := newTestEnv(t, "qtcloud-provider")
 	seedManifest(t, mux)
 
+	// 浏览器 H5 携带 Authorization 访问 /tenants 前会预检，必须回 204 与 CORS 头
+	pre := serveWith(t, mux, http.MethodOptions, "/tenants", "", map[string]string{
+		"Origin":                        "https://lite.cloud.quanttide.com",
+		"Access-Control-Request-Method": "GET",
+	}, "")
+	if pre.Code != http.StatusNoContent || pre.Header().Get("Access-Control-Allow-Origin") != "https://lite.cloud.quanttide.com" {
+		t.Fatalf("OPTIONS /tenants = %d %s origin=%q", pre.Code, pre.Body.String(), pre.Header().Get("Access-Control-Allow-Origin"))
+	}
+
 	// 写入租户归属表，验证管理口令与 agent 调 GET /tenants
 	_ = st.PutObject("tenants/example-tenant.json", []byte(`{"members":[{"sub":"u1","role":"owner"}]}`))
 	adminTenants := serveWith(t, mux, http.MethodGet, "/tenants", testAdminToken, nil, "")

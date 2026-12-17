@@ -70,7 +70,7 @@ Provider 与身份云的基址由构建环境变量注入，代码中保留生�
 | 环境 | `TARO_APP_API_BASE` | `TARO_APP_AUTH_BASE` |
 |:-----|:--------------------|:---------------------|
 | 开发 | `http://127.0.0.1:8080` | `http://127.0.0.1:8081` |
-| 生产 | `https://api.quanttide.com/qtcloud` | `https://api.quanttide.com/qtcloud-auth` |
+| 生产 | `https://qtcloud-prod-assxhjdbjh.cn-hangzhou.fcapp.run` | `https://api.quanttide.com/qtcloud-auth` |
 
 微信小程序需在公众平台“开发设置 → 服务器域名”把 Provider 与身份云的域名加入 `request` 合法域名，否则真机请求会被拦截。H5 请求受两侧的 CORS 约束：Provider 需把 `https://lite.cloud.quanttide.com` 列入白名单，身份云回显请求来源。
 
