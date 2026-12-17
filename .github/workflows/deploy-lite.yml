@@ -73,10 +73,7 @@ jobs:
       ALICLOUD_ACCESS_KEY: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
       ALICLOUD_SECRET_KEY: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
       ALICLOUD_REGION_ID: cn-hangzhou
-      TF_LITE_TARGETS: >-
-        -target=module.lite.alicloud_oss_bucket.this
-        -target=module.lite.alicloud_oss_bucket_public_access_block.this
-        -target=module.lite.alicloud_oss_bucket_acl.this
+      TF_LITE_TARGETS: '-target=module.static_sites[\"lite\"]'
 
     steps:
       - name: Checkout

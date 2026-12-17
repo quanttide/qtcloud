@@ -15,9 +15,7 @@
 ## 本 IaC 范围
 
 - **应用级**（`qtcloud-<env>` 命名）：
-  - `site.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-oss-static-site` 模块（桶 `qtcloud-site`）
-  - `studio.tf`：同上（桶 `qtcloud-studio`）
-  - `lite.tf`：同上（桶 `qtcloud-lite`，错误页回退 `index.html`）
+  - `sites.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-oss-static-site` 模块（桶 `qtcloud-site`、`qtcloud-studio`、`qtcloud-lite`，其中 lite 错误页回退 `index.html`）
   - `provider.tf`：FC 3.0 容器函数 `qtcloud-prod` + 私有桶 `qtcloud-provider` + RAM 角色 + HTTP 触发器
 - **不含** 数据库与 API 网关挂载；CDN / DNS / 证书无组织级 IaC 先例（对齐 qtclass），在控制台配置并记录于本文件
 
@@ -30,13 +28,13 @@
 
 ## site 门户发布
 
-- 基础设施：`terraform apply`（`site.tf`）
+- 基础设施：`terraform apply`（`sites.tf`）
 - 构建上传：`.github/workflows/deploy-site.yml`（推送 tag `site/*` 触发 → vite build → ossutil cp → 刷新 CDN）
 - **已执行**（2026-12-05）：cloud.quanttide.com CDN 回源从 `qtcloud-studio.oss-cn-hangzhou.aliyuncs.com` 切至 `qtcloud-site.oss-cn-hangzhou.aliyuncs.com`（`ModifyCdnDomain`）；桶 `qtcloud-site` 按 site.tf 手动补齐（website 托管 + 关闭阻止公共访问 + 公共读，terraform provider 镜像缺包未走 apply），`site/v0.1.2` 发布验证门户可达
 
 ## studio 客户端发布
 
-- 基础设施：`terraform apply`（`studio.tf`）
+- 基础设施：`terraform apply`（`sites.tf`）
 - 构建上传：`.github/workflows/deploy-studio.yml`（推送 tag `studio/*` 触发 → flutter build web → ossutil cp）
 - **已执行**（2026-12-08）：工作台域名定为 `studio.cloud.quanttide.com` 并上线——CDN 新增该域名（源站 OSS `qtcloud-studio.oss-cn-hangzhou.aliyuncs.com`，type=oss, port=80，公共读桶无需回源鉴权）、acme.sh DNS-01 签单域名证书并绑定（reloadcmd `~/.acme.sh/deploy-cdn-cert-cloud-studio.sh` 续期自动重绑）、DNS CNAME `studio.cloud` → CDN 生效地址；工作流恢复 `CDN_DOMAIN` 与刷新步骤
 

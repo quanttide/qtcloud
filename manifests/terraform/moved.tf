@@ -3,45 +3,45 @@
 
 moved {
   from = alicloud_oss_bucket.site
-  to   = module.site.alicloud_oss_bucket.this
+  to   = module.static_sites["site"].alicloud_oss_bucket.this
 }
 
 moved {
   from = alicloud_oss_bucket_public_access_block.site
-  to   = module.site.alicloud_oss_bucket_public_access_block.this
+  to   = module.static_sites["site"].alicloud_oss_bucket_public_access_block.this
 }
 
 moved {
   from = alicloud_oss_bucket_acl.site
-  to   = module.site.alicloud_oss_bucket_acl.this
+  to   = module.static_sites["site"].alicloud_oss_bucket_acl.this
 }
 
 moved {
   from = alicloud_oss_bucket.studio
-  to   = module.studio.alicloud_oss_bucket.this
+  to   = module.static_sites["studio"].alicloud_oss_bucket.this
 }
 
 moved {
   from = alicloud_oss_bucket_public_access_block.studio
-  to   = module.studio.alicloud_oss_bucket_public_access_block.this
+  to   = module.static_sites["studio"].alicloud_oss_bucket_public_access_block.this
 }
 
 moved {
   from = alicloud_oss_bucket_acl.studio
-  to   = module.studio.alicloud_oss_bucket_acl.this
+  to   = module.static_sites["studio"].alicloud_oss_bucket_acl.this
 }
 
 moved {
   from = alicloud_oss_bucket.lite
-  to   = module.lite.alicloud_oss_bucket.this
+  to   = module.static_sites["lite"].alicloud_oss_bucket.this
 }
 
 moved {
   from = alicloud_oss_bucket_public_access_block.lite
-  to   = module.lite.alicloud_oss_bucket_public_access_block.this
+  to   = module.static_sites["lite"].alicloud_oss_bucket_public_access_block.this
 }
 
 moved {
   from = alicloud_oss_bucket_acl.lite
-  to   = module.lite.alicloud_oss_bucket_acl.this
+  to   = module.static_sites["lite"].alicloud_oss_bucket_acl.this
 }
