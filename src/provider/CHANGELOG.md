@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Removed
+
+- **共享管理员口令整套删除**：`QTCLOUD_ADMIN_TOKEN` 配置项与以它为唯一凭据的接口全部移除。一个环境变量同时能改桶结构、改产品清单、跨租户写，等于把所有写权限压在一处；写日志的 agent 恰恰最不该拿着它。凭据只留两种——身份云的用户凭据与项目令牌，两者都等身份接线
+  - products 写面：`PUT /products/{产品}`、`PUT /products/{产品}/surfaces/{端}`、写校验、首次写入落种子——产品记录改由人手写桶（`products/<产品id>.json`）；`GET /products`、`GET /products/{产品}` 与种子兜底不动
+  - 结构清单写面：`PUT /metadata`、`POST /metadata/apply`、六条清单校验——改清单改由人手改桶，改完 `GET /metadata/check` 验；`GET /metadata`、`GET /metadata/check` 不动
+  - projects 组整组移除（`internal/handler/projects.go`）：这组接口的凭据只有用户凭据与项目令牌，两者都要等身份接线；过渡期的 `X-Qtcloud-Auth-Mode: token-preview` 口令读随之消失。读面代码在 `0.1.0-alpha.3`（`fae84e2`）里，身份接线时取回
+
 ## [0.1.0-alpha.3] - 2026-12-17
 
 ### Added

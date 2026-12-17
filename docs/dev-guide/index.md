@@ -29,7 +29,7 @@ docs/          – 文档站（本页所在）
 
 ## 当前状态
 
-- provider 提供 `/healthz` 与产品入口清单读写：`LISTEN_ADDR` 注入监听地址，持久层 `file` / `oss` 双驱动（`QTCLOUD_STORE_*`），写接口需 `QTCLOUD_ADMIN_TOKEN`
+- provider 提供 `/healthz`、产品入口清单读（`GET /products*`）与结构清单读（`/metadata*`）：`LISTEN_ADDR` 注入监听地址，持久层 `file` / `oss` 双驱动（`QTCLOUD_STORE_*`）；写接口随共享口令一起删了，桶内文件由人手改
 - lite 是小程序：`npm run build:weapp` 出 `dist/`，`project.config.json` 的 AppID 还是占位值，上架前要换成真实 AppID 并重跑构建
 - 展示站与观测面已接入各自域名
 

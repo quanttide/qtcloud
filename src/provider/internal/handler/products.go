@@ -1,18 +1,18 @@
 // Package handler 提供 HTTP 处理器。
+//
+// 产品入口清单只有读：入口记录由人写进桶（`products/<产品id>.json`）。
+// 上一版用共享管理员口令（QTCLOUD_ADMIN_TOKEN）开的写接口已删——
+// 靠一个环境变量就能改清单和桶内结构，这条路不成立；写权限等身份云凭据与项目令牌。
 package handler
 
 import (
-	"crypto/subtle"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"sort"
-	"strings"
-	"time"
 
 	"github.com/quanttide/qtcloud-provider/internal/store"
 )
@@ -43,7 +43,7 @@ type Surface struct {
 	Description string `json:"description"`
 	URL         string `json:"url,omitempty"`
 	Status      string `json:"status"`
-	// Order 用指针是为了区分“没给”与“给了 0”：缺 order 是写入校验错误。
+	// Order 用指针是为了区分“没给”与“给了 0”：缺省排最后。
 	Order *int `json:"order"`
 }
 
@@ -64,23 +64,20 @@ type Entry struct {
 	Status      string `json:"status"`
 }
 
-// Products 是产品入口清单的读写处理器。
+// Products 是产品入口清单的读处理器。
 type Products struct {
-	st         store.Store
-	adminToken string
+	st store.Store
 }
 
-// NewProducts 构造处理器。adminToken 为空时写接口一律 401。
-func NewProducts(st store.Store, adminToken string) *Products {
-	return &Products{st: st, adminToken: adminToken}
+// NewProducts 构造处理器。
+func NewProducts(st store.Store) *Products {
+	return &Products{st: st}
 }
 
-// Register 挂载路由：读按端投影，写按产品或单端。
+// Register 挂载路由：只有读与 CORS 预检（写 product 记录没有接口，见包注）。
 func (p *Products) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /products", p.list)
 	mux.HandleFunc("GET /products/{product}", p.get)
-	mux.HandleFunc("PUT /products/{product}", p.put)
-	mux.HandleFunc("PUT /products/{product}/surfaces/{surface}", p.putSurface)
 	mux.HandleFunc("OPTIONS /products", p.preflight)
 	mux.HandleFunc("OPTIONS /products/{product}", p.preflight)
 	mux.HandleFunc("OPTIONS /products/{product}/surfaces/{surface}", p.preflight)
@@ -154,97 +151,6 @@ func (p *Products) get(w http.ResponseWriter, r *http.Request) {
 	writeRaw(w, r, http.StatusOK, raw)
 }
 
-// put 建或改产品，请求体是产品记录本体，可一次带齐要上的端。
-func (p *Products) put(w http.ResponseWriter, r *http.Request) {
-	if !p.authorized(r) {
-		writeUnauthorized(w, r)
-		return
-	}
-	id := r.PathValue("product")
-	var prod Product
-	if err := decodeBody(r, &prod); err != nil {
-		writeError(w, r, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := validateProduct(id, prod); err != nil {
-		writeError(w, r, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := p.ensureSeeded(); err != nil {
-		writeError(w, r, http.StatusInternalServerError, err.Error())
-		return
-	}
-	prod.UpdatedAt = now()
-	raw, err := json.Marshal(prod)
-	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if err := p.st.Put(collection, id, raw); err != nil {
-		writeError(w, r, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeRaw(w, r, http.StatusOK, raw)
-}
-
-// putSurface 上架或修改单端入口，产品已存在才改，不存在先建产品。
-func (p *Products) putSurface(w http.ResponseWriter, r *http.Request) {
-	if !p.authorized(r) {
-		writeUnauthorized(w, r)
-		return
-	}
-	id := r.PathValue("product")
-	surface := r.PathValue("surface")
-	if !validSurface(surface) {
-		writeError(w, r, http.StatusNotFound, "surface 取值须为 lite、studio 或 site")
-		return
-	}
-	var s Surface
-	if err := decodeBody(r, &s); err != nil {
-		writeError(w, r, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := validateSurface(s); err != nil {
-		writeError(w, r, http.StatusBadRequest, err.Error())
-		return
-	}
-
-	raw, err := p.loadOne(id)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, "产品不存在，先 PUT /products/{产品} 建产品")
-			return
-		}
-		writeError(w, r, http.StatusInternalServerError, err.Error())
-		return
-	}
-	var prod Product
-	if err := json.Unmarshal(raw, &prod); err != nil {
-		writeError(w, r, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if prod.Surfaces == nil {
-		prod.Surfaces = make(map[string]Surface)
-	}
-	prod.Surfaces[surface] = s
-
-	if err := p.ensureSeeded(); err != nil {
-		writeError(w, r, http.StatusInternalServerError, err.Error())
-		return
-	}
-	prod.UpdatedAt = now()
-	out, err := json.Marshal(prod)
-	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if err := p.st.Put(collection, id, out); err != nil {
-		writeError(w, r, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeRaw(w, r, http.StatusOK, out)
-}
-
 // preflight 回写 CORS 预检头。写接口带 Authorization，浏览器预检会走到这里。
 func (p *Products) preflight(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
@@ -295,38 +201,6 @@ func (p *Products) loadOne(id string) ([]byte, error) {
 	return nil, store.ErrNotFound
 }
 
-// ensureSeeded 首次写入前把种子落进 store：否则只上架一个产品，读接口就从
-// “种子全量”切成“store 里那一条”，其余产品凭空消失。
-func (p *Products) ensureSeeded() error {
-	raw, err := p.st.List(collection)
-	if err != nil {
-		return err
-	}
-	if !isEmptyList(raw) {
-		return nil
-	}
-	records, err := seedRecords()
-	if err != nil {
-		return err
-	}
-	for id, rec := range records {
-		if err := p.st.Put(collection, id, rec); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// authorized 校验写接口的 Bearer 口令；没配口令时一律不放行。
-func (p *Products) authorized(r *http.Request) bool {
-	if p.adminToken == "" {
-		return false
-	}
-	got := r.Header.Get("Authorization")
-	want := "Bearer " + p.adminToken
-	return subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
-}
-
 // seedRecords 读种子记录，形如 {"records":{id:产品}}，与 file 驱动落盘格式一致，
 // 可直接拷进 data/products.json 当初始数据。
 func seedRecords() (map[string]json.RawMessage, error) {
@@ -359,54 +233,6 @@ func seedProducts() ([]Product, error) {
 	return products, nil
 }
 
-// validateProduct 校验整条产品记录，路径与 id 必须一致。
-func validateProduct(pathID string, prod Product) error {
-	if prod.ID == "" {
-		return errors.New("缺 id")
-	}
-	if strings.Contains(prod.ID, "/") {
-		return errors.New("id 不能含 /")
-	}
-	if prod.ID != pathID {
-		return fmt.Errorf("id %q 与路径 %q 不一致", prod.ID, pathID)
-	}
-	if prod.Name == "" {
-		return errors.New("缺 name")
-	}
-	for key, s := range prod.Surfaces {
-		if !validSurface(key) {
-			return fmt.Errorf("端 %q 不在 lite、studio、site 内", key)
-		}
-		if err := validateSurface(s); err != nil {
-			return fmt.Errorf("端 %s: %w", key, err)
-		}
-	}
-	return nil
-}
-
-// validateSurface 校验单端入口：状态在枚举内，live 必须给 https 地址，order 必填。
-func validateSurface(s Surface) error {
-	if s.Description == "" {
-		return errors.New("缺 description")
-	}
-	switch s.Status {
-	case "live":
-		if s.URL == "" {
-			return errors.New("live 缺 url")
-		}
-		if !strings.HasPrefix(s.URL, "https://") {
-			return fmt.Errorf("url %q 须为 https", s.URL)
-		}
-	case "planned":
-	default:
-		return fmt.Errorf("status %q 不在 live、planned 内", s.Status)
-	}
-	if s.Order == nil {
-		return errors.New("缺 order")
-	}
-	return nil
-}
-
 // orderOf 取端内顺序；缺 order 的记录排最后（写入已校验，这里只为读兜底）。
 func orderOf(s Surface) int {
 	if s.Order == nil {
@@ -418,24 +244,6 @@ func orderOf(s Surface) int {
 // isEmptyList 判定集合是否一条记录都没有。List 空时回 "[]"。
 func isEmptyList(raw []byte) bool {
 	return len(raw) == 0 || string(raw) == "[]"
-}
-
-func now() string {
-	return time.Now().UTC().Format(time.RFC3339)
-}
-
-func decodeBody(r *http.Request, v any) error {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-	if err != nil {
-		return fmt.Errorf("读取请求体: %w", err)
-	}
-	if len(body) == 0 {
-		return errors.New("请求体为空")
-	}
-	if err := json.Unmarshal(body, v); err != nil {
-		return fmt.Errorf("请求体不是合法 JSON: %w", err)
-	}
-	return nil
 }
 
 // allowOrigin 白名单内的 Origin 才回写 CORS 头。
@@ -472,8 +280,4 @@ func writeRaw(w http.ResponseWriter, r *http.Request, status int, raw []byte) {
 
 func writeError(w http.ResponseWriter, r *http.Request, status int, msg string) {
 	writeJSON(w, r, status, map[string]string{"error": msg})
-}
-
-func writeUnauthorized(w http.ResponseWriter, r *http.Request) {
-	writeError(w, r, http.StatusUnauthorized, "需要 Authorization: Bearer <QTCLOUD_ADMIN_TOKEN>")
 }
