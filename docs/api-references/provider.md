@@ -132,6 +132,7 @@ projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里
 ### 存储（products）
 
 - 集合固定为 `products`，键为产品 id，用 `store.Put` 整存整取；展示顺序存在记录的 `order` 里，因为 `store.List` 按键排序，按键序不等于展示序
+- **这个集合在桶根 `metadata.json` 的 `collections` 里登记**（`keys: products/<产品id>.json`、`tenant: null`）：它不属于任何租户，前缀直接落桶根，因此桶根是三类——租户目录、登记的集合前缀、`metadata.json` 本身
 - 驱动沿用 `QTCLOUD_STORE_DRIVER`：`file` 一个集合一个文件，落 `data/products.json`，内容形如 `{"records":{"auth":{...}}}`；`oss` 一条记录一个对象，落桶内 `products/auth.json`
 - store 里没有该键时回退编译内嵌的种子产品（当前三处清单合并后的产品记录），保证读接口始终 200，不出现空列表；store 报错则回 500，不拿种子冒充读到的数据——“读不到”与“读到空”按 `internal/store` 的既有语义分开表达
 - 新增环境变量只有 `QTCLOUD_ADMIN_TOKEN`，写接口鉴权用；存储相关配置不新增
@@ -307,15 +308,18 @@ PUT / DELETE 先按写接口的口令鉴权（`QTCLOUD_ADMIN_TOKEN`），接身�
 | `bucket` | string | 是 | 这份清单描述的桶名，与当前命中 provider 的桶一致 |
 | `path_rule` | string | 是 | 给人看的路径形状，段数须与 `levels` 的条数相等 |
 | `levels` | array | 是 | 逐层的 `level` / `unit` / `meaning`，决定前缀按几层解析 |
-| `contents` | object | 否 | 现有结构的说明，按同名层级嵌套；`apply` 只按它建目录对象 |
+| `collections` | array | 否 | **不属于三级结构的平台级集合**登记：`name` / `keys` / `tenant`（为 `null`）/ `owner` / `note` / `status`；`products` 就登记在这里 |
+| `contents` | object | 否 | 租户内容的现有结构说明，按同名层级嵌套；`apply` 只按它建目录对象 |
 
 `contents` 是**说明与现状**，不参与 `missing` 的计算——`missing` 由 `levels` 决定的层数与 `contents` 里出现过的前缀合起来算，所以补一个租户＝改清单一次，不是改代码。
+
+`collections` 里的集合按各自的 `keys` 落前缀（`products/<产品id>.json`），不套三级结构。桶根的规矩因此是三类：租户目录、这些集合前缀、`metadata.json` 自己。
 
 ### PUT /metadata
 
 写接口，鉴权与 `/products` 的写接口同一条（`Authorization: Bearer <QTCLOUD_ADMIN_TOKEN>`）。请求体就是新的清单本体，整份覆盖桶根对象。
 
-校验不通过回 400 且不落库：`schema` 不是 `qtcloud.tenancy/1`；`bucket` 与当前桶不一致；`path_rule` 的段数与 `levels` 条数不等；`levels` 的 `level` 不是从 1 起的连续整数；`contents` 里的名字不是小写字母、数字与连字符。
+校验不通过回 400 且不落库：`schema` 不是 `qtcloud.tenancy/1`；`bucket` 与当前桶不一致；`path_rule` 的段数与 `levels` 条数不等；`levels` 的 `level` 不是从 1 起的连续整数；`contents` 里的名字不是小写字母、数字与连字符；`collections` 的 `name` 不合字符集或 `keys` 不以 `<name>/` 开头。
 
 ### POST /metadata/apply
 

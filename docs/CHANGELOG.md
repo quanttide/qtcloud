@@ -14,6 +14,7 @@
 
 - 云 API 重写为两组：**products**（门户入口清单，建模原样保留）与 **projects**（新增，`/projects/{项目}/categories/{类别}/resources/{资源}`）；租户作为隔离单元但不进路径——由凭据回查身份云决定，`X-Qtcloud-Tenant` 选择，`GET /tenants` 列出可用租户（账号→租户映射、默认租户、租户读写接口三项标为待定）
 - projects 组补齐数据模型（Project / Category / Resource）、桶内键的对应表、资源正文两种读法（JSON 内联 vs `?raw=1` / `Accept: text/markdown`）、整份覆盖 + `If-Match` 防覆盖、`private, no-store` 缓存口径；错误码补 403 `tenant_forbidden`、409 `etag_mismatch`、400 `tenant_required` / `category_unknown`、502 `auth_upstream_unavailable`；实施顺序排到 12 步
+- `products` 集合登记进桶根清单的 `collections`（平台级集合，不属任何租户、键 `products/<产品id>.json` 直接落桶根）；决策文档与 API 的 Metadata 模型同步，桶根固定三类——租户目录、登记的集合前缀、`metadata.json` 自己；`PUT /metadata` 校验补 collections 一条
 - 开发者指南「Scope 注册」一节改成「部署流水线」表：六个端位各自的 workflow 与触发，逐条按 `.github/workflows/` 实际写法核过（补上原先漏掉的 `cli` 与 `provider`）；`.quanttide/devops/contract.yaml` 已删，这张表以 workflow 为正本
 
 ## [0.1.0-alpha.2] - 2026-12-10
