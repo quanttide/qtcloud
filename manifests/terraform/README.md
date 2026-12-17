@@ -15,9 +15,9 @@
 ## 本 IaC 范围
 
 - **应用级**（`qtcloud-<env>` 命名）：
-  - `sites.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-oss-static-site` 模块（桶 `qtcloud-site`、`qtcloud-studio`、`qtcloud-lite`，其中 lite 错误页回退 `index.html`）
+  - `sites.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-static-site` 模块（桶 `qtcloud-site`、`qtcloud-studio`、`qtcloud-lite` 及对应 CDN、DNS）
   - `provider.tf`：FC 3.0 容器函数 `qtcloud-prod` + 私有桶 `qtcloud-provider` + RAM 角色 + HTTP 触发器
-- **不含** 数据库与 API 网关挂载；CDN / DNS / 证书无组织级 IaC 先例（对齐 qtclass），在控制台配置并记录于本文件
+- **不含** 数据库、API 网关挂载与证书内容；证书由 acme.sh 与脚本绑定，不进 tfstate
 
 ## provider 发布
 
@@ -40,17 +40,13 @@
 
 ## 关键操作记录（手动部署踩坑，参考 qtclass）
 
-1. **阻止公共访问**：2023 后新 OSS 桶默认开启"阻止公共访问"，即使 ACL=public-read 匿名访问也返回 `AccessDenied`。已通过 `PutBucketPublicAccessBlock`（`BlockPublicAccess=false`）关闭，并在 `aliyun-oss-static-site` 模块中固化；如重建桶需注意。
+1. **阻止公共访问**：2023 后新 OSS 桶默认开启"阻止公共访问"，即使 ACL=public-read 匿名访问也返回 `AccessDenied`。现统一走私有桶 + CDN 私有回源（`l2_oss_key`），桶 ACL 由 `aliyun-static-site` 模块设为 `private`。
 2. **静态网站托管**：桶需配置 `website`（index.html 默认页），否则 CDN 根路径 403。
-3. **CDN 配置**（控制台/CLI 完成，`scripts/configure-cloud-cdn.sh` 固化证书与 DNS）：
-   - `AddCdnDomain`：`cloud.quanttide.com`，源站 OSS（**已由 qtcloud-studio 切换为 qtcloud-site**，见上方待执行记录）
-   - `AddCdnDomain`（已执行 2026-12-08）：`studio.cloud.quanttide.com`，源站 OSS `qtcloud-studio.oss-cn-hangzhou.aliyuncs.com`
-   - HTTPS：上传证书（`SetCdnDomainSSLCertificate`，acme.sh 3 个月续期）；三级子域（如 `studio.cloud.quanttide.com`）需单域名证书，不走泛域名
-   - DNS：对应子域 CNAME → CDN 生效地址（如 `cloud.quanttide.com.w.kunlunaq.com`）
+3. **CDN 与 DNS**：由 `aliyun-static-site` 模块管理域名、源站、`https_force`、`l2_oss_key`、根路径改写与 DNS CNAME；HTTPS 证书由 `scripts/configure-cloud-cdn.sh` / `scripts/configure-lite-cdn.sh` 上传（`SetCdnDomainSSLCertificate`，acme.sh 续期）；三层子域（如 `studio.cloud.quanttide.com`、`lite.cloud.quanttide.com`）需单域名证书，不走泛域名
 
 ## 使用
 
-静态站桶引用 [quanttide-terraform-toolkit](https://github.com/quanttide/quanttide-terraform-toolkit) 的 `aliyun-oss-static-site` 模块（固定 tag `aliyun-oss-static-site/v0.1.0`）。
+静态站桶、CDN 与 DNS 引用 [quanttide-terraform-toolkit](https://github.com/quanttide/quanttide-terraform-toolkit) 的 `aliyun-static-site` 模块（固定 tag `aliyun-static-site/v0.3.0`）；桶为私有，CDN 开启私有回源鉴权。
 
 ```sh
 terraform init \
