@@ -13,7 +13,7 @@
 |:-----|:-----|:-----|
 | 展示站 | React + Vite 静态站 | 入口 <https://cloud.quanttide.com> |
 | 客户端（Lite） | 微信小程序（Taro 4） | 入口待注册 AppID 后上架 |
-| 观测面（Studio） | Flutter Web | 多组织管理控制台（0.1.0-beta.3），入口 <https://studio.cloud.quanttide.com> |
+| 观测面（Studio） | Flutter Web | 多组织管理控制台（0.1.0），入口 <https://studio.cloud.quanttide.com> |
 | 服务端（provider） | Go 标准库，仅 `/healthz` | 骨架，接口按需立项 |
 | CLI | 发布与流水线命令 | 见 `src/cli` |
 
