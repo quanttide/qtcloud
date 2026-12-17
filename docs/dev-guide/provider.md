@@ -2,58 +2,57 @@
 
 本页记 provider 已经定下、并会影响后续接口设计的决策。一条决策写四段：背景、决定、理由、边界与后果。推翻或改写时改同一节并注明日期，不另起一份。
 
-## 通过 `metadata.json` 管理 OSS 的数据（2026-12-17）
+## 通过 `metadata.json` 管理 OSS 的数据（2026-12-17，2026-12-17 按 v2.0 修订）
 
 ### 背景
 
 主站的内容都放在私有桶 `qtcloud-provider` 里，桶内结构是三层：
 
 ```
-<租户>/<项目>/<类别>/<文件名>
+<租户>/<项目>/<类别>/<资源>
 <租户>/<项目>/<类别>/<日期>-<会话>.md
 ```
 
-这套结构目前是**手工建的**——目录对象（以 `/` 结尾的 0 字节对象）由人用 `ossutil mkdir` 建；桶根的 `metadata.json` 记着现有结构（层级含义、租户清单、已落地的类别与对象数）。
-
-2026-12-17 明确**不把这套结构写进 IaC**：terraform 只建桶本身（`manifests/terraform/provider.tf`），租户、项目、类别这些目录对象不进 terraform。于是马上出现一个问题：**结构靠什么维持一致？** 桶在 IaC 里、结构不在，重建一次桶，目录与清单一起消失，而代码里没有任何东西知道结构应该长什么样。
+这套结构最初由人手工建目录对象并在桶根维护 `metadata.json`。2026-12-17 明确不把目录结构写进 IaC：terraform 只建桶本身（`manifests/terraform/provider.tf`），租户、项目、类别这些目录对象不进 terraform。于是结构靠什么维持一致成为核心问题。
 
 ### 决定
 
-**provider 通过桶根的 `metadata.json` 管理 OSS 的数据。** 这份清单是桶内结构的唯一正本（期望状态），provider 读它做三件事：
+provider 通过桶根的 `metadata.json` 管理 OSS 的数据。这份清单是桶内结构的唯一正本（期望状态），v2.0 将结构模型从静态 `contents` 白名单升级为全局 `categories` 词表，并恢复管理口令（`QTCLOUD_ADMIN_TOKEN`）作为平台级管理凭据。
 
-1. **定位**：写入路径按清单解析（租户 → 项目 → 类别），不按调用方自带的路径盲写；
-2. **判定**：清单里没有的租户、项目、类别一律拒收，写不进去；
-3. **比对**：桶里实际存在的顶层前缀与清单两侧对齐，对不上即出差异报告。
+写入路径按清单解析（租户 → 项目 → 类别），类别名必须来自 `metadata.json` 的 `categories` 词表，项目内启用后才能写资源。项目元数据落平台级集合 `projects`（键 `projects/<租户>/<项目>.json`），类别可在项目内启停；`PUT /metadata` 执行 7 条校验，`GET /metadata/check` 比对期望与实际前缀，`POST /metadata/apply` 幂等补齐缺失目录对象（只增不删）。
 
-**不属于三级结构的东西也要登记**：`products` 是平台级集合（门户入口清单，键 `products/<产品id>.json`，不属任何租户），它登记在清单的 `collections` 里——桶根因此固定三类：租户目录、登记的集合前缀、`metadata.json` 自己。不登记就会出现「桶里多一个前缀，清单解释不了」的漂移。
+不属于三级结构的平台级集合（`products`、`projects`、`tenants`、`audit`）均登记在 `metadata.json` 的 `collections` 里，桶根因此固定为租户目录、登记集合前缀与 `metadata.json` 自己。
 
 ### 理由
 
-- **结构是数据，不是资源**：租户与项目会变，做成 terraform resource 每加一个租户就要走一次 plan/apply；`metadata.json` 就在桶里，改它就是改结构，改数据不发版、不重启。
-- **与「不进 IaC」的取舍自洽**：terraform 管桶（建错代价大、变化少），provider 管桶里的结构（增删频繁、是业务决定）。两边不重叠，也不互相拉扯。
-- **清单跟着数据走**：谁读这个桶——端位、agent、人——第一件事都是读 `metadata.json`。文档会过期，数据旁边那份清单不会。
-- **写入口收在一处**：路径合法性由 provider 判，不散在几个客户端脚本里各写一套。
+结构是数据，不是资源。租户与项目会变，做成 terraform resource 每加一个租户就要走一次 plan/apply；`metadata.json` 就在桶里，改它就是改结构，改数据不发版、不重启。这与“不进 IaC”的取舍自洽：terraform 管桶（建错代价大、变化少），provider 管桶里的结构（增删频繁、是业务决定），两边不重叠也不互相拉扯。
+
+清单跟着数据走。谁读这个桶——端位、agent、人——第一件事都是读 `metadata.json`。文档会过期，数据旁边那份清单不会。写入口收在一处，路径合法性由 provider 判，不散在几个客户端脚本里各写一套。
 
 ### 边界与后果
 
-- **只增不删**：provider 只补清单里缺的目录对象；桶里多出来的前缀报进差异报告，删不删由人定——前缀下面可能已经有对象，自动删等于删数据。
-- **`metadata.json` 不是权限系统**：租户隔离靠前缀与另授的读写权限（桶保持 private，凭据按租户发）。清单只描述结构，不代表谁能读。
-- **清单缺失时写接口一律拒**：读接口照常服务（结构未知不影响已知集合），写接口回 `412 metadata_missing`——不能往一个不知道结构的桶里写。这是「读不到不伪装成读到空」那条老规矩在结构层的同一条判据。
-- **结构变更的流程固定三步**：改 `metadata.json` 一次 → 跑一致性检查 → 收敛补齐。三步都只看这一份文件；没有第四条路（不在控制台手点、不在 terraform 里补资源、不在客户端脚本里硬编码路径）。
-- **代价**：清单与实际会漂移，靠检查那一步发现，没有强一致；桶根的清单对象本身也只由人写。
+只增不删：`POST /metadata/apply` 只补清单里缺的目录对象；桶里多出来的前缀报进差异报告，删不删由人定——前缀下面可能已经有对象，自动删等于删数据。
 
-## 配套决定（2026-12-17 评审后）
+`metadata.json` 不是权限系统：租户隔离靠前缀与凭据角色判定（桶保持 private，凭据按租户或项目发）。清单只描述结构，不代表谁能读。清单缺失时读接口照常服务（结构未知不影响已知集合），写接口回 `412 metadata_missing`——不能往一个不知道结构的桶里写。
 
-- **`contents` 是写入白名单**，不只是现状说明：项目与类别都受它约束（缺则 400 `project_unknown` / `category_unknown`，不自动建）；白名单按路径判，每个项目一张自己的类别表，标准范畴名只是命名约定。一句话概括：**写按清单，读按桶**
-- **凭据分权，但不设共享口令**：结构（`metadata.json`）与产品集合没有写接口——它们由人手改桶，provider 只读；租户内容是用户凭据或**项目令牌**（agent 用，只能读写自己项目）；身份接线前用 `QTCLOUD_PROJECT_TOKEN` + `QTCLOUD_PROJECT_SCOPE` 过渡。一个环境变量的共享管理员口令试过并删了：它能改结构、改产品、跨租户写，等于把所有写权限压在一处，而写日志的 agent 恰恰不该拿着它
-- **审计有落点**：跨租户写、结构写、项目令牌写各落一条到平台级集合 `audit`（键 `audit/<YYYY-MM-DD>/<ulid>.json`，登记在 `collections`）；落成对象之前先打 `slog`
-- **管理员可跨租户写**（不是只读）：否则跨租户排障得找租户的人代劳；写必留审计
-- **计数按需**：`resources` / `updatedAt` 只有 `?withCounts=1` 才算（上限 10000，超了回 `counted: false`）——OSS 没有目录元信息，数一遍就是列一遍前缀
-- **账号系统直接用 `qtcloud-auth` 的 API**：认人只调 `GET /qtcloud-auth/userinfo`（`Authorization` 原样透传，不验签、不缓存）；令牌不由我们发，用户向身份云要（`/oauth/token` 或 `/tokens`）。失败映射照 `qtfounder-provider` 那套（401 三码 + 502 上游故障，404 按 401 算），超时给 10~15 秒避开冷启动假 502
-- **租户归属落桶**：`qtcloud-auth` 的 userinfo 里没有组织/租户字段（也没有成员接口），所以归属表放平台级集合 `tenants`（`tenants/<租户>.json`：`members[{sub, role}]`，登记在 `collections`），等身份云出组织接口后降级成覆盖表
+结构变更的流程固定三步：改 `metadata.json` 一次 → 跑一致性检查 → 收敛补齐。三步都只看这一份文件；没有第四条路（不在控制台手点、不在 terraform 里补资源、不在客户端脚本里硬编码路径）。代价是清单与实际会漂移，靠检查那一步发现，没有强一致；桶根的清单对象本身由管理口令或人工维护。
+
+## 配套决定（2026-12-17，2026-12-17 按 v2.0 与本地校验修订）
+
+`categories` 是全局词表，项目内启用后可写。`metadata.json` 的 `categories` 定义合法类别集合，项目通过 `POST /projects`、`PATCH /projects/{project}` 或 `PUT /projects/{project}/categories/{category}` 启用；不在词表内回 `400 category_unknown`，停用非空类别回 `409 conflict`。一句话概括：写按清单，读按桶。
+
+管理口令与分权凭据并存。恢复 `QTCLOUD_ADMIN_TOKEN` 作为平台级管理凭据，负责结构清单（`/metadata*`）、产品入口写面（`PUT/DELETE /products*`）、跨租户排障与项目/类别管理；租户级接口必须携带 `X-Qtcloud-Tenant`。租户内容由身份云 JWT 或项目级 `agent` 凭据（`qtpt_*`，仅存哈希、常量时间比对）访问，不设共享口令给 agent。
+
+身份云改为本地 RS256 JWT 验签。不再远程调用 `GET /qtcloud-auth/userinfo`，改为在 provider 进程内校验 `qtcloud-auth` 签发的 RS256 JWT（签名、`exp`/`nbf`、可选 `iss`/`aud`），取 `sub` 认人；公钥支持静态 PEM（`QTCLOUD_AUTH_PUBLIC_KEY_PATH` / `QTCLOUD_AUTH_PUBLIC_KEY`）或 JWKS 本地缓存（`QTCLOUD_AUTH_JWKS_URL`）。消除每请求上游 RTT、冷启动假 502 与上游可用性耦合。
+
+本地校验的边界与取舍：只认 RS256 JWT，不认不透明长期令牌；本地验签无法感知 `exp` 前的即时撤销与账号停用，依赖短有效期 access token + refresh token（或后续补 `jti` 黑名单）。静态公钥模式零网络依赖，JWKS 模式仅在冷启动或遇未知 `kid` 时拉取并缓存，拉取失败回 `502 auth_upstream_unavailable`（已缓存密钥不受影响）。
+
+租户归属落桶。`qtcloud-auth` 的 JWT 里没有组织/租户字段（也没有成员接口），归属表放平台级集合 `tenants`（`tenants/<租户>.json`：`members[{sub, role}]`，登记在 `collections`），等身份云出组织接口后降级成覆盖表。
+
+审计有落点。跨租户写、管理口令写、agent 写与令牌写先打结构化 `slog`，再落平台级集合 `audit`（键 `audit/<YYYY-MM-DD>/<ulid>.json`，登记在 `collections`）；落桶失败打错误日志不阻断业务。计数按需：`resources` / `updatedAt` / `counted` 只有 `?withCounts=1` 才算（上限 10000，超了回 `counted: false`）——OSS 没有目录元信息，数一遍就是列一遍前缀。
 
 ## 相关
 
-- 接口面与数据模型：[云 API](../api-references/provider/index.md)（基址、认证与租户、结构清单 `/metadata*`）——[products 组](../api-references/provider/products.md)（门户入口清单）与 [projects 组](../api-references/provider/projects.md)（租户内容，`/projects/{项目}/categories/{类别}/resources/{资源}`，规划中）
+- 接口面与数据模型：[云 API](../api-references/provider.md)（基址、鉴权与角色矩阵、错误码、租户、项目、类别、资源、结构清单 `/metadata*`、产品入口 `/products*`）
 - 命令行用法：[命令行参考](../api-references/cli.md)
 - 桶与部署：`manifests/terraform/provider.tf`、`.github/workflows/deploy-provider.yml`

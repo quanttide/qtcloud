@@ -17,20 +17,31 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 ## 3. 鉴权
 
-请求头：`Authorization: Bearer <token>`。
+请求头：`Authorization: Bearer <token>`。任何凭据均不接受 URL 查询参数传递。
 
-角色：
+公开读接口（`GET /healthz`、`GET /products`、`GET /products/{product}` 及对应 `OPTIONS` 预检）无需鉴权。其余接口按凭据类型鉴权：
 
-- `admin`：租户管理员，可管理租户下的项目、类别与资源；
-- `owner`：租户所有者，权限同 `admin`；
-- `member`：租户成员，可读写已启用类别下的资源；
-- `agent`：绑定到单个项目的 agent 凭据，仅可读写该项目下的资源；
-- 管理口令：平台级管理凭据，用于结构清单、产品入口、项目与类别管理及跨租户操作。
+- 管理口令（`QTCLOUD_ADMIN_TOKEN`）：平台级管理凭据，用于结构清单、产品入口写面、项目与类别管理及跨租户操作；租户级接口必须携带 `X-Qtcloud-Tenant`；
+- 身份云 JWT（`qtcloud-auth` 签发的 RS256 JWT）：在 provider 进程内本地验签，取 `sub` 查桶内 `tenants/<租户>.json` 判定角色；
+- 本地验签仅校验签名、`exp`/`nbf` 及可选 `iss`/`aud`，不调 `/userinfo`，不认不透明令牌；
+- 项目级 `agent` 凭据（`qtpt_*`）：绑定到单个项目，仅可读写该项目下的类别与资源，越项目或访问管理面、结构清单、产品写面一律返回 `403`。
+
+角色权限矩阵：
+
+| **操作** | **管理口令** | **admin / owner** | **member** | **agent** |
+|:---------|:-------------|:------------------|:-----------|:----------|
+| 结构清单（`/metadata*`）与产品写面（`PUT/DELETE /products*`） | 允许 | 403 | 403 | 403 |
+| 列出租户（`GET /tenants`） | 全部租户 | 所属租户 | 所属租户 | 绑定租户 |
+| 项目与类别管理（`POST/PATCH/DELETE /projects*`、`PUT/DELETE .../categories/*`） | 允许 | 允许 | 403 | 403 |
+| 项目凭据管理（`/projects/{project}/tokens*`） | 允许 | 允许 | 403 | 403 |
+| 读项目与类别（`GET /projects*`、`GET .../categories*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
+| 资源读写删（`GET/PUT/DELETE .../resources*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 
 租户选择使用请求头 `X-Qtcloud-Tenant: <租户名>`：
 
-- 凭据对应多个租户时必须携带，否则返回 `400 tenant_required`；
-- 管理口令请求必须携带。
+- 身份云 JWT 仅归属单个租户时可省略该头；归属多个租户且未携带时返回 `400 tenant_required`；携带无权租户时返回 `403 forbidden`；
+- 管理口令请求必须携带该头，缺失时返回 `400 tenant_required`；
+- `agent` 凭据默认使用绑定租户，若携带不匹配的租户头返回 `403 forbidden`。
 
 ## 4. 错误码
 
@@ -47,24 +58,27 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 | **HTTP** | **code** | **场景** |
 |:---------|:---------|:--------|
-| 400 | `invalid_request` | 参数或请求体校验不通过（如名称不合法） |
+| 400 | `invalid_request` | 参数或请求体校验不通过（如名称不合法、JSON 格式错、非法 `limit`/`cursor`） |
 | 400 | `tenant_required` | 凭据对应多个租户或使用管理口令时未携带 `X-Qtcloud-Tenant` |
-| 400 | `category_unknown` | 启用类别或创建项目时，类别不在结构清单词表内 |
-| 401 | — | 缺少凭据或凭据无效 |
-| 403 | — | 凭据有效但无对应操作权限 |
-| 404 | — | 路径不存在，或项目、类别、资源、产品不存在（含 `surface` 取值非法） |
+| 400 | `category_unknown` | 启用类别或创建、修改项目时，类别不在结构清单词表内 |
+| 401 | `unauthorized` | 缺少凭据、凭据无效、签名错误或管理口令未配置 |
+| 401 | `token_expired` | 身份云 JWT 或项目级 `agent` 凭据已过期 |
+| 403 | `forbidden` | 凭据有效但无对应操作权限、越租户、agent 越项目或非白名单 CORS 预检 |
+| 404 | `not_found` | 路径不存在，或项目、类别、资源、产品不存在（含 `surface` 取值非法） |
 | 409 | `conflict` | 资源状态冲突（项目已存在、删除非空项目未带 `force=1`、停用非空类别） |
 | 409 | `etag_mismatch` | 写入资源时 `If-Match` 与当前对象 ETag 不符 |
-| 412 | — | 结构清单不存在（应用清单时） |
-| 413 | — | 资源正文超过 1 MiB 且以 JSON 形态请求 |
-| 500 | — | 服务端或存储层错误 |
-| 502 | — | 上游身份服务不可用 |
+| 412 | `metadata_missing` | 结构清单不存在（应用清单或依赖清单的写接口） |
+| 413 | `payload_too_large` | 资源正文超过 1 MiB 且以 JSON 形态请求 |
+| 500 | `internal_error` | 服务端或存储层错误 |
+| 502 | `auth_upstream_unavailable` | JWKS 上游身份服务不可用 |
 
 ## 5. 租户
 
 ### 5.1 列出租户
 
 `GET /tenants`
+
+权限：管理口令、身份云 JWT、`agent` 凭据。
 
 响应 `200`：
 
@@ -76,15 +90,21 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 }
 ```
 
+管理口令返回桶内 `tenants/` 已登记的全部租户（角色为 `admin`）；身份云 JWT 返回当前 `sub` 所属的租户与角色；`agent` 凭据返回绑定租户（角色为 `agent`）。
+
 ## 6. 项目
+
+项目元数据落桶键为 `projects/<租户>/<项目>.json`。
 
 ### 6.1 列出项目
 
 `GET /projects`
 
+权限：`member`、`admin`、`owner`、管理口令。
+
 查询参数：
 
-- `withCounts`：可选，传 `1` 时统计并返回 `resources` 与 `updatedAt`；未设置时不返回这两个字段。
+- `withCounts`：可选，传 `1` 时统计并返回 `resources`、`updatedAt` 与 `counted`；未设置时不返回这三个字段。计数上限为 `10000`，未超返回 `counted: true`，超过上限返回 `counted: false`（计数停在 `10000`）。
 
 响应 `200`：
 
@@ -98,7 +118,9 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
       "description": "示例项目的工作记录",
       "categories": ["journal", "profile"],
       "createdAt": "2026-11-02T10:00:00+08:00",
-      "updatedAt": "2026-12-17T14:55:00+08:00"
+      "resources": 108,
+      "updatedAt": "2026-12-17T14:55:00+08:00",
+      "counted": true
     }
   ]
 }
@@ -121,13 +143,17 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 }
 ```
 
+字段约定：`name` 必填且须匹配 `^[a-z0-9][a-z0-9-]*$`；`title` 缺省回退 `name`；`description` 缺省为空串；`categories` 缺省为空数组，非空时每项须在结构清单词表内。
+
 响应 `201`：`Project` 对象。
 
-错误：`400` 名称不合法或类别不在词表内；`409 conflict` 项目已存在。
+错误：`400 invalid_request` 名称不合法；`400 category_unknown` 类别不在词表内；`409 conflict` 项目已存在；`412 metadata_missing` 结构清单不存在。
 
 ### 6.3 获取项目
 
 `GET /projects/{project}`
+
+权限：`member`、`admin`、`owner`、管理口令、绑定该项目的 `agent`。
 
 路径参数：`project` 为项目标识。
 
@@ -135,7 +161,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 响应 `200`：`Project` 对象。
 
-错误：`404`。
+错误：`404 not_found`。
 
 ### 6.4 修改项目
 
@@ -143,11 +169,11 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 权限：`admin`、`owner`、管理口令。
 
-请求体：只传需要修改的字段（`title`、`description`、`categories`），`name` 不能修改。
+请求体：只传需要修改的字段（`title`、`description`、`categories`），`name` 不能修改。移除仍有资源的类别时返回 `409 conflict`。
 
 响应 `200`：更新后的 `Project` 对象。
 
-错误：`400` 类别不在词表内或字段不合法；`404`。
+错误：`400 invalid_request` 字段不合法或尝试修改 `name`；`400 category_unknown` 类别不在词表内；`404 not_found`；`409 conflict` 移除非空类别。
 
 ### 6.5 删除项目
 
@@ -155,13 +181,13 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 权限：`admin`、`owner`、管理口令。
 
-查询参数：`force`，传 `1` 时强制删除非空项目。
+查询参数：`force`，传 `1` 时强制删除非空项目（同时清理项目内容与项目凭据）。
 
 说明：项目非空且未带 `force=1` 时返回 `409 conflict`。
 
 响应：`204`。
 
-错误：`404`；`409 conflict`。
+错误：`404 not_found`；`409 conflict`。
 
 ## 7. 类别
 
@@ -170,6 +196,8 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 ### 7.1 列出项目内的类别
 
 `GET /projects/{project}/categories`
+
+权限：`member`、`admin`、`owner`、管理口令、绑定该项目的 `agent`。
 
 查询参数：`withCounts`，同 6.1。
 
@@ -183,23 +211,26 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
       "name": "journal",
       "title": "日志",
       "resources": 108,
-      "updatedAt": "2026-12-17T14:55:00+08:00"
+      "updatedAt": "2026-12-17T14:55:00+08:00",
+      "counted": true
     }
   ]
 }
 ```
 
-错误：`404` 项目不存在。
+错误：`404 not_found` 项目不存在。
 
 ### 7.2 获取类别
 
 `GET /projects/{project}/categories/{category}`
 
+权限：同 7.1。
+
 查询参数：`withCounts`，同 7.1。
 
 响应 `200`：`Category` 对象。
 
-错误：`404` 项目不存在，或该项目未启用该类别。
+错误：`404 not_found` 项目不存在，或该项目未启用该类别。
 
 ### 7.3 在项目内启用类别
 
@@ -213,7 +244,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 响应 `200`：`Category` 对象。
 
-错误：`400 category_unknown`；`404` 项目不存在。
+错误：`400 category_unknown`；`404 not_found` 项目不存在；`412 metadata_missing`。
 
 ### 7.4 在项目内停用类别
 
@@ -225,7 +256,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 响应：`204`。
 
-错误：`404`；`409 conflict`。
+错误：`404 not_found`；`409 conflict`。
 
 ## 8. 资源
 
@@ -235,10 +266,12 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 `GET /projects/{project}/categories/{category}/resources`
 
+权限：`member`、`admin`、`owner`、管理口令、绑定该项目的 `agent`。
+
 查询参数：
 
 - `prefix`：可选，按资源名前缀过滤；
-- `limit`：可选，单页条数上限；
+- `limit`：可选，单页条数上限，默认 `100`，最大 `1000`（超过 `1000` 按 `1000` 截断，非正整数返回 `400 invalid_request`）；
 - `cursor`：可选，上一页返回的 `nextCursor`。
 
 响应 `200`：
@@ -261,15 +294,17 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 `nextCursor` 为空表示最后一页。
 
-错误：`404`。
+错误：`400 invalid_request`；`404 not_found`。
 
 ### 8.2 获取资源
 
 `GET /projects/{project}/categories/{category}/resources/{resource}`
 
+权限：同 8.1。
+
 路径参数：`project`、`category`、`resource`。
 
-查询参数：`raw`，传 `1` 时直接返回资源原文（`Content-Type: text/markdown; charset=utf-8`）。
+查询参数：`raw`，传 `1` 或请求头带 `Accept: text/markdown`（未显式传 `raw=0`）时直接返回资源原文（`Content-Type: text/markdown; charset=utf-8`）。
 
 响应 `200`（JSON 形态）：
 
@@ -284,9 +319,9 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 }
 ```
 
-约束：正文超过 1 MiB 时，JSON 形态返回 `413`，只能使用 `raw=1`。
+约束：正文超过 1 MiB 时，JSON 形态返回 `413 payload_too_large`，只能使用 `raw=1` 或 `Accept: text/markdown`。
 
-错误：`404`；`413`。
+错误：`404 not_found`；`413 payload_too_large`。
 
 ### 8.3 写入资源
 
@@ -301,7 +336,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 请求体：正文本身。
 
-说明：整份覆盖。对象不存在时新建。项目或类别未启用时返回 `404`。
+说明：整份覆盖。对象不存在时新建。项目或类别未启用时返回 `404 not_found`。
 
 响应 `200`：
 
@@ -314,7 +349,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 }
 ```
 
-错误：`404`；`409 etag_mismatch`。
+错误：`400 invalid_request`；`404 not_found`；`409 etag_mismatch`；`413 payload_too_large`。
 
 ### 8.4 删除资源
 
@@ -325,6 +360,18 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 响应：`204`。
 
 说明：幂等，资源不存在也返回 `204`。
+
+### 8.5 项目级 agent 凭据管理
+
+凭据落桶键为 `projects/<租户>/<项目>.tokens.json`（仅存 SHA-256 哈希，不存明文）。权限均为 `admin`、`owner`、管理口令。
+
+| **方法** | **路径** | **请求与响应** |
+|:---------|:---------|:---------------|
+| POST | `/projects/{project}/tokens` | 请求体可选 `name` 与 `expiresIn`/`expiresAt`；响应 `201` 返回含明文 `token`（`qtpt_*`）的对象，仅返回一次 |
+| GET | `/projects/{project}/tokens` | 响应 `200` 返回脱敏列表（仅含 `id`、`name`、`createdAt`、`expiresAt`，不含明文与哈希） |
+| DELETE | `/projects/{project}/tokens/{tokenId}` | 吊销指定凭据（幂等），响应 `204` |
+
+错误：`400 invalid_request`；`403 forbidden`；`404 not_found`。
 
 ## 9. 结构清单
 
@@ -340,7 +387,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 {
   "schema": "qtcloud.tenancy/1",
   "bucket": "qtcloud-provider",
-  "path_rule": "<租户>/<项目>/<类别>/<资源>",
+  "path_rule": "<租户>/<项目>/<类别>",
   "levels": [
     { "level": 1, "unit": "租户", "meaning": "隔离单位" },
     { "level": 2, "unit": "项目", "meaning": "租户内的项目" },
@@ -352,7 +399,10 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
     { "name": "roadmap", "title": "路线", "description": "规划与路线图" }
   ],
   "collections": [
-    { "name": "products", "keys": "products/<id>.json", "tenant": null }
+    { "name": "products", "keys": "products/<id>.json", "tenant": null },
+    { "name": "projects", "keys": "projects/<租户>/<项目>.json", "tenant": null },
+    { "name": "tenants", "keys": "tenants/<租户>.json", "tenant": null },
+    { "name": "audit", "keys": "audit/<YYYY-MM-DD>/<ulid>.json", "tenant": null }
   ]
 }
 ```
@@ -385,7 +435,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 校验规则：
 
 - `schema` 必须为 `qtcloud.tenancy/1`；
-- `bucket` 必须与当前桶一致；
+- `bucket` 必须与当前桶一致（`file` 驱动下不能为空）；
 - `path_rule` 段数必须等于 `levels` 条数；
 - `levels[].level` 必须为从 1 开始的连续整数；
 - 名称只能包含小写字母、数字和连字符；
@@ -400,7 +450,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 权限：管理口令。
 
-说明：为每个已启用类别的项目补齐缺失的目录对象。只增不删，幂等。
+说明：为每个已启用类别的项目与登记集合补齐缺失的目录对象。只增不删，幂等。
 
 响应 `200`：
 
@@ -412,7 +462,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 }
 ```
 
-错误：`412` 结构清单不存在。
+错误：`412 metadata_missing` 结构清单不存在。
 
 ## 10. 产品入口
 
@@ -422,7 +472,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 `GET /products`
 
-查询参数：`surface`，取 `lite`、`studio` 或 `site`。
+查询参数：`surface`，取 `lite`、`studio` 或 `site`（省略或取值非法均返回 `404 not_found`）。
 
 响应 `200`：
 
@@ -440,15 +490,17 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 结果按 `order` 升序排列。
 
-错误：`404` `surface` 取值非法。
+错误：`404 not_found` `surface` 缺失或取值非法。
 
 ### 10.2 获取产品
 
 `GET /products/{product}`
 
+说明：store 无记录时回退内嵌种子清单；store 报错时返回 `500`。
+
 响应 `200`：`Product` 对象。
 
-错误：`404`。
+错误：`404 not_found`。
 
 ### 10.3 创建或更新产品
 
@@ -477,9 +529,11 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 校验规则：
 
 - `id` 必填，不能含 `/`，必须与路径一致；
+- `name` 与 `surfaces` 必填且非空；
 - `surfaces` 的键只能是 `lite`、`studio`、`site`；
 - `status` 只能为 `live` 或 `planned`；
-- `status` 为 `live` 时，`url` 必填且必须为 `https`。
+- `status` 为 `live` 时，`url` 必填且必须为 `https`；`status` 为 `planned` 时不得提供 `url`；
+- `description` 必填，`order` 必须为正整数。
 
 响应 `200`：`Product` 对象。
 
@@ -493,7 +547,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 响应 `200`：`Product` 对象。
 
-错误：`404` 产品不存在。
+错误：`400 invalid_request`；`404 not_found` 产品不存在。
 
 ### 10.5 下架单端入口
 
@@ -502,6 +556,8 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 权限：管理口令。
 
 响应：`204`。
+
+错误：`400 invalid_request`；`404 not_found`。
 
 ## 11. 数据模型
 
@@ -517,11 +573,13 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | **字段** | **类型** | **说明** |
 |:---------|:---------|:---------|
 | `name` | string | 项目标识，小写字母、数字与连字符，创建后不可修改 |
-| `title` | string | 项目显示名 |
-| `description` | string | 项目说明 |
+| `title` | string | 项目显示名，创建时缺省回退 `name` |
+| `description` | string | 项目说明，缺省为空串 |
 | `categories` | array | 该项目已启用的类别名列表 |
 | `createdAt` | string | 创建时间（ISO 8601） |
+| `resources` | number | 资源总数，仅在 `withCounts=1` 时返回 |
 | `updatedAt` | string | 最近更新时间，仅在 `withCounts=1` 时返回 |
+| `counted` | boolean | 是否未超 10000 计数上限，仅在 `withCounts=1` 时返回 |
 
 ### Category
 
@@ -531,6 +589,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | `title` | string | 类别显示名，来自结构清单词表 |
 | `resources` | number | 资源数，仅在 `withCounts=1` 时返回 |
 | `updatedAt` | string | 最近更新时间，仅在 `withCounts=1` 时返回 |
+| `counted` | boolean | 是否未超 10000 计数上限，仅在 `withCounts=1` 时返回 |
 
 ### Resource
 
@@ -558,7 +617,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 |:---------|:---------|:---------|
 | `schema` | string | 清单格式版本，固定为 `qtcloud.tenancy/1` |
 | `bucket` | string | 目标桶名 |
-| `path_rule` | string | 桶内路径规则 |
+| `path_rule` | string | 桶内路径规则，段数须等于 `levels` 条数 |
 | `levels` | array | `Level` 数组 |
 | `categories` | array | `CategoryVocabulary` 数组 |
 | `collections` | array | `Collection` 数组 |
@@ -586,6 +645,10 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | `name` | string | 集合名称 |
 | `keys` | string | 对象键模板 |
 | `tenant` | string \| null | 归属租户，平台级集合为 `null` |
+| `kind` | string | 可选扩展字段，原样透传 |
+| `owner` | string | 可选扩展字段，原样透传 |
+| `note` | string | 可选扩展字段，原样透传 |
+| `status` | string | 可选扩展字段，原样透传 |
 
 ### Product
 
@@ -603,13 +666,8 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | `description` | string | 该端入口说明 |
 | `url` | string | 入口地址，`status` 为 `live` 时必填且须为 `https` |
 | `status` | string | 上线状态，`live` 或 `planned` |
-| `order` | number | 该端内展示顺序，升序 |
+| `order` | number | 该端内展示顺序，正整数，升序 |
 
 ## 12. 待确认
 
-- 基础信息：正式网关地址与路径前缀；
-- 鉴权与错误码：各角色（`admin` / `owner` / `member` / `agent`）的完整读写权限矩阵、agent 凭据形态，以及 `401` / `403` / `412` / `502` 的具体 `code` 枚举；
-- 项目接口：`POST /projects` 与 `PATCH /projects/{project}` 各字段的必填性与默认值，`withCounts=1` 超过计数上限时的响应约定；
-- 资源接口：`GET .../resources` 的 `limit` 默认值与上限、`raw=1` 是否同时支持 `Accept: text/markdown`；
-- 产品接口：`GET /products` 省略 `surface` 时的行为，以及 `GET /products/{product}` 是否保留种子回退；
-- 数据模型：各字段的必填性、可空性及 `Collection` 是否保留 `kind` / `owner` / `note` / `status` 等扩展字段。
+- 基础信息：正式网关地址与路径前缀。

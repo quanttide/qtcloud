@@ -8,30 +8,32 @@
 |:-----|:-----|:-----|:-----|
 | `qtcloud metadata show` | 打印桶内结构清单（期望状态） | `GET /metadata` | 后续 |
 | `qtcloud metadata check` | 清单与桶里实际前缀逐层比对，回差异 | `GET /metadata/check` | 后续 |
-| ~~`qtcloud metadata apply`~~ | 按清单补齐缺失的目录对象 | 端点已删 | **撤下** |
-| ~~`qtcloud metadata push --file <路径>`~~ | 把本地一份 `metadata.json` 写进桶根 | 端点已删 | **撤下** |
+| `qtcloud metadata apply` | 按清单补齐缺失的目录对象（只增不删） | `POST /metadata/apply` | 后续 |
+| `qtcloud metadata push --file <路径>` | 把本地一份 `metadata.json` 写进桶根 | `PUT /metadata` | 后续 |
 
 现有命令只有 `qtcloud skills list|install`（内置 skill 管理），本域与它并列，不嵌套、不改名。
 
-`apply` 与 `push` 撤下：它们对应的写接口随共享管理员口令一起删了（见 [云 API](provider.md)「凭据与权限」），改桶结构现在是手工动作——`ossutil cp` 换桶里的 `metadata.json`、`ossutil mkdir` 补缺的目录。这个域暂时只有两条只读命令。
+云 API 2.0 恢复了管理口令（`QTCLOUD_ADMIN_TOKEN`）保护的结构清单写面（见 [云 API](provider.md) 第 9 节），`apply` 与 `push` 对应端点已恢复，CLI 命令待后续接入。
 
-## 形态：只读
+## 形态：读写分离
 
-两条命令各看一件事，没有第三条：
+四条命令各做一件事：
 
 - `show` —— 期望状态长什么样
 - `check` —— 现在差在哪
+- `apply` —— 按清单补齐缺失目录对象（只增不删、幂等）
+- `push` —— 校验并更新桶根 `metadata.json`
 
-**没有写命令，因此也没有 `--yes` / `--force`**：改结构是人手改桶。多出来的前缀报在 `check` 里，删不删是人的决定。
+**没有删除命令，因此也没有 `--yes` / `--force`**：多出来的前缀报在 `check` 里，删不删是人的决定。
 
 ## 通用约定
 
 | 项 | 说明 |
 |:---|:-----|
 | 基址 | `QTCLOUD_API_BASE`，缺省 `https://api.quanttide.com/qtcloud`（未接网关时本地 `http://127.0.0.1:8080`） |
-| 口令 | 不需要：两条命令都打不鉴权的读端点 |
+| 口令 | 需携带 `Authorization: Bearer <QTCLOUD_ADMIN_TOKEN>`（见 [云 API](provider.md) 第 9 节） |
 | `--json` | 原样打印服务端 JSON（脚本用）；缺省是人读的三段输出 |
-| 目录对象 | OSS 没有真目录，命令里说的「目录」都是指以 `/` 结尾的 0 字节对象 |
+| 目录对象 | OSS 没有真目录，命令里说的“目录”都是指以 `/` 结尾的 0 字节对象 |
 
 ## 退出码
 
@@ -62,9 +64,9 @@
 
 ## 不做什么
 
-- **不写桶**：不建桶、不传清单、不补目录、不删前缀、不改权限。桶在 terraform 里（`manifests/terraform/provider.tf`），桶内目录由 `ossutil` 补，权限按租户另授。CLI 都不碰。
-- **不提供「新建租户」「新建类别」这类单独命令**：加一个租户就是改清单一次（手改桶），再 `check`。单独立命令会让结构出现第二处正本。
-- **不把清单内容编进 CLI**：`show` 永远读服务端，不在本地留副本。
+不写桶：不建桶、不传清单、不删前缀、不改权限。桶在 terraform 里（`manifests/terraform/provider.tf`），桶内目录由 `POST /metadata/apply` 或 `ossutil` 补，权限按租户另授，CLI 不碰这些基础设施动作。
+
+不提供“新建租户”“新建类别”这类单独命令：加一个租户就是改清单一次，再 `check`。单独立命令会让结构出现第二处正本。也不把清单内容编进 CLI：`show` 永远读服务端，不在本地留副本。
 
 ## 与历史命令的关系
 
