@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-17
+
 ### Added
 
 - 结构清单管理面（桶根 `metadata.json`）：`GET /metadata` 回本体（缺对象 404）、`GET /metadata/check` 比对期望与实际前缀回 `{ok, missing, unexpected, checked}`、`PUT /metadata` 换清单（六条校验，任一不过 400 且不落库）、`POST /metadata/apply` 按清单补目录对象（只增不删、幂等，缺清单回 412）
