@@ -3,6 +3,7 @@ package config
 
 import (
 	"os"
+	"strings"
 
 	"github.com/quanttide/qtcloud-provider/internal/store"
 )
@@ -30,6 +31,15 @@ func Load() *Config {
 			AccessKeySecret: getEnv("QTCLOUD_OSS_ACCESS_KEY_SECRET", ""),
 		},
 	}
+}
+
+// BucketName 回当前桶名：oss 驱动下 Store.Path 就是桶名，file 驱动没有桶名（回空串）。
+// 结构清单里的 bucket 字段拿它校验——清单写的是哪个桶，就得是当前这个。
+func (c *Config) BucketName() string {
+	if strings.EqualFold(c.Store.Driver, "oss") {
+		return c.Store.Path
+	}
+	return ""
 }
 
 // defaultStorePath 按驱动给路径默认值：file 驱动默认本地 data 目录，

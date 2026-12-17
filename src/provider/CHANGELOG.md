@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- 结构清单管理面（桶根 `metadata.json`）：`GET /metadata` 回本体（缺对象 404）、`GET /metadata/check` 比对期望与实际前缀回 `{ok, missing, unexpected, checked}`、`PUT /metadata` 换清单（六条校验，任一不过 400 且不落库）、`POST /metadata/apply` 按清单补目录对象（只增不删、幂等，缺清单回 412）
+  - 期望前缀来自两处：`contents` 的租户 / 项目 / 类别，以及 `collections` 登记的集合前缀（`products/<产品id>.json` → `products/`）
+- 租户内容读面 `projects` 组：`GET /projects`、`/projects/{项目}`、`.../categories`、`.../categories/{类别}`、`.../resources`（`prefix` / `limit` / `cursor` 游标翻页）、`.../resources/{资源}`（JSON 内联正文，>1 MiB 不内联，`?raw=1` 或 `Accept: text/markdown` 原样回）
+  - 计数按需：`resources` / `updatedAt` 只在 `?withCounts=1` 时算，上限 10000，超了回 `counted: false`
+  - 过渡期凭据：读面临时认 `QTCLOUD_ADMIN_TOKEN`，响应头带 `X-Qtcloud-Auth-Mode: token-preview`；缺凭据 401，缺 `X-Qtcloud-Tenant` 400，所有响应 `Cache-Control: private, no-store`
+- `store` 增加对象面：`GetObject` / `PutObject` / `ListObjects(prefix, delimiter)` 双驱动同接口；file 驱动的目录按「以 `/` 结尾的 0 字节对象」上报，与对象存储对齐
+
 ## [0.1.0-alpha.2] - 2026-12-17
 
 ### Added

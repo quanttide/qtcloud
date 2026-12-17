@@ -392,13 +392,15 @@ projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里
 
 `ok` 为 `true` 时 `missing` 与 `unexpected` 都是空数组；`checked` 是比过的前缀数（排查时看它有没有把整棵树都走完）。
 
+期望前缀来自两处：`contents` 里出现过的租户 / 项目 / 类别，以及 `collections` 登记的集合前缀（`products/<产品id>.json` → `products/`）——后者不登记就会被自己的集合报成 `unexpected`。
+
 ### Metadata
 
 | 字段 | 类型 | 必填 | 说明 |
 |:-----|:-----|:----:|:-----|
 | `schema` | string | 是 | 清单格式版本，当前只认 `qtcloud.tenancy/1` |
 | `bucket` | string | 是 | 这份清单描述的桶名，与当前命中 provider 的桶一致 |
-| `path_rule` | string | 是 | 给人看的路径形状，段数须与 `levels` 的条数相等 |
+| `path_rule` | string | 是 | 给人看的路径形状，段数等于 `levels` 条数或 `levels` 条数 + 1（末段写文件名） |
 | `levels` | array | 是 | 逐层的 `level` / `unit` / `meaning`，决定前缀按几层解析 |
 | `collections` | array | 否 | **不属于三级结构的平台级集合**登记：`name` / `keys` / `tenant`（为 `null`）/ `owner` / `note` / `status`；`products` 就登记在这里 |
 | `contents` | object | 否 | **写入白名单**，按 租户 → 项目 → 类别 嵌套；同时是现状投影（`missing` 按它算，`apply` 按它补目录对象） |
@@ -416,7 +418,7 @@ projects 组的调用方是各端位与 agent：主站桶 `qtcloud-provider` 里
 
 写接口，鉴权与 `/products` 的写接口同一条（`Authorization: Bearer <QTCLOUD_ADMIN_TOKEN>`）。请求体就是新的清单本体，整份覆盖桶根对象。
 
-校验不通过回 400 且不落库：`schema` 不是 `qtcloud.tenancy/1`；`bucket` 与当前桶不一致；`path_rule` 的段数与 `levels` 条数不等；`levels` 的 `level` 不是从 1 起的连续整数；`contents` 里的名字不是小写字母、数字与连字符；`collections` 的 `name` 不合字符集或 `keys` 不以 `<name>/` 开头。
+校验不通过回 400 且不落库：`schema` 不是 `qtcloud.tenancy/1`；`bucket` 与当前桶不一致；`path_rule` 的段数既不是 `levels` 条数也不是 `levels` 条数 + 1；`levels` 的 `level` 不是从 1 起的连续整数；`contents` 里的名字不是小写字母、数字与连字符；`collections` 的 `name` 不合字符集或 `keys` 不以 `<name>/` 开头。
 
 ### POST /metadata/apply
 
