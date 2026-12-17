@@ -1,7 +1,7 @@
 # provider ROADMAP
 
 qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.0-alpha.4`：`/healthz`、products 组（读）、结构清单读面（`/metadata`、`/metadata/check`）。
-接口面与数据模型以 [云 API](../../docs/api-references/provider/index.md) 为准，决策以 [provider 决策](../../docs/dev-guide/provider.md) 为准。
+接口面与数据模型以 [云 API](../../docs/api-references/provider.md)（v2.0）为准，决策以 [provider 决策](../../docs/dev-guide/provider.md) 为准（v2.0 落地时同步更新）。
 
 ## 0.1.0-alpha.4：删掉共享管理员口令那组接口
 
@@ -20,35 +20,46 @@ qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.0-alpha.4`：`/he
 保留没动：`GET /products`（三端投影 + 种子兜底）、`GET /products/{产品}`、`GET /metadata`、
 `GET /metadata/check`（期望前缀含 `contents` 与 `collections`）。projects 读面的代码随口令门一起移除，在 `0.1.0-alpha.3`（`fae84e2`）里可取回。
 
-## 下一版：身份接线与写面
+## 0.1.0-alpha.5：对齐云 API 2.0——数据面与管理口令闭环
+
+云 API 2.0 把结构模型从静态 `contents` 白名单升级为「全局 `categories` 词表 + 项目/类别生命周期 + 资源读写 + 产品写面」，并恢复管理口令作为平台级管理凭据。
+alpha.5 先把整套 v2.0 数据面与管理口令闭环立稳（完全离线可测），身份云接线与项目级 `agent` 凭据留到 alpha.6，避免外部身份依赖阻塞核心数据模型落地。
 
 ### 做
 
 | 项 | 对应文档 | 验收 |
 |:---|:---------|:-----|
-| 身份接线 | 云 API index「认证与租户」 | `Authorization` 原样交 `GET /userinfo`（不缓存、不验签）；四类失败映射 401 三码 + 502；`sub` 查 `tenants` 定归属与角色；`X-Qtcloud-Tenant` 三态（唯一 / 未指定 400 / 越权 403） |
-| projects 组随身份放行 | 云 API projects.md | 读面代码从 `fae84e2` 取回，接上凭据后按租户判归属；越租户 403 |
-| 项目令牌 | 云 API projects.md「项目令牌管理」 | `qtpt_*` 只读写自己项目；`POST/GET/DELETE /projects/{项目}/tokens`；碰桶结构 403 `project_forbidden` |
-| resources 写面 | 云 API projects.md「写入规则」 | 请求体只 `text/markdown`；整份覆盖 + `If-Match`（409 `etag_mismatch`）、`DELETE` 幂等；写前按 `contents` 判项目与类别（400 `project_unknown` / `category_unknown`） |
-| 审计落对象 | provider 决策（docs/dev-guide/provider.md） | 跨租户写与令牌写各落 `audit/<YYYY-MM-DD>/<ulid>.json`，`collections` 里登记 `audit` |
+| 统一错误体与管理口令鉴权 | 云 API 第 3、4 节 | 错误体改为 `{"error":{"code","message"}}`；恢复 `QTCLOUD_ADMIN_TOKEN`（常量时间比对，未配回 `401`）；管理口令必带 `X-Qtcloud-Tenant`（缺回 `400 tenant_required`）；公开读保持无鉴权 |
+| 存储层补齐 | — | `internal/store` 增 `StatObject`、`PutObjectIfMatch`（`oss` 走 `oss.IfMatch`，`file` 算确定性 ETag 加锁比对，冲突回 `ErrETagMismatch`）与 `DeletePrefix`；定死项目元数据落桶键 |
+| 结构清单 v2.0 | 云 API 第 9 节 | `Metadata` 从 `contents` 切为 `categories` 词表；`GET /metadata`、`GET /metadata/check`（按已启用类别项目 + `collections` 推导）、`PUT /metadata`（7 条校验）、`POST /metadata/apply`（幂等，缺清单 `412`） |
+| 项目管理面 | 云 API 第 6 节 | `GET /projects`（`withCounts`）、`POST /projects`（`201`，校验名称与初始类别，重名 `409 conflict`）、`GET /projects/{project}`、`PATCH /projects/{project}`（`name` 不可改）、`DELETE /projects/{project}`（非空未带 `force=1` 回 `409 conflict`） |
+| 类别启停面 | 云 API 第 7 节 | `GET /projects/{project}/categories`、`GET /projects/{project}/categories/{category}`、`PUT .../categories/{category}`（校验词表 + 建目录 + 幂等，不在词表 `400 category_unknown`）、`DELETE`（有资源 `409 conflict`） |
+| 资源读写面 | 云 API 第 8 节 | 响应带 `Cache-Control: private, no-store`；`GET .../resources`（`prefix`/`limit`/`cursor` 回 `nextCursor`）；`GET .../{resource}`（JSON > 1 MiB 回 `413`，`raw=1` 回 `text/markdown`）；`PUT`（`If-Match` 冲突 `409 etag_mismatch`，未启用回 `404`）；`DELETE`（幂等 `204`） |
+| 产品入口写面恢复 | 云 API 第 10 节 | 保留 `GET /products`、`GET /products/{product}`（含 CORS 与 `Cache-Control: public, max-age=60`）；恢复 `PUT /products/{product}`、`PUT/DELETE /products/{product}/surfaces/{surface}`（管理口令保护，按 2.0 校验） |
+| 文档同步 | — | 同步更新 `docs/dev-guide/provider.md`、`src/provider/README.md`、`docs/myst.yml` 与 `docs/index.md` 中指向旧版拆分页的断链与 v1.0 决策 |
 
-### 不做
+### 实现时顺手定死并回写云 API 的口径
 
-- products 写接口不复活（桶里手写就是正本），改桶结构的接口也不复活
-- 三端接入 products 属各自 scope；计数索引等日志量把 `?withCounts=1` 拖慢再说
+- `401` / `403` / `412` / `502` 的具体 `code` 枚举（如 `unauthorized` / `forbidden` / `metadata_missing` / `auth_upstream_unavailable`）；
+- `POST /projects` 与 `PATCH /projects/{project}` 的字段必填性与默认值，以及 `withCounts=1` 超过计数上限（10000）时的响应约定；
+- `GET .../resources` 的 `limit` 默认值（100）与上限（1000），以及 `raw=1` 是否同时认 `Accept: text/markdown`；
+- `GET /products` 省略 `surface` 保持 `404`，`GET /products/{product}` 保留种子回退，`Collection` 保留可选扩展字段透传。
+
+### 不做（留给 alpha.6 及以后）
+
+身份云接线（`qtcloud-auth` 的 `GET /userinfo`、`GET /tenants`、`tenants` 集合与 `admin` / `owner` / `member` 角色判定）、项目级 `agent` 凭据签发与校验、审计落对象（`audit/<YYYY-MM-DD>/<ulid>.json`，alpha.5 写操作先打结构化 `slog`）均留到 alpha.6。三端（lite / studio / site）接入 products 属各自 scope，不在 provider scope；写入时维护的计数索引等日志量把 `?withCounts=1` 拖慢再说。
 
 ### 约束
 
-- 结构清单的语义仍是**写按清单，读按桶**：读不设白名单，清单漏登记不影响读
-- 过渡期凭据（`QTCLOUD_PROJECT_TOKEN` + `QTCLOUD_PROJECT_SCOPE`）只在身份接线完成前用，一个进程一个项目
-- 验收离线可跑：`file` 驱动造夹具 + 对真桶跑 `check`
+- 结构清单语义对齐 v2.0：类别名必须来自 `metadata.json` 的 `categories` 词表，项目内启用后才能写资源；读按桶里实情，写按已启用状态；
+- 验收离线可跑：`file` 驱动造夹具覆盖全部读写与冲突分支（`409 conflict`、`409 etag_mismatch`、`412`、`413`、`400 category_unknown`、`400 tenant_required`），并对真桶跑一次 `GET /metadata/check`。
 
 ## 验证
 
 ```bash
 cd src/provider && go build ./... && go vet ./... && go test ./...
+pytest -v
 qtcloud-devops release audit --scope provider
 ```
 
-线上验收：`GET /metadata` 回桶内清单、`GET /metadata/check` 回 `missing` / `unexpected`、`GET /products?surface=lite` 200、
-`PUT /products/demo` 应为 405（端点已删，不再是 401）。
+线上验收（`provider/v0.1.0-alpha.5` 之后）：无凭据打 `/projects` 回 `401`；带管理口令与 `X-Qtcloud-Tenant` 走通「`PUT /metadata` → `POST /projects` → `PUT .../categories/{category}` → `PUT/GET/DELETE .../resources/{resource}` → `GET /metadata/check`」全链路；`GET /products?surface=lite` 保持 `200`。
