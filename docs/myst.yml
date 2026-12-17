@@ -14,9 +14,11 @@ project:
     - title: 开发者指南
       children:
         - file: dev-guide/index.md
+        - file: dev-guide/provider.md
     - title: API参考
       children:
         - file: api-references/provider.md
+        - file: api-references/cli.md
 site:
   template: book-theme
   options:
