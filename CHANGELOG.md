@@ -11,12 +11,14 @@
 - 文档站上线：`docs/` 按 qtconsult 体例成站（介绍、用户指南、API参考、开发者指南），`docs/*` tag 构建 MyST 站并上传 OSS、刷新 CDN，入口 <https://docs.cloud.quanttide.com>（首版 docs/v0.1.0-alpha.1）
 
 - **量潮云 Lite 功能列表加入身份云 Lite（第十个入口，排最前）**：账号是进任何云的入口，落在 `lite.auth.cloud.quanttide.com`，版本 0.1.0-alpha.8
+- **量潮云 Studio 升级为多工作空间管理控制台**：以 Tenant 为第一层组织单位，落地选择、总览、管理系统、成员管理与设置页面（0.1.0-alpha.3，本地 Mock 数据，见 `src/studio/CHANGELOG.md`）
 - **量潮云 Studio 从空壳变成入口列表，首项为身份云管理后台**：点开新标签进 `studio.auth.cloud.quanttide.com`，版本 0.1.0-alpha.2
 - **`cowork.cloud.quanttide.com` 全仓撤除**：该域名在 CDN 与 DNS 里都不存在；Site 的工作台卡改「规划中」不挂链接（0.1.4）
 - **工作台域名定为 `studio.cloud.quanttide.com` 并上线**：CDN 新增域名回源 `qtcloud-studio` 桶、acme.sh DNS-01 单域名证书、DNS CNAME；工作流恢复 `CDN_DOMAIN` 与刷新步骤
 
 ### Changed
 
+- Studio `0.1.0-alpha.3` 文档与门户文案同步：拆分页面参考与开发者设计，更新门户工作台卡描述与上架指南
 - 云 API 文档拆分重写：`docs/api-references/provider.md` 拆为 `provider/`（index、products、projects）三页，按标准 API 参考体例编写（端点、参数、请求/响应、数据模型、错误码），示例全部改用合成数据，不再含实现状态与开发细节；原文件从 git 历史移除
 - 定位明文：职能执行仓（execute / connect）——README 与 AGENTS 补定位节；journal / profile 禁止移入本仓（住主仓库 `data/` 数据层）
 

@@ -1,6 +1,6 @@
 # qtcloud-site
 
-量潮云门户网站，基于 React + TypeScript + Vite 构建。承载 cloud.quanttide.com 主域：产品理念、产品矩阵（各云上线状态）与工作台入口。门户职责自 Studio 迁入，Studio 专注 CoWork 工作台形态。
+量潮云门户网站，基于 React + TypeScript + Vite 构建。承载 cloud.quanttide.com 主域：产品理念、产品矩阵（各云上线状态）与工作台入口。门户职责自 Studio 迁入，Studio 专注以工作空间为中心的多工作空间管理控制台。
 
 ## 开发
 

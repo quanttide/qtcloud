@@ -51,7 +51,7 @@ const clouds: {
 
 const workspace = {
   name: '量潮云工作台',
-  description: 'Cowork 形态：自然语言派活，各云作为领域专家被任务调度，交付可验收成果',
+  description: '以工作空间为入口的云管理工作台：统一工作空间、权限与业务系统入口',
   url: 'https://studio.cloud.quanttide.com',
 }
 

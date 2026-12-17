@@ -1,6 +1,6 @@
 # studio ROADMAP
 
-qtcloud studio（`src/studio/`，Flutter Web）。当前版本 `0.1.0-alpha.2`：纯静态入口列表（首项为身份云管理后台）。
+qtcloud studio（`src/studio/`，Flutter Web）。当前版本 `0.1.0-alpha.3`：以 Tenant 为中心的多工作空间管理控制台（本地 Mock 数据，Provider 真实接口与登录态待接入）。
 页面描述以 [Studio 页面参考](../../docs/api-references/studio.md) 为准，开发者设计以 [Studio 开发者设计](../../docs/dev-guide/studio.md) 为准。
 
 ## 0.1.0-alpha.3：以 Tenant 为中心的多工作空间管理控制台（MVP）

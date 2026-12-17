@@ -1,14 +1,16 @@
 name: qtcloud_studio
-description: "量潮云工作台（入口列表）"
+description: "量潮云工作台（多工作空间管理控制台）"
 publish_to: 'none'
-version: 0.1.0-alpha.2
+version: 0.1.0-alpha.3
 
 environment:
-  sdk: ^3.11.5
+  sdk: ^3.12.0
 
 dependencies:
   flutter:
     sdk: flutter
+  go_router: ^18.2.0
+  http: ^1.6.0
   web: ^1.1.1
 
 dev_dependencies:
