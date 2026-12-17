@@ -45,7 +45,7 @@ quanttide-founder/hermes/journal/2026-12-17-session-3f6c64e6.md
 ## 配套决定（2026-12-17 评审后）
 
 - **`contents` 是写入白名单**，不只是现状说明：项目与类别都受它约束（缺则 400 `project_unknown` / `category_unknown`，不自动建）；白名单按路径判，每个项目一张自己的类别表，标准范畴名只是命名约定。一句话概括：**写按清单，读按桶**
-- **凭据分权**：结构（`metadata.json`）与产品集合只认管理员口令；租户内容是用户凭据或**项目令牌**（agent 用，只能读写自己项目）；身份接线前用 `QTCLOUD_PROJECT_TOKEN` + `QTCLOUD_PROJECT_SCOPE` 过渡。写日志的 agent 不该拿着能改整个桶结构定义的口令
+- **凭据分权，但不设共享口令**：结构（`metadata.json`）与产品集合没有写接口——它们由人手改桶，provider 只读；租户内容是用户凭据或**项目令牌**（agent 用，只能读写自己项目）；身份接线前用 `QTCLOUD_PROJECT_TOKEN` + `QTCLOUD_PROJECT_SCOPE` 过渡。一个环境变量的共享管理员口令试过并删了：它能改结构、改产品、跨租户写，等于把所有写权限压在一处，而写日志的 agent 恰恰不该拿着它
 - **审计有落点**：跨租户写、结构写、项目令牌写各落一条到平台级集合 `audit`（键 `audit/<YYYY-MM-DD>/<ulid>.json`，登记在 `collections`）；落成对象之前先打 `slog`
 - **管理员可跨租户写**（不是只读）：否则跨租户排障得找租户的人代劳；写必留审计
 - **计数按需**：`resources` / `updatedAt` 只有 `?withCounts=1` 才算（上限 10000，超了回 `counted: false`）——OSS 没有目录元信息，数一遍就是列一遍前缀

@@ -11,8 +11,6 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/store"
 )
 
-const testToken = "test-token"
-
 func newMux(t *testing.T) (*http.ServeMux, store.Store) {
 	t.Helper()
 	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
@@ -21,7 +19,7 @@ func newMux(t *testing.T) (*http.ServeMux, store.Store) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	mux := http.NewServeMux()
-	NewProducts(st, testToken).Register(mux)
+	NewProducts(st).Register(mux)
 	return mux, st
 }
 
@@ -146,146 +144,6 @@ func TestGetProduct(t *testing.T) {
 
 	if rec := serve(t, mux, "GET", "/products/nope", "", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("不存在的状态码 = %d", rec.Code)
-	}
-}
-
-// 写接口没口令一律 401，且不落库。
-func TestPutRequiresToken(t *testing.T) {
-	mux, st := newMux(t)
-	body := `{"id":"x","name":"X","surfaces":{"lite":{"description":"d","status":"live","url":"https://x.example.com/","order":1}}}`
-
-	for _, token := range []string{"", "wrong"} {
-		rec := serve(t, mux, "PUT", "/products/x", token, body)
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("token=%q 状态码 = %d", token, rec.Code)
-		}
-	}
-	raw, err := st.List(collection)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if string(raw) != "[]" {
-		t.Fatalf("未授权的写不该落库，List = %s", raw)
-	}
-}
-
-// 服务端没配 QTCLOUD_ADMIN_TOKEN 时写接口全部拒绝，宁可写不进去。
-func TestWriteWithoutConfiguredToken(t *testing.T) {
-	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
-	if err != nil {
-		t.Fatalf("store: %v", err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
-	mux := http.NewServeMux()
-	NewProducts(st, "").Register(mux)
-
-	body := `{"id":"x","name":"X","surfaces":{"lite":{"description":"d","status":"live","url":"https://x.example.com/","order":1}}}`
-	if rec := serve(t, mux, "PUT", "/products/x", testToken, body); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("未配口令时状态码 = %d", rec.Code)
-	}
-}
-
-// 校验不通过回 400，且一条都不落库。
-func TestPutRejectsInvalid(t *testing.T) {
-	mux, st := newMux(t)
-	valid := `{"description":"d","status":"live","url":"https://x.example.com/","order":1}`
-
-	cases := map[string]string{
-		"状态不在枚举内":      `{"id":"x","name":"X","surfaces":{"lite":{"description":"d","status":"soon","url":"https://x.example.com/","order":1}}}`,
-		"live 缺 url":   `{"id":"x","name":"X","surfaces":{"lite":{"description":"d","status":"live","order":1}}}`,
-		"url 不是 https": `{"id":"x","name":"X","surfaces":{"lite":{"description":"d","status":"live","url":"http://x.example.com/","order":1}}}`,
-		"id 与路径不一致":    `{"id":"y","name":"Y","surfaces":{"lite":` + valid + `}}`,
-		"缺 order":      `{"id":"x","name":"X","surfaces":{"lite":{"description":"d","status":"live","url":"https://x.example.com/"}}}`,
-		"端不在三端内":       `{"id":"x","name":"X","surfaces":{"mobile":` + valid + `}}`,
-		"缺 name":       `{"id":"x","surfaces":{"lite":` + valid + `}}`,
-		"请求体不是 JSON":   `{not json`,
-	}
-	for name, body := range cases {
-		rec := serve(t, mux, "PUT", "/products/x", testToken, body)
-		if rec.Code != http.StatusBadRequest {
-			t.Errorf("%s: 状态码 = %d, body=%s", name, rec.Code, rec.Body.String())
-		}
-	}
-	raw, err := st.List(collection)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if string(raw) != "[]" {
-		t.Fatalf("校验失败不该落库，List = %s", raw)
-	}
-}
-
-// 首次写入先把种子落库：只上架一个产品，其余产品不能凭空消失。
-func TestPutSeedsBeforeFirstWrite(t *testing.T) {
-	mux, st := newMux(t)
-	body := `{"id":"newcloud","name":"新云","surfaces":{"lite":{"description":"新云的手机端","url":"https://lite.new.cloud.quanttide.com/","status":"live","order":11}}}`
-
-	rec := serve(t, mux, "PUT", "/products/newcloud", testToken, body)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("状态码 = %d, body=%s", rec.Code, rec.Body.String())
-	}
-	var saved Product
-	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil {
-		t.Fatalf("响应不是产品记录: %v", err)
-	}
-	if saved.UpdatedAt == "" {
-		t.Error("写入后应回带 updatedAt")
-	}
-
-	lite := orderIDs(decodeEntries(t, serve(t, mux, "GET", "/products?surface=lite", "", "")))
-	if len(lite) != 11 || lite[10] != "newcloud" {
-		t.Fatalf("lite = %v", lite)
-	}
-	site := decodeEntries(t, serve(t, mux, "GET", "/products?surface=site", "", ""))
-	if len(site) != 11 {
-		t.Fatalf("site 条数 = %d，种子该还在", len(site))
-	}
-
-	raw, err := st.List(collection)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	var stored []Product
-	if err := json.Unmarshal(raw, &stored); err != nil {
-		t.Fatalf("store记录解析失败: %v", err)
-	}
-	if len(stored) != 18 {
-		t.Fatalf("store 里产品数 = %d, want 18（17 条种子 + 1 条新上架）", len(stored))
-	}
-}
-
-// 单端上架：产品已存在时只加一个端，其余端不动。
-func TestPutSingleSurface(t *testing.T) {
-	mux, _ := newMux(t)
-	body := `{"description":"课程后台","url":"https://studio.course.cloud.quanttide.com/","status":"live","order":2}`
-
-	rec := serve(t, mux, "PUT", "/products/course/surfaces/studio", testToken, body)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("状态码 = %d, body=%s", rec.Code, rec.Body.String())
-	}
-	var prod Product
-	if err := json.Unmarshal(rec.Body.Bytes(), &prod); err != nil {
-		t.Fatalf("响应不是产品记录: %v", err)
-	}
-	if _, ok := prod.Surfaces["lite"]; !ok {
-		t.Errorf("原有的 lite 端不能丢: %+v", prod.Surfaces)
-	}
-	if s, ok := prod.Surfaces["studio"]; !ok || s.URL != "https://studio.course.cloud.quanttide.com/" {
-		t.Errorf("studio 端 = %+v", s)
-	}
-
-	studio := orderIDs(decodeEntries(t, serve(t, mux, "GET", "/products?surface=studio", "", "")))
-	if strings.Join(studio, ",") != "auth,course" {
-		t.Fatalf("studio = %v", studio)
-	}
-}
-
-// 单端上架要求产品已存在，不凭空造半条记录。
-func TestPutSingleSurfaceUnknownProduct(t *testing.T) {
-	mux, _ := newMux(t)
-	body := `{"description":"d","status":"planned","order":1}`
-	if rec := serve(t, mux, "PUT", "/products/nope/surfaces/lite", testToken, body); rec.Code != http.StatusNotFound {
-		t.Fatalf("状态码 = %d", rec.Code)
 	}
 }
 
