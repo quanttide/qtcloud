@@ -16,6 +16,12 @@
     color: #666666;
   }
 
+  .workspaceCard {
+    background: #ffffff;
+    border-radius: 24rpx;
+    overflow: hidden;
+  }
+
   .workspaceSelector {
     display: flex;
     align-items: center;
@@ -24,11 +30,64 @@
     min-height: 88rpx;
     padding: 0 32rpx;
     background: #ffffff;
-    border-radius: 24rpx;
   }
 
   .workspaceSelectorStatic {
     background: #ffffff;
+  }
+
+  .workspaceOptions {
+    border-top: 1rpx solid #eeeeee;
+  }
+
+  .workspaceOption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24rpx;
+    min-height: 88rpx;
+    padding: 0 32rpx;
+    border-top: 1rpx solid #eeeeee;
+  }
+
+  .workspaceOption:first-child {
+    border-top: none;
+  }
+
+  .workspaceOptionActive {
+    background: #f2fbf4;
+  }
+
+  .workspaceOptionText {
+    display: flex;
+    flex-direction: column;
+    gap: 4rpx;
+    min-width: 0;
+  }
+
+  .workspaceOptionName {
+    font-size: 30rpx;
+    color: #191919;
+  }
+
+  .workspaceOptionActive .workspaceOptionName {
+    font-weight: 600;
+    color: #07c160;
+  }
+
+  .workspaceOptionSub {
+    font-size: 22rpx;
+    color: #999999;
+  }
+
+  .workspaceOptionRole {
+    font-size: 24rpx;
+    color: #666666;
+    flex-shrink: 0;
+  }
+
+  .workspaceOptionRoleActive {
+    color: #07c160;
   }
 
   .workspaceName {

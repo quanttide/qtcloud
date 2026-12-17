@@ -40,6 +40,7 @@ export default function ProjectsPage() {
 
   const [tenants, setTenants] = useState<TenantOption[]>([])
   const [tenant, setTenant] = useState('')
+  const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const [projects, setProjects] = useState<ProjectSummary[]>([])
 
   const [view, setView] = useState<ViewMode>('list')
@@ -412,6 +413,7 @@ export default function ProjectsPage() {
 
   const backToList = () => {
     setView('list')
+    setWorkspaceOpen(false)
     setProjectDetail(null)
     setResourceDetail(null)
     setResourceName('')
@@ -437,6 +439,7 @@ export default function ProjectsPage() {
     }
     setTenant(name)
     storeTenant(name)
+    setWorkspaceOpen(false)
     setProjectDetail(null)
     setResourceDetail(null)
     setResourceName('')
@@ -459,19 +462,19 @@ export default function ProjectsPage() {
       })
   }
 
-  const openWorkspacePicker = () => {
+  const toggleWorkspacePanel = () => {
     if (tenants.length <= 1) {
       return
     }
-    Taro.showActionSheet({
-      itemList: tenants.map(item => item.title || item.name),
-      success: result => {
-        const picked = tenants[result.tapIndex]
-        if (picked) {
-          selectTenant(picked.name)
-        }
-      },
-    })
+    setWorkspaceOpen(open => !open)
+  }
+
+  const pickWorkspace = (name: string) => {
+    if (name === tenant) {
+      setWorkspaceOpen(false)
+      return
+    }
+    selectTenant(name)
   }
 
   const goLogin = () => {
@@ -495,13 +498,40 @@ export default function ProjectsPage() {
         <View className='workspaceSection'>
           <Text className='workspaceLabel'>工作空间</Text>
           {tenants.length > 1 ? (
-            <View
-              className='workspaceSelector'
-              hoverClass='tap-hover'
-              onClick={openWorkspacePicker}
-            >
-              <Text className='workspaceName'>{currentTenantName}</Text>
-              <Text className='workspaceChevron'>▼</Text>
+            <View className={workspaceOpen ? 'workspaceCard workspaceCardOpen' : 'workspaceCard'}>
+              <View
+                className='workspaceSelector'
+                hoverClass='tap-hover'
+                onClick={toggleWorkspacePanel}
+              >
+                <Text className='workspaceName'>{currentTenantName}</Text>
+                <Text className='workspaceChevron'>{workspaceOpen ? '▲' : '▼'}</Text>
+              </View>
+              {workspaceOpen ? (
+                <View className='workspaceOptions'>
+                  {tenants.map(item => {
+                    const active = item.name === tenant
+                    return (
+                      <View
+                        key={item.name}
+                        className={active ? 'workspaceOption workspaceOptionActive' : 'workspaceOption'}
+                        hoverClass='tap-hover'
+                        onClick={() => { pickWorkspace(item.name) }}
+                      >
+                        <View className='workspaceOptionText'>
+                          <Text className='workspaceOptionName'>{item.title || item.name}</Text>
+                          {item.title ? (
+                            <Text className='workspaceOptionSub'>{item.name}</Text>
+                          ) : null}
+                        </View>
+                        <Text className={active ? 'workspaceOptionRole workspaceOptionRoleActive' : 'workspaceOptionRole'}>
+                          {active ? '✓ ' : ''}{roleLabel(item.role || '')}
+                        </Text>
+                      </View>
+                    )
+                  })}
+                </View>
+              ) : null}
             </View>
           ) : (
             <View className='workspaceSelector workspaceSelectorStatic'>
