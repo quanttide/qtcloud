@@ -1,0 +1,40 @@
+.resource-page {
+  .actionButton {
+    width: auto;
+    min-width: 280rpx;
+    margin-top: 8rpx;
+  }
+
+  .resourceTitle {
+    display: block;
+    font-size: 34rpx;
+    font-weight: 700;
+    color: #191919;
+    word-break: break-all;
+  }
+
+  .resourceMeta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20rpx;
+    margin-top: 12rpx;
+  }
+
+  .metaText {
+    font-size: 24rpx;
+    color: #888888;
+  }
+
+  .contentCard {
+    padding: 28rpx;
+  }
+
+  .resourceContent {
+    display: block;
+    font-size: 28rpx;
+    color: #333333;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+}

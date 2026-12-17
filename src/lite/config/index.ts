@@ -58,7 +58,13 @@ export default defineConfig<'webpack5'>(async (merge, { command, mode }) => {
 
   const h5Config: UserConfigExport<'webpack5'> = {
     outputRoot: 'dist-h5',
-    router: { mode: 'hash' }
+    router: { mode: 'hash' },
+    copy: {
+      patterns: [
+        { from: 'src/assets/tabbar', to: 'dist-h5/assets/tabbar' }
+      ],
+      options: {}
+    }
   }
 
   const platformConfig = process.env.TARO_ENV === 'h5' ? h5Config : {}

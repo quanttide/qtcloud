@@ -7,7 +7,7 @@ import { listLiteProducts } from '../../services/product_api'
 import { openFeature } from '../../utils/open_feature'
 import './index.scss'
 
-export default function Index() {
+export default function ProductsPage() {
   const [products, setProducts] = useState<LiteProduct[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -31,29 +31,29 @@ export default function Index() {
   }, [loadProducts])
 
   return (
-    <View className='index'>
-      <View className='head'>
-        <Text className='title'>量潮云 Lite</Text>
-        <Text className='subtitle'>功能列表</Text>
+    <View className='qt-page products-page'>
+      <View className='qt-header'>
+        <Text className='qt-title'>产品</Text>
+        <Text className='qt-subtitle'>量潮云 Lite 各产品入口。</Text>
       </View>
 
       {loading ? (
-        <View className='state'>
-          <Text className='stateText'>正在加载功能列表…</Text>
+        <View className='qt-card qt-state'>
+          <Text className='qt-state-text'>正在加载产品入口…</Text>
         </View>
       ) : error ? (
-        <View className='state'>
-          <Text className='stateTitle'>加载功能列表失败</Text>
-          <Text className='stateText'>{error}</Text>
-          <Button className='retryButton' onClick={() => { void loadProducts() }}>
+        <View className='qt-card qt-state'>
+          <Text className='qt-state-title'>加载产品入口失败</Text>
+          <Text className='qt-state-text'>{error}</Text>
+          <Button className='qt-primary-button retryButton' onClick={() => { void loadProducts() }}>
             重试
           </Button>
         </View>
       ) : products.length === 0 ? (
-        <View className='state'>
-          <Text className='stateTitle'>暂无可用的功能入口</Text>
-          <Text className='stateText'>Provider 尚未返回 Lite 端产品入口。</Text>
-          <Button className='retryButton' onClick={() => { void loadProducts() }}>
+        <View className='qt-card qt-state'>
+          <Text className='qt-state-title'>暂无可用的产品入口</Text>
+          <Text className='qt-state-text'>Provider 尚未返回 Lite 端产品入口。</Text>
+          <Button className='qt-primary-button retryButton' onClick={() => { void loadProducts() }}>
             重新加载
           </Button>
         </View>

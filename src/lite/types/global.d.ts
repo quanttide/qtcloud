@@ -25,5 +25,7 @@ declare namespace NodeJS {
     TARO_APP_ID: string
     /** Provider 基址，缺省为生产地址 */
     TARO_APP_API_BASE?: string
+    /** 身份云基址，缺省为生产地址 */
+    TARO_APP_AUTH_BASE?: string
   }
 }

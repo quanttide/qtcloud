@@ -1,0 +1,105 @@
+.projects-page {
+  .actionButton {
+    width: auto;
+    min-width: 280rpx;
+    margin-top: 8rpx;
+  }
+
+  .tenantBar {
+    display: flex;
+    flex-direction: column;
+    gap: 12rpx;
+    margin-bottom: 20rpx;
+  }
+
+  .tenantLabel {
+    font-size: 24rpx;
+    color: #888888;
+  }
+
+  .tenantName {
+    font-size: 30rpx;
+    font-weight: 600;
+    color: #191919;
+  }
+
+  .tenantList {
+    white-space: nowrap;
+  }
+
+  .tenantChip {
+    display: inline-block;
+    padding: 10rpx 24rpx;
+    margin-right: 16rpx;
+    border-radius: 999rpx;
+    background: #ffffff;
+    color: #5b5b5b;
+    font-size: 26rpx;
+  }
+
+  .tenantChipActive {
+    background: #07c160;
+    color: #ffffff;
+  }
+
+  .tenantChipText {
+    font-size: 26rpx;
+  }
+
+  .projectList {
+    display: flex;
+    flex-direction: column;
+    gap: 20rpx;
+  }
+
+  .projectItem {
+    background: #ffffff;
+    border-radius: 16rpx;
+    padding: 28rpx;
+  }
+
+  .projectHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16rpx;
+  }
+
+  .projectTitle {
+    font-size: 32rpx;
+    font-weight: 600;
+    color: #191919;
+  }
+
+  .projectArrow {
+    font-size: 36rpx;
+    color: #b2b2b2;
+  }
+
+  .projectName {
+    display: block;
+    margin-top: 6rpx;
+    font-size: 24rpx;
+    color: #888888;
+  }
+
+  .projectDesc {
+    display: block;
+    margin-top: 14rpx;
+    font-size: 28rpx;
+    color: #5b5b5b;
+    line-height: 1.6;
+  }
+
+  .projectMeta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20rpx;
+    margin-top: 18rpx;
+  }
+
+  .metaText {
+    font-size: 24rpx;
+    color: #888888;
+  }
+}
