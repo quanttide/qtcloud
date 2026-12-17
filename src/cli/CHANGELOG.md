@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Removed
+
+- 内置 skill `qtcloud-devops-release` 迁出：源文件搬到 `quanttide/qtcloud-devops` 仓的 `assets/skills/qtcloud-devops-release/`（qtcloud 专属内容写成那份 skill 的 `references/qtcloud.md`：六个 scope 的 tag 触发表、只推 tag 不推分支、Release notes 取自根 CHANGELOG、常见错误表）。本仓 `src/cli/skills/` 目录与 `agent-skills-rs` 依赖一并删掉
+- `skills list` / `skills install` 命令保留但已无内容可列：两条都退 3（NOT_FOUND）并指路到 qtcloud-devops——命令面冻结、废弃不删
+
 ## [0.1.0-alpha.1] - 2026-10-30
 
 首个版本：命令面为 `skills`（内置 agent skills 管理），退出码契约冻结。
