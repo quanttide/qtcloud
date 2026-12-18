@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [0.1.1-beta.3] - 2026-12-18
+
+### Added
+
+- 对话工作区操作：CLI 参考新增 `--workspace` / `QTCLOUD_WORKSPACE` 与 `--apply` 写回说明；provider API 参考与开发指南说明工作区产物同步到 Agent 沙箱、资料清单注入、变更查看与 `workspace` 写回（审计 `artifact.put` / `artifact.delete`）
+
+## [0.1.1-beta.2] - 2026-12-18
+
+### Added
+
+- API 参考与开发指南补身份云个人访问令牌（`qtpat_*`）鉴权：provider 带令牌调 `/userinfo` 取 `sub`（`QTCLOUD_AUTH_BASE_URL`），JWT 仍本地验签；CLI 参考说明 `chat` 自动读 `qtcloud-auth login` 本地凭据
+
 ## [0.1.1-beta.1] - 2026-12-18
 
 ### Added

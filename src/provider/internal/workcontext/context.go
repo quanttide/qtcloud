@@ -20,8 +20,15 @@ type Resource struct {
 	Content       string
 }
 
-// Snapshot 是某个项目的资源快照。
+// 快照类型：项目（过渡能力）或 qtcloud-work 工作区。
+const (
+	KindProject   = "project"
+	KindWorkspace = "workspace"
+)
+
+// Snapshot 是某个项目或工作区的资源快照。
 type Snapshot struct {
+	Kind        string
 	Project     string
 	Title       string
 	Description string
@@ -40,34 +47,78 @@ func (s Snapshot) SyncResources() []Resource {
 	return s.Resources
 }
 
-// WorkspaceRoot 返回项目资源在 Agent 工作区中的目录。
+// WorkspaceRoot 返回项目资源在 Agent 沙箱中的目录。
 func WorkspaceRoot(project string) string {
 	return fmt.Sprintf("projects/%s", project)
 }
 
-// ResourceWorkspacePath 返回单个资源在 Agent 工作区中的相对路径。
+// ResourceWorkspacePath 返回单个项目资源在 Agent 沙箱中的相对路径。
 func ResourceWorkspacePath(project, category, name string) string {
 	return fmt.Sprintf("%s/categories/%s/resources/%s", WorkspaceRoot(project), category, name)
 }
 
-// Render 把项目资料清单渲染成给 Agent 的文本上下文。
-// 资源正文不进入上下文，以工作区文件为准，由 Agent 按需读取。
+// WorkspaceFilesRoot 返回 qtcloud-work 工作区产物在 Agent 沙箱中的目录。
+func WorkspaceFilesRoot(workspace string) string {
+	return fmt.Sprintf("workspaces/%s", workspace)
+}
+
+// WorkspaceArtifactPath 返回单个工作区产物在 Agent 沙箱中的相对路径。
+func WorkspaceArtifactPath(workspace, category, name string) string {
+	return fmt.Sprintf("%s/categories/%s/artifacts/%s", WorkspaceFilesRoot(workspace), category, name)
+}
+
+// IsWorkspace 判断快照是否为 qtcloud-work 工作区快照。
+func (s Snapshot) IsWorkspace() bool {
+	return s.Kind == KindWorkspace
+}
+
+// FilesRoot 返回快照对应文件在 Agent 沙箱中的根目录。
+func (s Snapshot) FilesRoot() string {
+	if s.IsWorkspace() {
+		return WorkspaceFilesRoot(s.Project)
+	}
+	return WorkspaceRoot(s.Project)
+}
+
+// FilePath 返回单个资源在 Agent 沙箱中的相对路径。
+func (s Snapshot) FilePath(category, name string) string {
+	if s.IsWorkspace() {
+		return WorkspaceArtifactPath(s.Project, category, name)
+	}
+	return ResourceWorkspacePath(s.Project, category, name)
+}
+
+// Render 把资料清单渲染成给 Agent 的文本上下文。
+// 资源正文不进入上下文，以沙箱文件为准，由 Agent 按需读取。
 func (s Snapshot) Render() string {
 	var b strings.Builder
-	b.WriteString("[项目资料]\n")
 	name := s.Project
 	if s.Title != "" && s.Title != s.Project {
 		name = fmt.Sprintf("%s（%s）", s.Title, s.Project)
 	}
-	fmt.Fprintf(&b, "项目：%s\n", name)
-	if s.Description != "" {
-		fmt.Fprintf(&b, "说明：%s\n", s.Description)
-	}
-	fmt.Fprintf(&b, "工作区目录：%s/\n", WorkspaceRoot(s.Project))
-	b.WriteString("项目资源已同步到工作区对应文件，需要内容时请读取文件；修改文件或按类别目录新增文件后，系统会列出变更，由用户确认写回项目。\n")
 	resources := s.SyncResources()
-	if len(resources) == 0 {
-		b.WriteString("项目下暂无可用资源。\n")
+	if s.IsWorkspace() {
+		b.WriteString("[工作区资料]\n")
+		fmt.Fprintf(&b, "工作区：%s\n", name)
+		if s.Description != "" {
+			fmt.Fprintf(&b, "说明：%s\n", s.Description)
+		}
+		fmt.Fprintf(&b, "沙箱目录：%s/\n", s.FilesRoot())
+		b.WriteString("工作区产物已同步到沙箱文件，需要内容时请读取文件；修改文件或按类别目录新增/删除文件后，系统会列出变更，由用户确认写回工作区。\n")
+		if len(resources) == 0 {
+			b.WriteString("工作区内暂无产物。\n")
+		}
+	} else {
+		b.WriteString("[项目资料]\n")
+		fmt.Fprintf(&b, "项目：%s\n", name)
+		if s.Description != "" {
+			fmt.Fprintf(&b, "说明：%s\n", s.Description)
+		}
+		fmt.Fprintf(&b, "工作区目录：%s/\n", s.FilesRoot())
+		b.WriteString("项目资源已同步到工作区对应文件，需要内容时请读取文件；修改文件或按类别目录新增文件后，系统会列出变更，由用户确认写回项目。\n")
+		if len(resources) == 0 {
+			b.WriteString("项目下暂无可用资源。\n")
+		}
 	}
 	category := ""
 	for _, resource := range resources {
@@ -79,7 +130,7 @@ func (s Snapshot) Render() string {
 			}
 			fmt.Fprintf(&b, "\n## 类别：%s\n", label)
 		}
-		line := fmt.Sprintf("- %s", ResourceWorkspacePath(s.Project, resource.Category, resource.Name))
+		line := fmt.Sprintf("- %s", s.FilePath(resource.Category, resource.Name))
 		if resource.UpdatedAt != "" {
 			line += fmt.Sprintf("（更新于 %s）", resource.UpdatedAt)
 		}

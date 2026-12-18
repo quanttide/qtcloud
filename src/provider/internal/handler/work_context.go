@@ -21,9 +21,10 @@ import (
 // errWorkNotConfigured 表示未配置 qtcloud-work provider 基址。
 var errWorkNotConfigured = errors.New("未配置 qtcloud-work 服务")
 
-// contextSource 产出指定项目的资源快照，供消息发送时注入上下文。
+// contextSource 产出项目或 qtcloud-work 工作区的资源快照，供消息发送时注入上下文。
 type contextSource interface {
 	Snapshot(ctx context.Context, tenant, project string) (*workcontext.Snapshot, error)
+	WorkspaceSnapshot(ctx context.Context, workspace string) (*workcontext.Snapshot, error)
 }
 
 type workContextSource struct {
@@ -79,6 +80,69 @@ func (s *workContextSource) Snapshot(ctx context.Context, tenant, project string
 			resource := workcontext.Resource{
 				Category:      category,
 				CategoryTitle: titles[category],
+				Name:          artifact.Name,
+				UpdatedAt:     updatedAt,
+				Content:       string(raw),
+			}
+			snapshot.Resources = append(snapshot.Resources, resource)
+			snapshot.WorkspaceResources = append(snapshot.WorkspaceResources, resource)
+		}
+	}
+	return snapshot, nil
+}
+
+// WorkspaceSnapshot 读取 qtcloud-work 工作区、类别与产物正文，组装工作区快照。
+func (s *workContextSource) WorkspaceSnapshot(ctx context.Context, workspace string) (*workcontext.Snapshot, error) {
+	if s.work == nil {
+		return nil, errWorkNotConfigured
+	}
+	ws, err := s.work.GetWorkspace(ctx, workspace)
+	if err != nil {
+		return nil, err
+	}
+	categories, err := s.work.ListCategories(ctx, workspace)
+	if err != nil {
+		return nil, err
+	}
+	titles := map[string]string{}
+	if md, err := loadMetadata(s.st); err == nil {
+		for _, category := range md.Categories {
+			titles[category.Name] = category.Title
+		}
+	}
+	snapshot := &workcontext.Snapshot{
+		Kind:        workcontext.KindWorkspace,
+		Project:     workspace,
+		Title:       ws.Title,
+		Description: ws.Description,
+	}
+	for _, category := range categories {
+		artifacts, err := s.work.ListArtifacts(ctx, workspace, category.Name)
+		if err != nil {
+			if workprovider.IsNotFound(err) {
+				continue
+			}
+			return nil, err
+		}
+		for _, artifact := range artifacts {
+			raw, _, err := s.work.GetArtifact(ctx, workspace, category.Name, artifact.Name)
+			if err != nil {
+				if workprovider.IsNotFound(err) {
+					continue
+				}
+				return nil, err
+			}
+			if !utf8.Valid(raw) {
+				snapshot.Omitted = append(snapshot.Omitted, fmt.Sprintf("%s/%s", category.Name, artifact.Name))
+				continue
+			}
+			updatedAt := artifact.UpdatedAt
+			if updatedAt == "" {
+				updatedAt = time.Now().UTC().Format(time.RFC3339)
+			}
+			resource := workcontext.Resource{
+				Category:      category.Name,
+				CategoryTitle: titles[category.Name],
 				Name:          artifact.Name,
 				UpdatedAt:     updatedAt,
 				Content:       string(raw),

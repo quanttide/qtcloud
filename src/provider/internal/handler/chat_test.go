@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sort"
@@ -278,21 +279,12 @@ func TestChatUnavailableWithoutPiConfig(t *testing.T) {
 	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/chat", testAdminToken, h, ""), http.StatusServiceUnavailable, "service_unavailable")
 }
 
-func TestChatWorkspaceContext(t *testing.T) {
-	piServer, _, messages, _, _ := newChatTestEnv(t)
-	workServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/workspaces/daily":
-			_, _ = w.Write([]byte(`{"id":"w1","name":"daily","title":"日常整理","description":"每天的工作区","created_at":"2026-12-18T10:00:00Z","updated_at":"2026-12-18T10:00:00Z"}`))
-		case "/workspaces/daily/categories":
-			_, _ = w.Write([]byte(`{"categories":[{"name":"journal"}]}`))
-		case "/workspaces/daily/categories/journal/artifacts":
-			_, _ = w.Write([]byte(`{"artifacts":[{"name":"report.md"},{"name":"log.md"}]}`))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(workServer.Close)
+func TestChatWorkspaceOperation(t *testing.T) {
+	piServer, agents, messages, _, mu := newChatTestEnv(t)
+	workServer, fake := newFakeWork(t)
+	fake.seedWorkspace("daily", "日常整理", "每天的工作区")
+	fake.seedArtifact("daily", "journal", "report.md", "# 报告\n\n原文")
+	fake.seedArtifact("daily", "journal", "log.md", "日志")
 
 	mux, _ := newAgentsTestEnvWithWork(t, piServer, workServer.URL)
 	seedManifest(t, mux)
@@ -316,11 +308,24 @@ func TestChatWorkspaceContext(t *testing.T) {
 		t.Fatalf("messages = %#v", *messages)
 	}
 	got := (*messages)[0]
-	for _, want := range []string{"[工作区上下文]", "日常整理", "daily", "report.md", "总结一下"} {
+	for _, want := range []string{"[工作区资料]", "日常整理", "daily", "workspaces/daily/categories/journal/artifacts/report.md", "总结一下"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("注入消息缺少 %q: %s", want, got)
 		}
 	}
+	if strings.Contains(got, "# 报告") {
+		t.Fatalf("注入消息不应包含产物正文: %s", got)
+	}
+
+	// 产物已同步到 Agent 沙箱
+	mu.Lock()
+	if v := agents["sbx-1"]["workspaces/daily/categories/journal/artifacts/report.md"]; v != "# 报告\n\n原文" {
+		mu.Unlock()
+		t.Fatalf("同步到沙箱的 report.md = %q", v)
+	}
+	agents["sbx-1"]["workspaces/daily/categories/journal/artifacts/report.md"] = "改过的内容"
+	agents["sbx-1"]["workspaces/daily/categories/journal/artifacts/new.md"] = "新增内容"
+	mu.Unlock()
 
 	historyRec := serveWith(t, mux, http.MethodGet, "/chat/"+created.ID+"/messages", testAdminToken, h, "")
 	var history struct {
@@ -329,6 +334,63 @@ func TestChatWorkspaceContext(t *testing.T) {
 	_ = json.Unmarshal(historyRec.Body.Bytes(), &history)
 	if len(history.Messages) == 0 || history.Messages[0].Workspace != "daily" {
 		t.Fatalf("history = %+v", history.Messages)
+	}
+
+	assertErrorCode(t, serveWith(t, mux, http.MethodGet, "/chat/"+created.ID+"/workspace/changes", testAdminToken, h, ""), http.StatusBadRequest, "invalid_request")
+	assertErrorCode(t, serveWith(t, mux, http.MethodGet, "/chat/"+created.ID+"/workspace/changes?workspace=daily&project=demo", testAdminToken, h, ""), http.StatusBadRequest, "invalid_request")
+
+	changesRec := serveWith(t, mux, http.MethodGet, "/chat/"+created.ID+"/workspace/changes?workspace=daily", testAdminToken, h, "")
+	if changesRec.Code != http.StatusOK {
+		t.Fatalf("GET workspace changes = %d %s", changesRec.Code, changesRec.Body.String())
+	}
+	if changesRec.Header().Get("Deprecation") != "" {
+		t.Fatalf("workspace 变更不应带弃用头")
+	}
+	var changesResp struct {
+		Workspace string            `json:"workspace"`
+		Changes   []WorkspaceChange `json:"changes"`
+	}
+	_ = json.Unmarshal(changesRec.Body.Bytes(), &changesResp)
+	if changesResp.Workspace != "daily" || len(changesResp.Changes) != 2 {
+		t.Fatalf("changes = %+v", changesResp)
+	}
+	actions := map[string]string{}
+	for _, change := range changesResp.Changes {
+		actions[change.Resource] = change.Action
+	}
+	if actions["report.md"] != "update" || actions["new.md"] != "create" {
+		t.Fatalf("actions = %#v", actions)
+	}
+
+	applyRec := serveWith(t, mux, http.MethodPost, "/chat/"+created.ID+"/workspace/apply", testAdminToken, h, `{"workspace":"daily"}`)
+	if applyRec.Code != http.StatusOK {
+		t.Fatalf("POST workspace apply = %d %s", applyRec.Code, applyRec.Body.String())
+	}
+	if !strings.Contains(applyRec.Body.String(), `"applied":2`) {
+		t.Fatalf("apply 响应 = %s", applyRec.Body.String())
+	}
+	for name, want := range map[string]string{"report.md": "改过的内容", "new.md": "新增内容"} {
+		req, _ := http.NewRequest(http.MethodGet, workServer.URL+"/workspaces/daily/categories/journal/artifacts/"+name, nil)
+		req.Header.Set("X-Qtcloud-Work-Token", testWorkToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("读取 work 产物 %s: %v", name, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if string(body) != want {
+			t.Fatalf("work 产物 %s = %q, want %q", name, string(body), want)
+		}
+	}
+
+	// 写回后无剩余变更
+	afterRec := serveWith(t, mux, http.MethodGet, "/chat/"+created.ID+"/workspace/changes?workspace=daily", testAdminToken, h, "")
+	var afterResp struct {
+		Changes []WorkspaceChange `json:"changes"`
+	}
+	_ = json.Unmarshal(afterRec.Body.Bytes(), &afterResp)
+	if len(afterResp.Changes) != 0 {
+		t.Fatalf("apply 后仍有变更 = %+v", afterResp.Changes)
 	}
 
 	// 未配置 qtcloud-work 时带 workspace 回 503

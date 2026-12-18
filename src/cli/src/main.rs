@@ -21,6 +21,9 @@ enum Commands {
         /// 租户标识；缺省读 QTCLOUD_TENANT
         #[arg(long)]
         tenant: Option<String>,
+        /// qtcloud-work 工作区名；指定后把工作区产物同步到 Agent 沙箱并注入资料清单；缺省读 QTCLOUD_WORKSPACE
+        #[arg(long)]
+        workspace: Option<String>,
         /// 已弃用，v0.2.0 下线：附加项目资料；缺省读 QTCLOUD_PROJECT
         #[arg(long)]
         project: Option<String>,
@@ -39,7 +42,7 @@ enum Commands {
         /// 打印原始 SSE 事件
         #[arg(long)]
         raw: bool,
-        /// 已弃用，v0.2.0 下线：回复后把工作区变更写回项目资源
+        /// 回复后把待确认的变更写回工作区产物（项目模式已弃用）
         #[arg(long)]
         apply: bool,
         /// 清除本地缓存的对话后重新开始
@@ -110,6 +113,7 @@ fn main() {
         Commands::Chat {
             message,
             tenant,
+            workspace,
             project,
             conversation,
             new,
@@ -121,6 +125,7 @@ fn main() {
         } => chat::run(chat::ChatOptions {
             message,
             tenant,
+            workspace,
             project,
             conversation,
             new_conversation: new,

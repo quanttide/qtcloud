@@ -186,7 +186,9 @@ provider 各自只访问自己的桶：qtcloud provider 的 `QTCLOUD_STORE_PATH`
 
 ### 决定
 
-qtcloud provider 新增 `QTCLOUD_WORK_BASE_URL`（线上指向网关 `https://api.quanttide.com/qtcloud-work`）与 `QTCLOUD_WORK_TOKEN`。`POST /chat/{conversationId}/messages` 请求体增加可选 `workspace`，取值为工作区名：provider 调 qtcloud-work provider 的 `GET /workspaces/{workspace}`、`GET /workspaces/{workspace}/categories` 与各分类的 `GET /workspaces/{workspace}/categories/{category}/artifacts`，把工作区标题、说明与类别/产物名称摘要拼进用户消息，再交给 qtcloud-pi；消息历史记录 `workspace`。指定 `workspace` 时忽略已弃用的 `project`。
+qtcloud provider 新增 `QTCLOUD_WORK_BASE_URL`（线上指向网关 `https://api.quanttide.com/qtcloud-work`）与 `QTCLOUD_WORK_TOKEN`。`POST /chat/{conversationId}/messages` 请求体增加可选 `workspace`，取值为工作区名：provider 调 qtcloud-work provider 读取工作区、类别、产物元信息与正文，把产物同步到 Agent 沙箱 `workspaces/{workspace}/categories/{category}/artifacts/{artifact}`，并把工作区标题、说明与类别/产物名称清单（不含正文）拼进用户消息，再交给 qtcloud-pi；消息历史记录 `workspace`。会话记录的同步状态以 `workspace:<名称>` 为键，产物变化时重新同步并重新注入清单。指定 `workspace` 时忽略已弃用的 `project`。
+
+2026-12-18 补齐写回：`GET /chat/{conversationId}/workspace/changes?workspace=<名称>` 对比沙箱文件与 qtcloud-work 产物，列出新增/更新/删除；`POST /chat/{conversationId}/workspace/apply` 请求体 `{"workspace":"<名称>"}` 把变更写回 qtcloud-work 产物（PUT/DELETE），每条记录 `artifact.put` / `artifact.delete` 审计并带 `workspace` 字段。写回后清空上下文与同步状态。产物名与类别名按工作区接口规则校验；超过 16 MiB 回 `413`。`project` 模式与对应接口保留弃用头到 v0.2.0。
 
 项目兼容接口与 Agent 上下文：项目内容通过 qtcloud-work 工作区 API 读写（项目名即工作区名）；项目创建、修改、删除同步工作区元信息；发送带 `project` 的消息时经工作区 API 读取产物并同步到 Agent 工作区，写回同样经工作区 API。`workspaceChanges` 与 `applyWorkspace` 不再用对象存储直读项目内容。
 
@@ -196,4 +198,4 @@ qtcloud provider 新增 `QTCLOUD_WORK_BASE_URL`（线上指向网关 `https://ap
 
 ### 边界与后果
 
-工作区上下文只给工作区信息与类别/产物名称，不给正文；正文读取按产物接口补齐（qtcloud provider 内部已用）。qtcloud-work provider 鉴权目前是共享令牌 `X-Qtcloud-Work-Token`，尚未接身份云 JWT；网关只透传该头与 `If-Match`。`qtcloud-work-provider` 桶只放工作区数据与自己的 `metadata.json`，不再与 qtcloud provider 共用桶。
+工作区上下文只给工作区信息与类别/产物名称，不给正文；正文由 Agent 读沙箱文件，写回由用户确认后经工作区接口落地。非 UTF-8 产物不同步并在清单中列出。qtcloud-work provider 鉴权目前是共享令牌 `X-Qtcloud-Work-Token`，尚未接身份云 JWT；网关只透传该头与 `If-Match`。`qtcloud-work-provider` 桶只放工作区数据与自己的 `metadata.json`，不再与 qtcloud provider 共用桶。

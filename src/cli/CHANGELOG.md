@@ -2,6 +2,16 @@
 
 本文件仅记录 **cli（量潮云 CLI，Rust）** 的版本变更。
 
+## [0.1.0-beta.3] - 2026-12-18
+
+### Added
+
+- `chat` 新增 `--workspace <名称>`（缺省读 `QTCLOUD_WORKSPACE`）：请求带 `workspace` 字段，让 provider 把 qtcloud-work 工作区产物同步到 Agent 沙箱并注入资料清单；回复后列出待确认变更，`--apply` 写回工作区产物
+
+### Changed
+
+- `--apply` 不再仅限已弃用的项目模式，`--workspace` 下同样生效；`--project` 仍为弃用兼容
+
 ## [0.1.0-beta.2] - 2026-12-18
 
 ### Added

@@ -40,14 +40,15 @@ type agentRecord struct {
 	agentState
 }
 
-// agentState 是 Agent 与对话共用的项目上下文与工作区同步状态。
+// agentState 是 Agent 与对话共用的上下文与沙箱文件同步状态。
+// Key 形如 "project:<项目>" 或 "workspace:<工作区>"。
 type agentState struct {
-	ContextProject string `json:"contextProject,omitempty"`
-	ContextDigest  string `json:"contextDigest,omitempty"`
-	// Workspace* 记录最近一次同步到 qtcloud-pi 工作区的项目与资源摘要。
-	WorkspaceProject string   `json:"workspaceProject,omitempty"`
-	WorkspaceDigest  string   `json:"workspaceDigest,omitempty"`
-	WorkspaceFiles   []string `json:"workspaceFiles,omitempty"`
+	ContextKey    string `json:"contextKey,omitempty"`
+	ContextDigest string `json:"contextDigest,omitempty"`
+	// Sync* 记录最近一次同步到 qtcloud-pi 沙箱的上下文与文件列表。
+	SyncKey    string   `json:"syncKey,omitempty"`
+	SyncDigest string   `json:"syncDigest,omitempty"`
+	SyncFiles  []string `json:"syncFiles,omitempty"`
 }
 
 // agentSupport 是 Agent 与对话处理器共用的运行时依赖。

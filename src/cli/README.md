@@ -12,13 +12,17 @@
 qtcloud-auth login                     # 登录身份云
 QTCLOUD_TENANT=<租户> qtcloud chat "你好"
 QTCLOUD_TOKEN=<token> QTCLOUD_TENANT=<租户> qtcloud chat "你好"
+qtcloud chat --workspace hermes "整理这周的日志"
+QTCLOUD_WORKSPACE=hermes qtcloud chat --apply "把刚才的修改写回"
 qtcloud chat --project identity "汇总文档"
 qtcloud chat --project identity        # 进入交互模式，/exit 退出
 ```
 
 未传 `--token` 也未设环境变量时，`chat` 读 `qtcloud-auth` 落盘的本地凭据（`~/.config/quanttide/credentials.json`，`QTCLOUD_CREDENTIALS` 可覆盖路径，`QTCLOUD_AUTH_BASE_URL` 可改身份云基址）。
 
-选项：`--tenant`、`--project`、`--conversation`（别名 `--agent`）、`--new`、`--reset`、`--api-base`、`--token`、`--raw`、`--apply`。环境变量：`QTCLOUD_TOKEN`（或 `QTCLOUD_ADMIN_TOKEN`）、`QTCLOUD_TENANT`、`QTCLOUD_PROJECT`、`QTCLOUD_CONVERSATION_ID`、`QTCLOUD_API_BASE`、`QTCLOUD_CREDENTIALS`、`QTCLOUD_AUTH_BASE_URL`。`--project` 与 `--apply`（项目资料上下文与写回）已弃用，保留兼容到 v0.2.0；`--project` 时回复后会列出工作区待确认变更，加 `--apply` 才写回项目资源。
+选项：`--tenant`、`--workspace`、`--project`、`--conversation`（别名 `--agent`）、`--new`、`--reset`、`--api-base`、`--token`、`--raw`、`--apply`。环境变量：`QTCLOUD_TOKEN`（或 `QTCLOUD_ADMIN_TOKEN`）、`QTCLOUD_TENANT`、`QTCLOUD_WORKSPACE`、`QTCLOUD_PROJECT`、`QTCLOUD_CONVERSATION_ID`、`QTCLOUD_API_BASE`、`QTCLOUD_CREDENTIALS`、`QTCLOUD_AUTH_BASE_URL`。
+
+指定 `--workspace` 时，provider 把 qtcloud-work 工作区产物同步到 Agent 沙箱并注入资料清单；回复后列出待确认的新增、更新、删除项，加 `--apply` 才写回工作区产物。`--project` 为已弃用的项目模式，保留兼容到 v0.2.0。
 
 ### skills（已迁出）
 

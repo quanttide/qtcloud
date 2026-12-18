@@ -85,8 +85,8 @@ func (h *ChatHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /chat/{conversationId}/messages", h.sendMessage)
 	mux.HandleFunc("OPTIONS /chat/{conversationId}/messages", preflight)
 
-	mux.HandleFunc("GET /chat/{conversationId}/workspace/changes", deprecated(h.getWorkspaceChanges, projectsDeprecation))
-	mux.HandleFunc("POST /chat/{conversationId}/workspace/apply", deprecated(h.applyWorkspaceChanges, projectsDeprecation))
+	mux.HandleFunc("GET /chat/{conversationId}/workspace/changes", h.getWorkspaceChanges)
+	mux.HandleFunc("POST /chat/{conversationId}/workspace/apply", h.applyWorkspaceChanges)
 	mux.HandleFunc("OPTIONS /chat/{conversationId}/workspace/changes", preflight)
 	mux.HandleFunc("OPTIONS /chat/{conversationId}/workspace/apply", preflight)
 }
@@ -520,26 +520,29 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 			writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
 			return
 		}
-		contextText, err := h.work.Describe(r.Context(), workspaceRef)
-		if err != nil {
-			switch {
-			case workprovider.IsNotFound(err):
-				writeError(w, r, http.StatusNotFound, "not_found", "工作区不存在")
-			default:
-				writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 服务不可用")
-			}
-			return
-		}
-		messageText = contextText + "\n\n---\n\n" + req.Message
 	}
 
 	save := func() error { return h.saveConversation(*rec) }
 	var upstream *http.Response
 	for attempt := 0; ; attempt++ {
-		composed, _, prepErr := h.prepareMessageContext(r.Context(), p.Tenant, rec.AgentID, &rec.agentState, save, project, messageText)
+		var composed string
+		var prepErr error
+		if workspaceRef != "" {
+			composed, _, prepErr = h.prepareWorkspaceContext(r.Context(), workspaceRef, rec.AgentID, &rec.agentState, save, messageText)
+		} else {
+			composed, _, prepErr = h.prepareMessageContext(r.Context(), p.Tenant, rec.AgentID, &rec.agentState, save, project, messageText)
+		}
 		if prepErr != nil {
 			if errors.Is(prepErr, store.ErrNotFound) {
-				writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
+				message := "项目不存在"
+				if workspaceRef != "" {
+					message = "工作区不存在"
+				}
+				writeError(w, r, http.StatusNotFound, "not_found", message)
+				return
+			}
+			if workspaceRef != "" && workprovider.IsNotFound(prepErr) {
+				writeError(w, r, http.StatusNotFound, "not_found", "工作区不存在")
 				return
 			}
 			if pi.IsNotFound(prepErr) && attempt == 0 {
@@ -654,9 +657,13 @@ func (h *ChatHandler) getWorkspaceChanges(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	project, ok := resolveWorkspaceProject(r, "")
-	if !ok {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "project 不能为空")
+	workspace, project := strings.TrimSpace(r.URL.Query().Get("workspace")), strings.TrimSpace(r.URL.Query().Get("project"))
+	if workspace != "" && project != "" {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 与 project 不能同时指定")
+		return
+	}
+	if workspace == "" && project == "" {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 或 project 不能为空")
 		return
 	}
 	conversationID := r.PathValue("conversationId")
@@ -665,6 +672,23 @@ func (h *ChatHandler) getWorkspaceChanges(w http.ResponseWriter, r *http.Request
 		writeError(w, r, status, code, msg)
 		return
 	}
+	if workspace != "" {
+		if !workprovider.ValidWorkspaceName(workspace) {
+			writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
+			return
+		}
+		changes, err := h.workspaceArtifactChanges(r.Context(), rec.AgentID, &rec.agentState, workspace)
+		if err != nil {
+			writeWorkspaceTargetFailure(w, r, err)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, map[string]any{
+			"workspace": workspace,
+			"changes":   changes,
+		})
+		return
+	}
+	markDeprecated(w, projectsDeprecation)
 	changes, err := h.workspaceChanges(r.Context(), p.Tenant, rec.AgentID, &rec.agentState, project)
 	if err != nil {
 		writeWorkspaceFailure(w, r, err)
@@ -685,9 +709,13 @@ func (h *ChatHandler) applyWorkspaceChanges(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	project, ok := readWorkspaceApplyProject(r, "")
-	if !ok {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "project 不能为空")
+	workspace, project := readWorkspaceApplyTarget(r)
+	if workspace != "" && project != "" {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 与 project 不能同时指定")
+		return
+	}
+	if workspace == "" && project == "" {
+		writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 或 project 不能为空")
 		return
 	}
 	conversationID := r.PathValue("conversationId")
@@ -696,6 +724,26 @@ func (h *ChatHandler) applyWorkspaceChanges(w http.ResponseWriter, r *http.Reque
 		writeError(w, r, status, code, msg)
 		return
 	}
+	if workspace != "" {
+		if !workprovider.ValidWorkspaceName(workspace) {
+			writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
+			return
+		}
+		changes, applied, err := h.applyWorkspaceArtifacts(r.Context(), p, rec.AgentID, &rec.agentState, func() error {
+			return h.saveConversation(*rec)
+		}, workspace)
+		if err != nil {
+			writeWorkspaceTargetFailure(w, r, err)
+			return
+		}
+		writeJSON(w, r, http.StatusOK, map[string]any{
+			"workspace": workspace,
+			"applied":   applied,
+			"changes":   changes,
+		})
+		return
+	}
+	markDeprecated(w, projectsDeprecation)
 	changes, applied, err := h.applyWorkspace(r.Context(), p, rec.AgentID, &rec.agentState, func() error {
 		return h.saveConversation(*rec)
 	}, project)
@@ -708,4 +756,26 @@ func (h *ChatHandler) applyWorkspaceChanges(w http.ResponseWriter, r *http.Reque
 		"applied": applied,
 		"changes": changes,
 	})
+}
+
+func readWorkspaceApplyTarget(r *http.Request) (workspace, project string) {
+	var req struct {
+		Workspace string `json:"workspace"`
+		Project   string `json:"project"`
+	}
+	if r.Body != nil {
+		body, _ := io.ReadAll(io.LimitReader(r.Body, maxAgentMessageBytes))
+		if len(body) > 0 {
+			_ = json.Unmarshal(body, &req)
+		}
+	}
+	return strings.TrimSpace(req.Workspace), strings.TrimSpace(req.Project)
+}
+
+func writeWorkspaceTargetFailure(w http.ResponseWriter, r *http.Request, err error) {
+	if workprovider.IsNotFound(err) {
+		writeError(w, r, http.StatusNotFound, "not_found", "工作区不存在")
+		return
+	}
+	writeWorkspaceFailure(w, r, err)
 }

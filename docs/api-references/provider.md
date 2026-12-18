@@ -828,25 +828,29 @@ Agent 对工作区中项目资源文件的修改、新增与删除会与项目�
 }
 ```
 
-`workspace` 可选，取值为工作区名。指定后 provider 调用 qtcloud-work provider 的 `GET /workspaces/{workspace}`、`/categories` 与各分类 `/artifacts`，把工作区与类别/产物名称摘要作为上下文拼在用户消息之前；工作区不存在回 `404 not_found`，qtcloud-work 不可达回 `502 upstream_unavailable`，未配置 `QTCLOUD_WORK_BASE_URL` 回 `503 service_unavailable`。指定 `workspace` 时忽略 `project`。
+`workspace` 可选，取值为工作区名。指定后 provider 调用 qtcloud-work provider 的 `GET /workspaces/{workspace}`、`/categories` 与各分类 `/artifacts` 及产物正文，把产物同步到 Agent 沙箱 `workspaces/{workspace}/categories/{category}/artifacts/{artifact}`，并把工作区与类别/产物名称清单（不含正文）拼在用户消息之前；工作区不存在回 `404 not_found`，qtcloud-work 不可达回 `502 upstream_unavailable`，未配置 `QTCLOUD_WORK_BASE_URL` 回 `503 service_unavailable`。非 UTF-8 产物不同步并在资料清单中列出。指定 `workspace` 时忽略 `project`。
 
 `project` 可选（已弃用，随项目在 v0.2.0 下线）；指定后按 11.2 的方式读取项目资源、同步到 Agent 工作区并注入项目资料清单。provider 把用户消息与流式返回的 `token` 事件文本保存到消息历史；成功后流式响应结束，`GET .../messages` 可读取完整对话。
 
 成功返回 `200`，`Content-Type: text/event-stream`，事件与 qtcloud-pi 一致（常用 `token`、`thinking`、`tool_start`、`tool_output`、`tool_end`、`done`、`error`），逐块透传。
 
-错误：消息为空或请求体非法回 `400 invalid_request`；对话不存在、指定项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。上游 Agent 过期（`404`）时 provider 自动重建 Agent 并重试一次。
+错误：消息为空或请求体非法回 `400 invalid_request`；对话不存在、指定工作区或项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。上游 Agent 过期（`404`）时 provider 自动重建 Agent 并重试一次。
 
 #### 11.10.7 工作区变更
 
-`GET /chat/{conversationId}/workspace/changes?project={project}`
+`GET /chat/{conversationId}/workspace/changes?workspace={workspace}`
 
-`project` 必填。响应与错误约定同 11.8；变更针对该对话当前关联的 Agent 工作区。
+`workspace` 可选，与 `project` 二选一。指定 `workspace` 时对比 Agent 沙箱内 `workspaces/{workspace}/categories/{category}/artifacts/{artifact}` 文件与 qtcloud-work 产物，返回待确认的新增、更新、删除项；响应 `{"workspace":"…","changes":[…]}`, 不带弃用头；工作区不存在回 `404 not_found`，名称不合法回 `400 invalid_request`。
 
-#### 11.10.8 写回项目资源
+`?project={project}` 为已弃用模式（带 `Deprecation: true`），行为同 11.8，v0.2.0 下线。
+
+#### 11.10.8 写回产物
 
 `POST /chat/{conversationId}/workspace/apply`
 
-请求体 `{"project":"identity"}`。响应与错误约定同 11.9。
+请求体 `{"workspace":"daily"}` 或已弃用的 `{"project":"identity"}`，二者不能同时指定。指定 `workspace` 时把沙箱内变更写回 qtcloud-work 产物（新增/更新调用 `PUT`，删除调用 `DELETE`，单产物上限 16 MiB），每条记录 `artifact.put` 或 `artifact.delete` 审计（带 `workspace` 字段）；响应 `{"workspace":"…","applied":2,"changes":[…]}`。
+
+工作区不存在回 `404 not_found`，qtcloud-work 不可达回 `502 upstream_unavailable`；`project` 模式响应与错误约定同 11.9。
 
 ## 12. 数据模型
 

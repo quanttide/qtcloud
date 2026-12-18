@@ -31,6 +31,10 @@ QTCLOUD_TOKEN=<token> \
 QTCLOUD_TENANT=<租户> \
 qtcloud chat "整理一下资料"
 
+# 对 qtcloud-work 工作区操作：产物同步到沙箱，回复后列出待确认变更
+qtcloud chat --workspace hermes "整理这周的日志"
+qtcloud chat --workspace hermes --apply "把刚才的修改写回"
+
 # 指定项目资料（已弃用，v0.2.0 下线）
 qtcloud chat --project identity "汇总文档"
 
@@ -42,6 +46,7 @@ qtcloud chat
 |:-----|:-----|
 | `[MESSAGE]...` | 要发送的消息；省略时逐行从标准输入读取，进入交互模式 |
 | `--tenant <name>` | 租户标识；缺省读 `QTCLOUD_TENANT` |
+| `--workspace <name>` | qtcloud-work 工作区名；缺省读 `QTCLOUD_WORKSPACE`。指定后把工作区产物同步到 Agent 沙箱并注入资料清单，回复后列出待确认变更 |
 | `--project <name>` | 附加项目资料；缺省读 `QTCLOUD_PROJECT`。已弃用，随项目在 v0.2.0 下线 |
 | `--conversation <id>` | 复用指定对话；缺省复用本地缓存的对话；`--agent` 仍作为别名接受 |
 | `--new` | 强制创建新对话 |
@@ -49,7 +54,7 @@ qtcloud chat
 | `--api-base <url>` | API 基址；缺省读 `QTCLOUD_API_BASE`，再缺省 `https://api.quanttide.com/qtcloud` |
 | `--token <token>` | 访问令牌；缺省依次读 `QTCLOUD_TOKEN`、`QTCLOUD_ADMIN_TOKEN`，再取 `qtcloud-auth login` 落盘的本地凭据 |
 | `--raw` | 打印原始 SSE 事件，便于排查上游事件 |
-| `--apply` | 回复结束后把工作区变更写回项目资源。已弃用，随项目在 v0.2.0 下线 |
+| `--apply` | 回复结束后把待确认变更写回（工作区产物或已弃用的项目资源） |
 
 行为约定：
 
@@ -57,8 +62,9 @@ qtcloud chat
 - 首次运行时创建对话（`POST /chat`），对话标识按租户缓存在 `$XDG_CACHE_HOME/qtcloud/` 或 `~/.cache/qtcloud/`；缓存中的对话过期回 `404` 时自动重建并重试一次（环境变量 `QTCLOUD_CONVERSATION_ID`，仍兼容 `QTCLOUD_AGENT_ID`）；
 - 交互模式下单轮错误打印到标准错误，会话继续；
 - 消息流式输出 `token` 事件文本；`error` 事件按错误返回；`--raw` 时原样打印每个事件块；
-- 指定 `--project` 时，回复结束读取 `GET /chat/{conversationId}/workspace/changes?project=...`，列出待确认的新增、更新、删除项；只有显式传 `--apply` 才调用 `POST /chat/{conversationId}/workspace/apply` 写回；
-- 错误按退出码契约返回：参数、鉴权、连接或上游错误退 `2`，对话或项目等对象不存在退 `3`。
+- 指定 `--workspace` 时，消息带 `workspace` 字段；provider 把工作区产物同步到 Agent 沙箱并注入资料清单，回复后读取 `GET /chat/{conversationId}/workspace/changes?workspace=...` 列出待确认的新增、更新、删除项；只有显式传 `--apply` 才调用 `POST /chat/{conversationId}/workspace/apply` 写回 qtcloud-work 产物；
+- 指定 `--project` 时行为相同但走已弃用的项目模式（`project` 参数，v0.2.0 下线）；同时指定 `--workspace` 与 `--project` 时只看工作区；
+- 错误按退出码契约返回：参数、鉴权、连接或上游错误退 `2`，对话、工作区或项目等对象不存在退 `3`。
 
 ## 形态：读写分离
 

@@ -11,6 +11,7 @@ use crate::CmdError;
 pub struct ChatOptions {
     pub message: Vec<String>,
     pub tenant: Option<String>,
+    pub workspace: Option<String>,
     pub project: Option<String>,
     pub conversation: Option<String>,
     pub new_conversation: bool,
@@ -116,10 +117,13 @@ impl Client {
         conversation_id: &str,
         message: &str,
         project: Option<&str>,
+        workspace: Option<&str>,
         raw: bool,
     ) -> Result<(), HttpFailure> {
         let mut body = json!({ "message": message });
-        if let Some(project) = project {
+        if let Some(workspace) = workspace {
+            body["workspace"] = Value::String(workspace.to_string());
+        } else if let Some(project) = project {
             body["project"] = Value::String(project.to_string());
         }
         let path = format!("/chat/{}/messages", encode_path(conversation_id));
@@ -171,26 +175,36 @@ impl Client {
             encode_query(project)
         );
         let value = self.json_call("GET", &path, None)?;
-        let items = value
-            .get("changes")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        Ok(items
-            .into_iter()
-            .filter_map(|item| {
-                Some(WorkspaceChange {
-                    action: item.get("action")?.as_str()?.to_string(),
-                    category: item.get("category")?.as_str()?.to_string(),
-                    resource: item.get("resource")?.as_str()?.to_string(),
-                })
-            })
-            .collect())
+        parse_changes(value)
     }
 
     fn apply_changes(&self, conversation_id: &str, project: &str) -> Result<usize, HttpFailure> {
         let path = format!("/chat/{}/workspace/apply", encode_path(conversation_id));
         let value = self.json_call("POST", &path, Some(&json!({ "project": project })))?;
+        Ok(value.get("applied").and_then(Value::as_u64).unwrap_or(0) as usize)
+    }
+
+    fn fetch_workspace_changes(
+        &self,
+        conversation_id: &str,
+        workspace: &str,
+    ) -> Result<Vec<WorkspaceChange>, HttpFailure> {
+        let path = format!(
+            "/chat/{}/workspace/changes?workspace={}",
+            encode_path(conversation_id),
+            encode_query(workspace)
+        );
+        let value = self.json_call("GET", &path, None)?;
+        parse_changes(value)
+    }
+
+    fn apply_workspace_changes(
+        &self,
+        conversation_id: &str,
+        workspace: &str,
+    ) -> Result<usize, HttpFailure> {
+        let path = format!("/chat/{}/workspace/apply", encode_path(conversation_id));
+        let value = self.json_call("POST", &path, Some(&json!({ "workspace": workspace })))?;
         Ok(value.get("applied").and_then(Value::as_u64).unwrap_or(0) as usize)
     }
 }
@@ -199,6 +213,24 @@ struct WorkspaceChange {
     action: String,
     category: String,
     resource: String,
+}
+
+fn parse_changes(value: Value) -> Result<Vec<WorkspaceChange>, HttpFailure> {
+    let items = value
+        .get("changes")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    Ok(items
+        .into_iter()
+        .filter_map(|item| {
+            Some(WorkspaceChange {
+                action: item.get("action")?.as_str()?.to_string(),
+                category: item.get("category")?.as_str()?.to_string(),
+                resource: item.get("resource")?.as_str()?.to_string(),
+            })
+        })
+        .collect())
 }
 
 fn to_failure(err: ureq::Error) -> HttpFailure {
@@ -472,6 +504,7 @@ struct Session<'a> {
     conversation_id: String,
     tenant: &'a str,
     base: &'a str,
+    workspace: Option<&'a str>,
     project: Option<&'a str>,
     raw: bool,
     apply: bool,
@@ -482,27 +515,53 @@ impl Session<'_> {
     fn chat_round(&mut self, text: &str) -> Result<(), CmdError> {
         let client = self.client;
         let project = self.project;
-        let result = match client.send_message(&self.conversation_id, text, project, self.raw) {
-            Ok(()) => Ok(()),
-            Err(failure)
-                if self.auto_recreate
-                    && failure.status == Some(404)
-                    && (failure.message.contains("对话") || failure.message.contains("Agent")) =>
-            {
-                eprintln!("对话已过期，重新创建…");
-                clear_cached(self.tenant);
-                let id = create_conversation(client).map_err(HttpFailure::into_cmd)?;
-                save_cached(self.tenant, self.base, &id);
-                eprintln!("对话: {id}");
-                self.conversation_id = id;
-                client
-                    .send_message(&self.conversation_id, text, project, self.raw)
-                    .map_err(HttpFailure::into_cmd)
-            }
-            Err(failure) => Err(failure.into_cmd()),
-        };
+        let workspace = self.workspace;
+        let result =
+            match client.send_message(&self.conversation_id, text, project, workspace, self.raw) {
+                Ok(()) => Ok(()),
+                Err(failure)
+                    if self.auto_recreate
+                        && failure.status == Some(404)
+                        && (failure.message.contains("对话")
+                            || failure.message.contains("Agent")) =>
+                {
+                    eprintln!("对话已过期，重新创建…");
+                    clear_cached(self.tenant);
+                    let id = create_conversation(client).map_err(HttpFailure::into_cmd)?;
+                    save_cached(self.tenant, self.base, &id);
+                    eprintln!("对话: {id}");
+                    self.conversation_id = id;
+                    client
+                        .send_message(&self.conversation_id, text, project, workspace, self.raw)
+                        .map_err(HttpFailure::into_cmd)
+                }
+                Err(failure) => Err(failure.into_cmd()),
+            };
         result?;
-        if let Some(project) = project {
+        if let Some(workspace) = workspace {
+            match client.fetch_workspace_changes(&self.conversation_id, workspace) {
+                Ok(changes) => {
+                    if !changes.is_empty() {
+                        println!("待确认变更：");
+                        for change in &changes {
+                            println!(
+                                "  {} {} / {}",
+                                action_label(&change.action),
+                                change.category,
+                                change.resource
+                            );
+                        }
+                        if self.apply {
+                            match client.apply_workspace_changes(&self.conversation_id, workspace) {
+                                Ok(count) => println!("已写回 {count} 项变更。"),
+                                Err(failure) => eprintln!("写回失败: {}", failure.message),
+                            }
+                        }
+                    }
+                }
+                Err(failure) => eprintln!("读取工作区变更失败: {}", failure.message),
+            }
+        } else if let Some(project) = project {
             match client.fetch_changes(&self.conversation_id, project) {
                 Ok(changes) => {
                     if !changes.is_empty() {
@@ -555,11 +614,20 @@ pub fn run(options: ChatOptions) -> Result<(), CmdError> {
         .unwrap_or_default()
         .trim()
         .to_string();
-    let project = options
-        .project
-        .or_else(|| env::var("QTCLOUD_PROJECT").ok())
+    let workspace = options
+        .workspace
+        .or_else(|| env::var("QTCLOUD_WORKSPACE").ok())
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
+    let project = if workspace.is_some() {
+        None
+    } else {
+        options
+            .project
+            .or_else(|| env::var("QTCLOUD_PROJECT").ok())
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
     let explicit_conversation = options
         .conversation
         .or_else(|| env::var("QTCLOUD_CONVERSATION_ID").ok())
@@ -597,6 +665,7 @@ pub fn run(options: ChatOptions) -> Result<(), CmdError> {
         conversation_id,
         tenant: &tenant,
         base: &base,
+        workspace: workspace.as_deref(),
         project: project.as_deref(),
         raw: options.raw,
         apply: options.apply,

@@ -62,7 +62,7 @@ go run ./cmd/server
 | POST | `/metadata/apply` | 管理口令 | 按清单补齐缺失目录对象（只增不删、幂等） |
 | GET | `/apps?surface={端}` | 公开 | 该端应用入口清单（`lite` / `studio` / `site`）；旧 `/products` 同，回带弃用头 |
 | POST / GET / PUT / DELETE | `/projects/{project}/agents*` | 租户成员 / 绑定项目的 agent 凭据 | 创建 Agent、SSE 对话、删除 Agent 与读写 Agent 工作区文件（代理 qtcloud-pi） |
-| POST / GET / DELETE | `/chat[/{conversationId}][/messages]` | 租户成员（项目级 agent 凭据回 403） | 租户级对话：创建/列出/获取/删除对话、列出消息历史、发送消息（SSE，可选 `workspace` 读取 qtcloud-work 工作区上下文）、列出与写回项目工作区变更（过渡）（provider 维护会话，调用 qtcloud-pi 执行） |
+| POST / GET / DELETE | `/chat[/{conversationId}][/messages]` | 租户成员（项目级 agent 凭据回 403） | 租户级对话：创建/列出/获取/删除对话、列出消息历史、发送消息（SSE，可选 `workspace` 把 qtcloud-work 工作区产物同步到 Agent 沙箱并注入资料清单）、列出与写回工作区产物（`workspace`）或项目资源（`project`，过渡）（provider 维护会话，调用 qtcloud-pi 执行） |
 | GET / PUT | `/apps/{app}` | 读：公开；写：管理口令 | 读取（含旧 `products` 集合与种子回退）或创建/更新应用记录 |
 | PUT / DELETE | `/apps/{app}/surfaces/{surface}` | 管理口令 | 更新或下架单端入口 |
 

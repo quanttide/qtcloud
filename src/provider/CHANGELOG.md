@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## [0.1.1-beta.3] - 2026-12-18
+
+### Added
+
+- 对话带 `workspace` 时把 qtcloud-work 工作区产物同步到 Agent 沙箱 `workspaces/{workspace}/categories/{category}/artifacts/{artifact}`，并注入工作区资料清单（不含正文）；非 UTF-8 产物不同步并在清单中列出
+- 对话工作区变更/写回支持 `workspace` 参数：`GET /chat/{conversationId}/workspace/changes?workspace=<名称>` 列出沙箱与产物的差异，`POST /chat/{conversationId}/workspace/apply`（请求体 `{"workspace":"<名称>"}`）写回 qtcloud-work 产物，审计记录 `artifact.put` / `artifact.delete`（带 `workspace` 字段）
+
+### Changed
+
+- `project` 模式的对话变更/写回保留兼容并回带弃用头，`workspace` 模式不带弃用头；二者不能同时指定
+
 ## [0.1.1-beta.2] - 2026-12-18
 
 ### Added

@@ -25,6 +25,7 @@ type AuditEntry struct {
 	Action    string `json:"action"`
 	Tenant    string `json:"tenant,omitempty"`
 	Project   string `json:"project,omitempty"`
+	Workspace string `json:"workspace,omitempty"`
 	Category  string `json:"category,omitempty"`
 	Resource  string `json:"resource,omitempty"`
 	Status    int    `json:"status"`
@@ -65,6 +66,7 @@ func (a *AuditLogger) Record(ctx context.Context, entry AuditEntry) {
 		"actor_token_id", entry.Actor.TokenID,
 		"tenant", entry.Tenant,
 		"project", entry.Project,
+		"workspace", entry.Workspace,
 		"category", entry.Category,
 		"resource", entry.Resource,
 		"status", entry.Status,
