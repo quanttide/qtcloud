@@ -2,6 +2,13 @@
 
 本文件仅记录 **cli（量潮云 CLI，Rust）** 的版本变更。
 
+## [0.1.0-beta.1] - 2026-12-18
+
+### Changed
+
+- 将 `0.1.0-alpha.3` 提升为 `0.1.0-beta.1`：`chat` 命令面稳定（`--conversation`、`QTCLOUD_CONVERSATION_ID`）
+- `chat` 的 `--project` 与 `--apply` 标记为已弃用（保留兼容到 v0.2.0）
+
 ## [0.1.0-alpha.3] - 2026-12-18
 
 ### Changed
