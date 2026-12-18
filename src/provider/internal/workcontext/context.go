@@ -1,8 +1,8 @@
-// Package agentcontext 组装交给 Agent 的项目资源上下文。
+// Package workcontext 组装交给 Agent 的工作上下文。
 //
 // 这里只做领域快照的渲染与摘要，不依赖 HTTP 与 qtcloud-pi。资源快照可以由
 // 对象存储读取实现提供，也可以在未来复用于工作区同步。
-package agentcontext
+package workcontext
 
 import (
 	"crypto/sha256"

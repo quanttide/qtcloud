@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/quanttide/qtcloud-provider/internal/agentcontext"
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/qtcloud-provider/internal/workcontext"
 )
 
 const (
@@ -316,7 +316,7 @@ func (h *AgentsHandler) agentMessagesFor(w http.ResponseWriter, r *http.Request,
 		if len(snapshot.Resources) > 0 || len(snapshot.Omitted) > 0 {
 			digest := snapshot.Digest()
 			if rec.ContextProject != contextProject || rec.ContextDigest != digest {
-				message = agentcontext.Compose(snapshot, req.Message)
+				message = workcontext.Compose(snapshot, req.Message)
 				injected = true
 				rec.ContextProject = contextProject
 				rec.ContextDigest = digest

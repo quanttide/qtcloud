@@ -84,7 +84,7 @@ provider 增加项目级与租户级 Agent 能力，通过私网调用 `qtcloud-
 
 ### 决定
 
-采用“资源快照随消息注入”的方案：资源快照的模型与渲染集中在 `internal/agentcontext`（项目、类别、资源正文、更新时间与预算裁剪，纯逻辑，不依赖存储与 qtcloud-pi；quanttide-work-toolkit 的 Go 包目前仍是空壳，就绪后可迁入领域层），对象存储读数由 `contextSource` 端口实现；provider 在 `POST .../messages` 时按项目生成快照，把渲染后的文本与用户消息拼成一条消息交给 `qtcloud-pi`。项目级路径默认使用路径项目；租户级路径 `/agents*` 通过请求体可选 `project` 指定项目。
+采用“资源快照随消息注入”的方案：资源快照的模型与渲染集中在 `internal/workcontext`（项目、类别、资源正文、更新时间与预算裁剪，纯逻辑，不依赖存储与 qtcloud-pi；quanttide-work-toolkit 的 Go 包目前仍是空壳，就绪后可迁入领域层），对象存储读数由 `contextSource` 端口实现；provider 在 `POST .../messages` 时按项目生成快照，把渲染后的文本与用户消息拼成一条消息交给 `qtcloud-pi`。项目级路径默认使用路径项目；租户级路径 `/agents*` 通过请求体可选 `project` 指定项目。
 
 上下文按项目与快照摘要记在 Agent 归属记录里：同项目且资源未变化时不重复注入，资源更新或切换项目后重新注入；项目没有资源时不注入。单份资源最多 8 KiB，单次上下文最多 32 KiB，超出部分只列资源路径。
 
