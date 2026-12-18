@@ -174,7 +174,7 @@ qtcloud provider 的 `/projects*`、`/projects/{project}/agents*` 与 `/chat/{co
 
 ### 边界与后果
 
-过渡期内 provider 的桶仍按 `<租户>/<项目>/<类别>/<资源>` 与 `projects/` 集合存储，不自动迁移到 qtcloud-work provider 的数据目录；迁移脚本与 v0.2.0 的删除一起做。项目级 `agent` 凭据随项目一起退役；Studio 项目看板在 v0.2.0 前仍走旧接口，之后改接 qtcloud-work workspace。Lite 助理页暂时不再注入项目资料，等 qtcloud-work provider 接入后再按工作区提供上下文。
+过渡期内 provider 的数据已搬到 qtcloud-work 的桶 `qtcloud-work-provider`（2026-12-18，旧桶只留 `metadata.json`），provider 的 `QTCLOUD_STORE_PATH` 指向新桶以保持兼容读取；对象键仍按 `<租户>/<项目>/<类别>/<资源>` 与 `projects/` 集合。项目级 `agent` 凭据随项目一起退役；Studio 项目看板在 v0.2.0 前仍走旧接口，之后改接 qtcloud-work workspace。Lite 助理页暂时不选工作区，助手支持带 `workspace` 取工作区上下文（见下条）。
 
 ## 对话接入 qtcloud-work 工作区（2026-12-18）
 
