@@ -632,19 +632,19 @@ Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目�
 
 ### 11.4 写入文件
 
-`PUT /projects/{project}/agents/{agentId}/files/{path...}`
+`PUT /projects/{project}/agents/{agentId}/files?path={path}`
 
 请求体为该文件的 UTF-8 文本内容，最大 16 MiB。路径必须是工作区相对路径，不能以 `/` 开头，不能包含 `..`、空段或反斜杠。成功返回 `204`。
 
 ### 11.5 读取文件
 
-`GET /projects/{project}/agents/{agentId}/files/{path...}`
+`GET /projects/{project}/agents/{agentId}/files?path={path}`
 
 成功返回 `200`，响应体为文件原始文本；`Content-Type` 按扩展名推断，缺省 `text/plain; charset=utf-8`。
 
 ### 11.6 删除文件
 
-`DELETE /projects/{project}/agents/{agentId}/files/{path...}`
+`DELETE /projects/{project}/agents/{agentId}/files?path={path}`
 
 成功返回 `204`；文件不存在也返回 `204`。
 

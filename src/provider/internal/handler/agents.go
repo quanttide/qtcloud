@@ -69,10 +69,10 @@ func (h *AgentsHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /projects/{project}/agents/{agentId}", h.deleteAgent)
 	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}", preflight)
 
-	mux.HandleFunc("PUT /projects/{project}/agents/{agentId}/files/{path...}", h.putAgentFile)
-	mux.HandleFunc("GET /projects/{project}/agents/{agentId}/files/{path...}", h.getAgentFile)
-	mux.HandleFunc("DELETE /projects/{project}/agents/{agentId}/files/{path...}", h.deleteAgentFile)
-	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/files/{path...}", preflight)
+	mux.HandleFunc("PUT /projects/{project}/agents/{agentId}/files", h.putAgentFile)
+	mux.HandleFunc("GET /projects/{project}/agents/{agentId}/files", h.getAgentFile)
+	mux.HandleFunc("DELETE /projects/{project}/agents/{agentId}/files", h.deleteAgentFile)
+	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/files", preflight)
 }
 
 func (h *AgentsHandler) piReady(w http.ResponseWriter, r *http.Request) bool {
@@ -307,7 +307,7 @@ func (h *AgentsHandler) putAgentFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, status, code, msg)
 		return
 	}
-	filePath := r.PathValue("path")
+	filePath := r.URL.Query().Get("path")
 	if !validWorkspacePath(filePath) {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "文件路径不合法")
 		return
@@ -349,7 +349,7 @@ func (h *AgentsHandler) getAgentFile(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, status, code, msg)
 		return
 	}
-	filePath := r.PathValue("path")
+	filePath := r.URL.Query().Get("path")
 	if !validWorkspacePath(filePath) {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "文件路径不合法")
 		return
@@ -380,7 +380,7 @@ func (h *AgentsHandler) deleteAgentFile(w http.ResponseWriter, r *http.Request) 
 		writeError(w, r, status, code, msg)
 		return
 	}
-	filePath := r.PathValue("path")
+	filePath := r.URL.Query().Get("path")
 	if !validWorkspacePath(filePath) {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "文件路径不合法")
 		return

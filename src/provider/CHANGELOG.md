@@ -1,8 +1,14 @@
 # CHANGELOG
 
+## [0.2.1] - 2026-12-18
+
+### Changed
+
+- Agent 工作区文件接口改为 `?path=...` 查询参数（与 qtcloud-pi 对齐，兼容 API 网关参数透传）
+
 ## [0.2.0] - 2026-12-18
 
-- 新增项目级 Pi Agent 能力：`POST /projects/{project}/agents`、`POST .../agents/{agentId}/messages`（SSE）、`DELETE .../agents/{agentId}` 与 `PUT/GET/DELETE .../agents/{agentId}/files/{path...}`，通过 `QTCLOUD_PI_BASE_URL` 私网代理 qtcloud-pi
+- 新增项目级 Pi Agent 能力：`POST /projects/{project}/agents`、`POST .../agents/{agentId}/messages`（SSE）、`DELETE .../agents/{agentId}` 与 `PUT/GET/DELETE .../agents/{agentId}/files?path=...`，通过 `QTCLOUD_PI_BASE_URL` 私网代理 qtcloud-pi
 - Agent 归属记录落桶 `agents/<租户>/<项目>/<agentId>.json`，创建/对话/删除/文件写操作接入现有审计
 - provider FC 挂载平台 VPC 并接入 Agent Sandbox PrivateLink；新增 `QTCLOUD_PI_*` 配置项与文档
 

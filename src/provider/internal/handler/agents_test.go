@@ -156,15 +156,15 @@ func TestAgentEndpointsProxyPi(t *testing.T) {
 	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":""}`), http.StatusBadRequest, "invalid_request")
 
 	// 文件写入/读取/删除
-	putFile := serveWith(t, mux, http.MethodPut, "/projects/demo/agents/"+created.ID+"/files/docs/notes.md", testAdminToken, h, "hello pi")
+	putFile := serveWith(t, mux, http.MethodPut, "/projects/demo/agents/"+created.ID+"/files?path=docs/notes.md", testAdminToken, h, "hello pi")
 	if putFile.Code != http.StatusNoContent {
 		t.Fatalf("PUT file = %d %s", putFile.Code, putFile.Body.String())
 	}
-	getFile := serveWith(t, mux, http.MethodGet, "/projects/demo/agents/"+created.ID+"/files/docs/notes.md", testAdminToken, h, "")
+	getFile := serveWith(t, mux, http.MethodGet, "/projects/demo/agents/"+created.ID+"/files?path=docs/notes.md", testAdminToken, h, "")
 	if getFile.Code != http.StatusOK || getFile.Body.String() != "hello pi" {
 		t.Fatalf("GET file = %d %q", getFile.Code, getFile.Body.String())
 	}
-	if rec := serveWith(t, mux, http.MethodDelete, "/projects/demo/agents/"+created.ID+"/files/docs/notes.md", testAdminToken, h, ""); rec.Code != http.StatusNoContent {
+	if rec := serveWith(t, mux, http.MethodDelete, "/projects/demo/agents/"+created.ID+"/files?path=docs/notes.md", testAdminToken, h, ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE file = %d", rec.Code)
 	}
 
