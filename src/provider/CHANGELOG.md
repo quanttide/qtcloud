@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Added
+
+- 新增租户级一级 Agent 入口（`/agents*`）：不绑定项目，供 Lite 办公页使用；覆盖创建、SSE 对话、删除与工作区文件读写，归属记录落桶 `agents/<租户>/_/<agentId>.json`，项目级 `agent` 凭据访问回 `403 forbidden`
+
 ## [0.1.1-alpha.1] - 2026-12-18
 
 ### Added

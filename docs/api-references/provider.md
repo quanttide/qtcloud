@@ -38,6 +38,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 读项目与类别（`GET /projects*`、`GET .../categories*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | 资源读写删（`GET/PUT/DELETE .../resources*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | Agent 创建、对话、文件与删除（`/projects/{project}/agents*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
+| 租户级 Agent 创建、对话、文件与删除（`/agents*`） | 允许 | 允许 | 允许 | 403 |
 
 租户选择使用请求头 `X-Qtcloud-Tenant: <租户名>`：
 
@@ -590,7 +591,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 ## 11. Agent
 
-Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目鉴权、Agent 归属记录、SSE 透传与审计。Agent 记录在 qtcloud-pi 进程内存与服务沙箱中，服务重启或沙箱过期后会丢失。
+Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目鉴权、Agent 归属记录、SSE 透传与审计。Agent 分两组：项目级 `/projects/{project}/agents*` 绑定项目；租户级 `/agents*` 不绑定项目，由当前租户共享。Agent 记录在 qtcloud-pi 进程内存与服务沙箱中，服务重启或沙箱过期后会丢失。
 
 ### 11.1 创建 Agent
 
@@ -650,7 +651,22 @@ Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目�
 
 ### 11.7 归属与生命周期
 
-provider 在 `agents/<租户>/<项目>/<agentId>.json` 保存 Agent 归属，用于多 FC 实例下的越权校验；Agent 消息与文件接口在确认归属后才转发到 qtcloud-pi。Agent 创建、消息、删除与文件写操作记录审计对象；审计记录不包含消息正文与文件内容。
+provider 在 `agents/<租户>/<项目>/<agentId>.json` 保存项目级 Agent 归属，在 `agents/<租户>/_/<agentId>.json` 保存租户级 Agent 归属（`_` 不在项目名合法字符内，不会与项目目录冲突），用于多 FC 实例下的越权校验；Agent 消息与文件接口在确认归属后才转发到 qtcloud-pi。Agent 创建、消息、删除与文件写操作记录审计对象；审计记录不包含消息正文与文件内容。
+
+### 11.8 租户级 Agent
+
+租户级 Agent 不绑定项目，供办公页等不依赖项目的对话场景使用。鉴权与其他租户级接口一致，按 `X-Qtcloud-Tenant` 解析租户；项目级 `agent` 凭据访问租户级 Agent 返回 `403 forbidden`。
+
+| **方法** | **路径** | **说明** |
+|:---------|:---------|:---------|
+| `POST` | `/agents` | 创建租户级 Agent，响应 `201 {"id":"sbx-xxxx"}` |
+| `POST` | `/agents/{agentId}/messages` | 发送消息，请求体与 SSE 约定同 11.2 |
+| `DELETE` | `/agents/{agentId}` | 删除租户级 Agent，成功返回 `204` |
+| `PUT` | `/agents/{agentId}/files?path={path}` | 写入工作区文件，约定同 11.4 |
+| `GET` | `/agents/{agentId}/files?path={path}` | 读取工作区文件，约定同 11.5 |
+| `DELETE` | `/agents/{agentId}/files?path={path}` | 删除工作区文件，约定同 11.6 |
+
+错误：未配置或上游不可用回 `503 service_unavailable` / `502 upstream_unavailable`；Agent 不存在或已过期回 `404 not_found`；项目级 `agent` 凭据访问回 `403 forbidden`。
 
 ## 12. 数据模型
 
@@ -749,7 +765,7 @@ provider 在 `agents/<租户>/<项目>/<agentId>.json` 保存 Agent 归属，用
 |:---------|:---------|:---------|
 | `id` | string | qtcloud-pi 返回的 Agent 标识，不透明字符串 |
 | `tenant` | string | 归属租户 |
-| `project` | string | 归属项目 |
+| `project` | string | 归属项目；租户级 Agent 为空
 | `createdBy` | string | 创建者凭据标识 |
 | `createdAt` | string | 创建时间（ISO 8601） |
 

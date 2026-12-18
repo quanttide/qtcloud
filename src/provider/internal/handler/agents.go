@@ -33,7 +33,7 @@ var agentIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 type agentRecord struct {
 	ID        string `json:"id"`
 	Tenant    string `json:"tenant"`
-	Project   string `json:"project"`
+	Project   string `json:"project,omitempty"`
 	CreatedBy string `json:"createdBy,omitempty"`
 	CreatedAt string `json:"createdAt"`
 }
@@ -58,8 +58,22 @@ func NewAgents(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piC
 	}
 }
 
-// Register 挂载项目级 Agent 与文件路由。
+// Register 挂载项目级与租户级 Agent 及文件路由。
 func (h *AgentsHandler) Register(mux *http.ServeMux) {
+	mux.HandleFunc("POST /agents", h.createTenantAgent)
+	mux.HandleFunc("OPTIONS /agents", preflight)
+
+	mux.HandleFunc("POST /agents/{agentId}/messages", h.tenantAgentMessages)
+	mux.HandleFunc("OPTIONS /agents/{agentId}/messages", preflight)
+
+	mux.HandleFunc("DELETE /agents/{agentId}", h.deleteTenantAgent)
+	mux.HandleFunc("OPTIONS /agents/{agentId}", preflight)
+
+	mux.HandleFunc("PUT /agents/{agentId}/files", h.putTenantAgentFile)
+	mux.HandleFunc("GET /agents/{agentId}/files", h.getTenantAgentFile)
+	mux.HandleFunc("DELETE /agents/{agentId}/files", h.deleteTenantAgentFile)
+	mux.HandleFunc("OPTIONS /agents/{agentId}/files", preflight)
+
 	mux.HandleFunc("POST /projects/{project}/agents", h.createAgent)
 	mux.HandleFunc("OPTIONS /projects/{project}/agents", preflight)
 
@@ -81,6 +95,19 @@ func (h *AgentsHandler) piReady(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
+}
+
+func (h *AgentsHandler) authorizeTenantAgent(w http.ResponseWriter, r *http.Request) (*auth.Principal, bool) {
+	p, status, code, msg := h.auth.AuthenticateTenant(r)
+	if status != 0 {
+		writeError(w, r, status, code, msg)
+		return nil, false
+	}
+	if p.IsAgent() {
+		writeError(w, r, http.StatusForbidden, "forbidden", "项目级 agent 凭据无权访问租户级 Agent")
+		return nil, false
+	}
+	return p, true
 }
 
 func (h *AgentsHandler) authorizeProject(w http.ResponseWriter, r *http.Request) (*auth.Principal, string, bool) {
@@ -106,6 +133,9 @@ func (h *AgentsHandler) authorizeProject(w http.ResponseWriter, r *http.Request)
 }
 
 func agentMetaKey(tenant, project, agentID string) string {
+	if project == "" {
+		return fmt.Sprintf("agents/%s/_/%s.json", tenant, agentID)
+	}
 	return fmt.Sprintf("agents/%s/%s/%s.json", tenant, project, agentID)
 }
 
@@ -160,6 +190,22 @@ func (h *AgentsHandler) createAgent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.createAgentFor(w, r, p, projectName)
+}
+
+func (h *AgentsHandler) createTenantAgent(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !h.piReady(w, r) {
+		return
+	}
+	p, ok := h.authorizeTenantAgent(w, r)
+	if !ok {
+		return
+	}
+	h.createAgentFor(w, r, p, "")
+}
+
+func (h *AgentsHandler) createAgentFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID, err := h.pi.CreateAgent(r.Context())
 	if err != nil {
 		writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "创建 Agent 失败: "+err.Error())
@@ -196,6 +242,22 @@ func (h *AgentsHandler) agentMessages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.agentMessagesFor(w, r, p, projectName)
+}
+
+func (h *AgentsHandler) tenantAgentMessages(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !h.piReady(w, r) {
+		return
+	}
+	p, ok := h.authorizeTenantAgent(w, r)
+	if !ok {
+		return
+	}
+	h.agentMessagesFor(w, r, p, "")
+}
+
+func (h *AgentsHandler) agentMessagesFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID := r.PathValue("agentId")
 	if _, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID); !ok {
 		writeError(w, r, status, code, msg)
@@ -273,6 +335,22 @@ func (h *AgentsHandler) deleteAgent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.deleteAgentFor(w, r, p, projectName)
+}
+
+func (h *AgentsHandler) deleteTenantAgent(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !h.piReady(w, r) {
+		return
+	}
+	p, ok := h.authorizeTenantAgent(w, r)
+	if !ok {
+		return
+	}
+	h.deleteAgentFor(w, r, p, "")
+}
+
+func (h *AgentsHandler) deleteAgentFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID := r.PathValue("agentId")
 	if _, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID); !ok {
 		writeError(w, r, status, code, msg)
@@ -302,6 +380,22 @@ func (h *AgentsHandler) putAgentFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.putAgentFileFor(w, r, p, projectName)
+}
+
+func (h *AgentsHandler) putTenantAgentFile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !h.piReady(w, r) {
+		return
+	}
+	p, ok := h.authorizeTenantAgent(w, r)
+	if !ok {
+		return
+	}
+	h.putAgentFileFor(w, r, p, "")
+}
+
+func (h *AgentsHandler) putAgentFileFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID := r.PathValue("agentId")
 	if _, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID); !ok {
 		writeError(w, r, status, code, msg)
@@ -344,6 +438,22 @@ func (h *AgentsHandler) getAgentFile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.getAgentFileFor(w, r, p, projectName)
+}
+
+func (h *AgentsHandler) getTenantAgentFile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !h.piReady(w, r) {
+		return
+	}
+	p, ok := h.authorizeTenantAgent(w, r)
+	if !ok {
+		return
+	}
+	h.getAgentFileFor(w, r, p, "")
+}
+
+func (h *AgentsHandler) getAgentFileFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID := r.PathValue("agentId")
 	if _, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID); !ok {
 		writeError(w, r, status, code, msg)
@@ -375,6 +485,22 @@ func (h *AgentsHandler) deleteAgentFile(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
+	h.deleteAgentFileFor(w, r, p, projectName)
+}
+
+func (h *AgentsHandler) deleteTenantAgentFile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if !h.piReady(w, r) {
+		return
+	}
+	p, ok := h.authorizeTenantAgent(w, r)
+	if !ok {
+		return
+	}
+	h.deleteAgentFileFor(w, r, p, "")
+}
+
+func (h *AgentsHandler) deleteAgentFileFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID := r.PathValue("agentId")
 	if _, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID); !ok {
 		writeError(w, r, status, code, msg)

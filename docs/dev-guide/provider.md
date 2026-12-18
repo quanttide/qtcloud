@@ -59,14 +59,14 @@ provider 通过桶根的 `metadata.json` 管理 OSS 的数据。这份清单是�
 
 ## 接入 qtcloud-pi（2026-12-18）
 
-provider 增加项目级 Agent 能力，通过私网调用 `qtcloud-pi` 适配服务，把创建 Agent、SSE 对话与工作区文件读写代理给 Go API 的调用方。
+provider 增加项目级与租户级 Agent 能力，通过私网调用 `qtcloud-pi` 适配服务，把创建 Agent、SSE 对话与工作区文件读写代理给 Go API 的调用方。项目级路由为 `/projects/{project}/agents*`，绑定项目；租户级路由为 `/agents*`，不绑定项目，由当前租户共享。
 
 ### 约定
 
 - `qtcloud-pi` 只开内网访问，provider FC 挂在 `quanttide-platform` 的系统级 VPC；PrivateLink 终端节点由 `qtcloud-pi/manifests/terraform/` 管理，入口服务名为 `com.aliyuncs.privatelink.cn-hangzhou.sandbox`；
 - provider 通过 `QTCLOUD_PI_BASE_URL` 读取 qtcloud-pi 服务沙箱的私网地址（`https://3000-<sandbox-id>.cn-hangzhou-vpc.sandbox.aliyuncs.com`）；如沙箱需要流量令牌，用 `QTCLOUD_PI_TRAFFIC_TOKEN` 注入 `e2b-traffic-access-token` 请求头；
-- provider 是唯一对外的鉴权入口。Agent 路由按项目鉴权，复用 `AuthenticateTenant`；项目级 `agent` 凭据只能访问绑定项目的 Agent；
-- Agent 归属记录落桶 `agents/<租户>/<项目>/<agentId>.json`。`qtcloud-pi` 的 Agent 映射仅存在服务进程内存，provider 需要独立记录归属，才能在多实例 FC 上判断越权并处理上游重启后的 404；
+- provider 是唯一对外的鉴权入口。项目级 Agent 路由按项目鉴权，复用 `AuthenticateTenant`，项目级 `agent` 凭据只能访问绑定项目的 Agent；租户级 `/agents*` 只接受租户级凭据（管理口令、身份云 JWT），项目级 `agent` 凭据回 `403 forbidden`；
+- Agent 归属记录落桶：项目级 `agents/<租户>/<项目>/<agentId>.json`，租户级 `agents/<租户>/_/<agentId>.json`（`_` 不在项目名合法字符内，避免与项目目录冲突）。`qtcloud-pi` 的 Agent 映射仅存在服务进程内存，provider 需要独立记录归属，才能在多实例 FC 上判断越权并处理上游重启后的 404；
 - 对话接口透传 SSE，设置 `Cache-Control: no-cache` 与 `X-Accel-Buffering: no`，客户端断开时取消上游请求；
 - 文件接口限定在 Agent 沙箱工作区 `/tmp/qtcloud-workspace` 内，拒绝绝对路径与 `..`；文本上限 16 MiB。
 

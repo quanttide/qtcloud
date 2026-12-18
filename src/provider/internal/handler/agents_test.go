@@ -173,6 +173,47 @@ func TestAgentEndpointsProxyPi(t *testing.T) {
 		t.Fatalf("DELETE agent = %d %s", rec.Code, rec.Body.String())
 	}
 	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":"hi"}`), http.StatusNotFound, "not_found")
+
+	// 租户级 Agent：不绑定项目，按租户鉴权
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents", "", h, ""), http.StatusUnauthorized, "unauthorized")
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents", testAdminToken, nil, ""), http.StatusBadRequest, "tenant_required")
+	tenantRec := serveWith(t, mux, http.MethodPost, "/agents", testAdminToken, h, "")
+	if tenantRec.Code != http.StatusCreated {
+		t.Fatalf("POST /agents = %d, body=%s", tenantRec.Code, tenantRec.Body.String())
+	}
+	var tenantCreated struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(tenantRec.Body.Bytes(), &tenantCreated)
+	if tenantCreated.ID == "" {
+		t.Fatalf("tenant agent id empty: %s", tenantRec.Body.String())
+	}
+
+	// 项目级 agent 凭据不能访问租户级 Agent
+	tokenRec := serveWith(t, mux, http.MethodPost, "/projects/demo/tokens", testAdminToken, h, "")
+	if tokenRec.Code != http.StatusCreated {
+		t.Fatalf("POST tokens = %d, body=%s", tokenRec.Code, tokenRec.Body.String())
+	}
+	var issued struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(tokenRec.Body.Bytes(), &issued)
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents", issued.Token, h, ""), http.StatusForbidden, "forbidden")
+
+	tenantMsg := serveWith(t, mux, http.MethodPost, "/agents/"+tenantCreated.ID+"/messages", testAdminToken, h, `{"message":"办公"}`)
+	if tenantMsg.Code != http.StatusOK || !strings.Contains(tenantMsg.Body.String(), "event: token") {
+		t.Fatalf("POST /agents/{id}/messages = %d %q", tenantMsg.Code, tenantMsg.Body.String())
+	}
+	if rec := serveWith(t, mux, http.MethodPut, "/agents/"+tenantCreated.ID+"/files?path=notes/a.md", testAdminToken, h, "office"); rec.Code != http.StatusNoContent {
+		t.Fatalf("PUT tenant file = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := serveWith(t, mux, http.MethodGet, "/agents/"+tenantCreated.ID+"/files?path=notes/a.md", testAdminToken, h, ""); rec.Code != http.StatusOK || rec.Body.String() != "office" {
+		t.Fatalf("GET tenant file = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := serveWith(t, mux, http.MethodDelete, "/agents/"+tenantCreated.ID, testAdminToken, h, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE tenant agent = %d %s", rec.Code, rec.Body.String())
+	}
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents/"+tenantCreated.ID+"/messages", testAdminToken, h, `{"message":"hi"}`), http.StatusNotFound, "not_found")
 }
 
 func TestAgentsUnavailableWithoutPiConfig(t *testing.T) {

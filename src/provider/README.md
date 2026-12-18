@@ -1,6 +1,6 @@
 # qtcloud-provider
 
-量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单、产品入口与 Pi Agent 七组接口，支持管理口令、身份云本地 RS256 JWT 验签与项目级 `agent` 凭据。
+量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单、产品入口与 Pi Agent 七组接口，支持管理口令、身份云本地 RS256 JWT 验签、项目级 `agent` 凭据与租户级 Agent。
 
 ## 运行
 
@@ -59,6 +59,7 @@ go run ./cmd/server
 | POST | `/metadata/apply` | 管理口令 | 按清单补齐缺失目录对象（只增不删、幂等） |
 | GET | `/products?surface={端}` | 公开 | 该端产品入口清单（`lite` / `studio` / `site`） |
 | POST / GET / PUT / DELETE | `/projects/{project}/agents*` | 租户成员 / 绑定项目的 agent 凭据 | 创建 Agent、SSE 对话、删除 Agent 与读写 Agent 工作区文件（代理 qtcloud-pi） |
+| POST / GET / PUT / DELETE | `/agents*` | 租户成员（项目级 agent 凭据回 403） | 租户级 Agent：创建 Agent、SSE 对话、删除 Agent 与读写 Agent 工作区文件（不绑定项目，代理 qtcloud-pi） |
 | GET / PUT | `/products/{product}` | 读：公开；写：管理口令 | 读取（含种子回退）或创建/更新产品记录 |
 | PUT / DELETE | `/products/{product}/surfaces/{surface}` | 管理口令 | 更新或下架单端入口 |
 
@@ -79,7 +80,7 @@ go run ./cmd/server
 - `projects/<租户>/<项目>.json` 与 `projects/<租户>/<项目>.tokens.json`：项目元数据与项目级 `agent` 凭据哈希；
 - `tenants/<租户>.json`：租户成员与角色归属表；
 - `audit/<YYYY-MM-DD>/<ulid>.json`：跨租户写、管理口令写、agent 写与令牌写的审计对象；
-- `agents/<租户>/<项目>/<agentId>.json`：Pi Agent 归属记录（租户、项目、创建者）；qtcloud-pi 自身只在内存保存 Agent 映射；
+- `agents/<租户>/<项目>/<agentId>.json` 与 `agents/<租户>/_/<agentId>.json`：项目级与租户级 Pi Agent 归属记录（租户、项目、创建者）；qtcloud-pi 自身只在内存保存 Agent 映射；
 - `<租户>/<项目>/<类别>/<资源>`：租户内容对象；
 - `products/<id>.json`：产品入口清单（store 为空时读接口回退编译内嵌种子）。
 

@@ -1,10 +1,10 @@
 # Lite 接口参考
 
-`qtcloud_lite`（`src/lite/`，Taro 4 + React + TypeScript）是量潮云的客户端，构建为微信小程序与 H5（`https://lite.cloud.quanttide.com`）。页面按微信底部标签栏组织为产品、项目、我的三个入口；本页记录数据来源、交互与视觉约定、构建配置和代码模块，页面线框见 [Lite 页面参考](../api-references/lite.md)。
+`qtcloud_lite`（`src/lite/`，Taro 4 + React + TypeScript）是量潮云的客户端，构建为微信小程序与 H5（`https://lite.cloud.quanttide.com`）。页面按微信底部标签栏组织为办公、项目、产品、我的四个入口；本页记录数据来源、交互与视觉约定、构建配置和代码模块，页面线框见 [Lite 页面参考](../api-references/lite.md)。
 
 ## 1. 定位与边界
 
-Lite 面向手机端：产品页展示各产品的 Lite 入口，项目页只读浏览组织内的项目、类别与资源，我的页承接身份云 Lite 的登录、注册与账号信息。需要桌面完成的管理工作留给 Studio。
+Lite 面向手机端：办公页使用组织 Agent 对话，项目页只读浏览组织内的项目、类别与资源，产品页展示各产品的 Lite 入口，我的页承接身份云 Lite 的登录、注册与账号信息。需要桌面完成的管理工作留给 Studio。
 
 Lite 不写入项目与资源，不提供产品入口管理，也不实现密码修改与访问令牌管理；这些操作在身份云 Lite 与 Studio 完成。
 
@@ -29,7 +29,18 @@ Lite 不写入项目与资源，不提供产品入口管理，也不实现密码
 
 资源正文超过 1 MiB 时 JSON 形态返回 `413 payload_too_large`，Lite 直接展示错误提示，不在移动端继续拉取原文。
 
-### 2.3 身份云账号
+### 2.3 办公 Agent
+
+办公页按当前组织使用租户级 Agent（不绑定项目），请求携带 `Authorization: Bearer <access_token>` 与 `X-Qtcloud-Tenant: <组织标识>`：
+
+- `POST /agents`：创建租户级 Agent，返回 `{"id":"..."}`；
+- `POST /agents/{agentId}/messages`：发送 `{"message":"..."}`，响应为 SSE 事件流；
+- `DELETE /agents/{agentId}`：删除租户级 Agent；
+- `PUT/GET/DELETE /agents/{agentId}/files?path=...`：读写 Agent 工作区文件（Lite 页面暂不直接使用）。
+
+项目级 `agent` 凭据不能访问 `/agents*`；接口细节见 [云 API 参考](../api-references/provider.md)。
+
+### 2.4 身份云账号
 
 身份云基址由 `TARO_APP_AUTH_BASE` 指定。公开端点包括 `POST /oauth/sms/send`（发送短信验证码）与 `POST /oauth/token`；登录态请求携带 `Authorization: Bearer <access_token>`。
 
@@ -51,7 +62,7 @@ Lite 是工具型移动客户端，视觉保持简洁克制：浅灰页面背景
 卡片间距 24rpx      列表分隔线 #f0f0f0
 ```
 
-顶部使用原生导航栏：H5 的浏览器标题固定为“量潮云 Lite”；微信小程序一级页分别显示“产品”“项目”“我的”，项目详情显示项目名称，资源内容显示资源名称。返回层级固定为：项目列表无返回，项目详情返回项目列表，资源内容返回项目详情；两者都在项目页内切换并保留底部标签栏、组织、类别选择与列表滚动位置。
+顶部使用原生导航栏：H5 的浏览器标题固定为“量潮云 Lite”；微信小程序一级页分别显示“办公”“项目”“产品”“我的”，项目详情显示项目名称，资源内容显示资源名称。返回层级固定为：办公页与项目列表无返回，项目详情返回项目列表，资源内容返回项目详情；两者都在项目页内切换并保留底部标签栏、组织、类别选择与列表滚动位置。
 
 数据页面统一处理加载、失败与空数据：初次加载展示简洁提示，失败展示原因与重试，空数据展示引导，分页加载在列表底部提示并在没有下一页后隐藏按钮。错误按原因区分提示：登录失效引导重新登录，无权限提示没有访问权限，不存在提示内容已被移除，网络异常提示检查网络后重试。
 
@@ -61,11 +72,11 @@ Lite 是工具型移动客户端，视觉保持简洁克制：浅灰页面背景
 
 资源正文默认渲染 Markdown，另提供“查看源码”切换。阅读器支持标题层级、段落、列表、引用、分隔线、表格与图片；代码块与表格横向滚动，代码块提供复制，长链接折行，图片限制最大宽度。
 
-数据缓存与刷新：产品、项目列表在页面内缓存并支持下拉刷新；当前组织写入本地缓存，不在每次进入项目页时重置；项目详情保留类别与资源列表状态，进入资源时记录滚动位置并在返回时恢复；我的页在回到页面时静默刷新账号信息，登录态以本地令牌共享。
+数据缓存与刷新：办公页按当前组织缓存 Agent 标识与会话消息，项目页缓存当前组织；产品、项目列表在页面内缓存并支持下拉刷新；当前组织写入本地缓存，不在每次进入页面时重置；项目详情保留类别与资源列表状态，进入资源时记录滚动位置并在返回时恢复；我的页在回到页面时静默刷新账号信息，登录态由统一认证模块共享。
 
 ## 4. 配置
 
-H5 使用浏览器路由（`router.mode` 为 `browser`），自定义路由为 `/pages/products/index` → `/products`、`/pages/projects/index` → `/projects`、`/pages/mine/index` → `/mine`；根路径进入产品页。部署时在 OSS 桶根写入 `products`、`projects`、`mine` 三个 `index.html` 副本，使深链接直接返回 200；其余路径由 OSS 错误文档回退到 `index.html`。
+H5 使用浏览器路由（`router.mode` 为 `browser`），自定义路由为 `/pages/office/index` → `/office`、`/pages/projects/index` → `/projects`、`/pages/products/index` → `/products`、`/pages/mine/index` → `/mine`；根路径进入办公页。部署时在 OSS 桶根写入 `office`、`projects`、`products`、`mine` 四个 `index.html` 副本，使深链接直接返回 200；其余路径由 OSS 错误文档回退到 `index.html`。
 
 Provider 与身份云的基址由构建环境变量注入，代码中保留生产地址作为缺省值。
 
@@ -82,10 +93,11 @@ Provider 与身份云的基址由构建环境变量注入，代码中保留生�
 src/lite/src/
 ├── config/api.ts               # Provider 与身份云基址、接口地址
 ├── config/links.ts             # 身份云 Lite 网页地址
-├── models/                     # 产品、项目与账号类型
+├── models/                     # 产品、项目、账号与办公 Agent 类型
 ├── services/http.ts            # Taro.request 封装、错误解析与提示
 ├── services/product_api.ts     # 请求 /products?surface=lite
 ├── services/project_api.ts     # 请求组织、项目、类别与资源
+├── services/agent_api.ts       # 请求租户级 /agents 创建、SSE 对话与删除
 ├── services/auth_api.ts        # 登录、注册、验证码与账号信息
 ├── utils/markdown.ts           # Markdown 解析为块、行内片段与图片
 ├── utils/login_return.ts       # 登录后返回项目页与恢复目标
@@ -94,8 +106,8 @@ src/lite/src/
 ├── components/FeatureCard.tsx  # 产品入口卡片
 ├── components/ProductMark.tsx  # 产品标识与配色
 ├── components/MarkdownView.tsx # Markdown 渲染组件
-├── assets/tabbar/              # 三标签栏图标
-└── pages/                      # 产品、项目（含详情与资源）、我的
+├── assets/tabbar/              # 四标签栏图标
+└── pages/                      # 办公、项目（含详情与资源）、产品、我的
 ```
 
 ## 6. 不做什么
