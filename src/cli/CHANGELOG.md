@@ -2,7 +2,11 @@
 
 本文件仅记录 **cli（量潮云 CLI，Rust）** 的版本变更。
 
-## [Unreleased]
+## [0.1.0-beta.2] - 2026-12-18
+
+### Added
+
+- `chat` 未提供 `--token` 与环境变量时自动读取 `qtcloud-auth login` 落盘的本地凭据（`QTCLOUD_CREDENTIALS` 可覆盖路径，`QTCLOUD_AUTH_BASE_URL` 可改身份云基址）
 
 ### Fixed
 

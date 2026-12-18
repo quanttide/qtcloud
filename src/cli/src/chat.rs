@@ -1,7 +1,7 @@
 use std::env;
 use std::fs;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
@@ -401,6 +401,50 @@ fn clear_cached(tenant: &str) {
     }
 }
 
+const DEFAULT_AUTH_BASE: &str = "https://api.quanttide.com/qtcloud-auth";
+
+fn auth_base() -> String {
+    env::var("QTCLOUD_AUTH_BASE_URL")
+        .ok()
+        .map(|value| value.trim().trim_end_matches('/').to_string())
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| DEFAULT_AUTH_BASE.to_string())
+}
+
+fn credentials_path() -> Option<PathBuf> {
+    if let Some(custom) = env::var_os("QTCLOUD_CREDENTIALS") {
+        if !custom.is_empty() {
+            return Some(PathBuf::from(custom));
+        }
+    }
+    env::var_os("HOME").map(|home| PathBuf::from(home).join(".config/quanttide/credentials.json"))
+}
+
+/// 读 qtcloud-auth 登录落盘的 PAT：凭据文件按身份云基址分节，取当前基址那条。
+fn read_auth_token(path: &Path, base: &str) -> Option<String> {
+    let raw = fs::read_to_string(path).ok()?;
+    let value: Value = serde_json::from_str(&raw).ok()?;
+    let with_slash = format!("{base}/");
+    let entry = value.get(base).or_else(|| value.get(with_slash.as_str()))?;
+    entry
+        .get("token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+}
+
+fn load_auth_token() -> Option<String> {
+    let path = credentials_path()?;
+    read_auth_token(&path, &auth_base())
+}
+
+fn non_empty(value: Option<String>) -> Option<String> {
+    value
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
 fn create_conversation(client: &Client) -> Result<String, HttpFailure> {
     let value = client.json_call("POST", "/chat", None)?;
     value
@@ -487,16 +531,15 @@ impl Session<'_> {
 }
 
 pub fn run(options: ChatOptions) -> Result<(), CmdError> {
-    let token = options
-        .token
-        .or_else(|| env::var("QTCLOUD_TOKEN").ok())
-        .or_else(|| env::var("QTCLOUD_ADMIN_TOKEN").ok())
-        .unwrap_or_default()
-        .trim()
-        .to_string();
+    let token = non_empty(options.token)
+        .or_else(|| non_empty(env::var("QTCLOUD_TOKEN").ok()))
+        .or_else(|| non_empty(env::var("QTCLOUD_ADMIN_TOKEN").ok()))
+        .or_else(load_auth_token)
+        .unwrap_or_default();
     if token.is_empty() {
         return Err(CmdError::usage(
-            "缺少访问令牌：用 --token、QTCLOUD_TOKEN 或 QTCLOUD_ADMIN_TOKEN 提供".to_string(),
+            "缺少访问令牌：用 --token、QTCLOUD_TOKEN 或 QTCLOUD_ADMIN_TOKEN 提供，或先执行 qtcloud-auth login"
+                .to_string(),
         ));
     }
     let base = options
@@ -586,4 +629,38 @@ pub fn run(options: ChatOptions) -> Result<(), CmdError> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_auth_token_from_credentials() {
+        let dir = std::env::temp_dir().join(format!("qtcloud-cli-test-{}", std::process::id()));
+        assert!(fs::create_dir_all(&dir).is_ok());
+        let path = dir.join("credentials.json");
+        assert!(fs::write(
+            &path,
+            r#"{"https://api.quanttide.com/qtcloud-auth":{"token":"qtpat_demo","name":"test"}}"#
+        )
+        .is_ok());
+        assert_eq!(
+            read_auth_token(&path, "https://api.quanttide.com/qtcloud-auth").as_deref(),
+            Some("qtpat_demo")
+        );
+        assert_eq!(read_auth_token(&path, "https://auth.example.com"), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_auth_token_missing_file() {
+        assert_eq!(
+            read_auth_token(
+                Path::new("/nonexistent/credentials.json"),
+                "https://api.quanttide.com/qtcloud-auth"
+            ),
+            None
+        );
+    }
 }

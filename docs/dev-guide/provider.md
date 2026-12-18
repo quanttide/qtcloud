@@ -41,11 +41,13 @@ provider 通过桶根的 `metadata.json` 管理 OSS 的数据。这份清单是�
 
 `categories` 是全局词表，项目内启用后可写。`metadata.json` 的 `categories` 定义合法类别集合，项目通过 `POST /projects`、`PATCH /projects/{project}` 或 `PUT /projects/{project}/categories/{category}` 启用；不在词表内回 `400 category_unknown`，停用非空类别回 `409 conflict`。一句话概括：写按清单，读按桶。
 
-管理口令与分权凭据并存。恢复 `QTCLOUD_ADMIN_TOKEN` 作为平台级管理凭据，负责结构清单（`/metadata*`）、产品入口写面（`PUT/DELETE /products*`）、跨租户排障与项目/类别管理；租户级接口必须携带 `X-Qtcloud-Tenant`。租户内容由身份云 JWT 或项目级 `agent` 凭据（`qtpt_*`，仅存哈希、常量时间比对）访问，不设共享口令给 agent。
+管理口令与分权凭据并存。恢复 `QTCLOUD_ADMIN_TOKEN` 作为平台级管理凭据，负责结构清单（`/metadata*`）、产品入口写面（`PUT/DELETE /products*`）、跨租户排障与项目/类别管理；租户级接口必须携带 `X-Qtcloud-Tenant`。租户内容由身份云 JWT、个人访问令牌（`qtpat_*`）或项目级 `agent` 凭据（`qtpt_*`，仅存哈希、常量时间比对）访问，不设共享口令给 agent。
 
 身份云改为本地 RS256 JWT 验签。不再远程调用 `GET /qtcloud-auth/userinfo`，改为在 provider 进程内校验 `qtcloud-auth` 签发的 RS256 JWT（签名、`exp`/`nbf`、可选 `iss`/`aud`），取 `sub` 认人；公钥支持静态 PEM（`QTCLOUD_AUTH_PUBLIC_KEY_PATH` / `QTCLOUD_AUTH_PUBLIC_KEY`）或 JWKS 本地缓存（`QTCLOUD_AUTH_JWKS_URL`）。消除每请求上游 RTT、冷启动假 502 与上游可用性耦合。
 
-本地校验的边界与取舍：只认 RS256 JWT，不认不透明长期令牌；本地验签无法感知 `exp` 前的即时撤销与账号停用，依赖短有效期 access token + refresh token（或后续补 `jti` 黑名单）。静态公钥模式零网络依赖，JWKS 模式仅在冷启动或遇未知 `kid` 时拉取并缓存，拉取失败回 `502 auth_upstream_unavailable`（已缓存密钥不受影响）。
+本地校验的边界与取舍：JWT 文本地验签，不调 `/userinfo`；本地验签无法感知 `exp` 前的即时撤销与账号停用，依赖短有效期 access token + refresh token（或后续补 `jti` 黑名单）。静态公钥模式零网络依赖，JWKS 模式仅在冷启动或遇未知 `kid` 时拉取并缓存，拉取失败回 `502 auth_upstream_unavailable`（已缓存密钥不受影响）。
+
+2026-12-18 补 PAT 接入：`qtcloud-auth login` 落盘的是不透明长期令牌（`qtpat_*`），本地无法验签，CLI 无法直接用登录态调 provider。provider 对 `qtpat_*` 前缀改为带令牌调用身份云 `GET /userinfo` 取 `sub`（基址 `QTCLOUD_AUTH_BASE_URL`），随后与 JWT 走同一租户归属解析；JWT 仍本地验签，不增加 RTT。代价是 PAT 请求引入一次上游调用，撤销与账号停用即时生效；身份云不可用时该路径回 `502 auth_upstream_unavailable`。
 
 租户归属落桶。`qtcloud-auth` 的 JWT 里没有组织/租户字段（也没有成员接口），归属表放平台级集合 `tenants`（`tenants/<租户>.json`：`members[{sub, role}]`，登记在 `collections`），等身份云出组织接口后降级成覆盖表。
 
@@ -65,7 +67,7 @@ provider 增加项目级 Agent 与租户级对话能力，通过私网调用 `qt
 
 - `qtcloud-pi` 只开内网访问，provider FC 挂在 `quanttide-platform` 的系统级 VPC；PrivateLink 终端节点由 `qtcloud-pi/manifests/terraform/` 管理，入口服务名为 `com.aliyuncs.privatelink.cn-hangzhou.sandbox`；
 - provider 通过 `QTCLOUD_PI_BASE_URL` 读取 qtcloud-pi 服务沙箱的私网地址（`https://3000-<sandbox-id>.cn-hangzhou-vpc.sandbox.aliyuncs.com`）；如沙箱需要流量令牌，用 `QTCLOUD_PI_TRAFFIC_TOKEN` 注入 `e2b-traffic-access-token` 请求头；
-- provider 是唯一对外的鉴权入口。项目级 Agent 路由按项目鉴权，复用 `AuthenticateTenant`，项目级 `agent` 凭据只能访问绑定项目的 Agent；对话 `/chat*` 只接受租户级凭据（管理口令、身份云 JWT），项目级 `agent` 凭据回 `403 forbidden`；
+- provider 是唯一对外的鉴权入口。项目级 Agent 路由按项目鉴权，复用 `AuthenticateTenant`，项目级 `agent` 凭据只能访问绑定项目的 Agent；对话 `/chat*` 只接受租户级凭据（管理口令、身份云 JWT 或个人访问令牌），项目级 `agent` 凭据回 `403 forbidden`；
 - Agent 归属记录落桶：项目级 `agents/<租户>/<项目>/<agentId>.json`；对话记录落桶：`chat/<租户>/<conversationId>.json` 与 `chat/<租户>/<conversationId>/messages/<messageId>.json`。`qtcloud-pi` 的 Agent 映射仅存在服务进程内存，provider 需要独立记录归属与 Agent 映射，才能在多实例 FC 上判断越权并处理上游重启后的 404；
 - 对话接口透传 SSE，设置 `Cache-Control: no-cache` 与 `X-Accel-Buffering: no`，客户端断开时取消上游请求；
 - 文件接口限定在 Agent 沙箱工作区 `/tmp/qtcloud-workspace` 内，拒绝绝对路径与 `..`；文本上限 16 MiB。

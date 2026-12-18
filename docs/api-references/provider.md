@@ -28,7 +28,8 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 - 管理口令（`QTCLOUD_ADMIN_TOKEN`）：平台级管理凭据，用于结构清单、应用入口写面、项目与类别管理及跨租户操作；租户级接口必须携带 `X-Qtcloud-Tenant`；
 - 身份云 JWT（`qtcloud-auth` 签发的 RS256 JWT）：在 provider 进程内本地验签，取 `sub` 查桶内 `tenants/<租户>.json` 判定角色；
-- 本地验签仅校验签名、`exp`/`nbf` 及可选 `iss`/`aud`，不调 `/userinfo`，不认不透明令牌；
+- 身份云个人访问令牌（`qtpat_*`，由 `qtcloud-auth login` 签发）：provider 带令牌调用身份云 `GET /userinfo` 取 `sub`，再按 `tenants/<租户>.json` 判定角色；未配置 `QTCLOUD_AUTH_BASE_URL` 时不接受 PAT；
+- 本地验签仅校验签名、`exp`/`nbf` 及可选 `iss`/`aud`，不调 `/userinfo`；PAT 无法本地验签，每次请求向身份云确认，上游不可用时返回 `502 auth_upstream_unavailable`；
 - 项目级 `agent` 凭据（`qtpt_*`）：绑定到单个项目，仅可读写该项目下的类别与资源，越项目或访问管理面、结构清单、应用写面一律返回 `403`。
 
 角色权限矩阵：
@@ -48,7 +49,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 租户选择使用请求头 `X-Qtcloud-Tenant: <租户名>`：
 
-- 身份云 JWT 仅归属单个租户时可省略该头；归属多个租户且未携带时返回 `400 tenant_required`；携带无权租户时返回 `403 forbidden`；
+- 身份云 JWT 或个人访问令牌仅归属单个租户时可省略该头；归属多个租户且未携带时返回 `400 tenant_required`；携带无权租户时返回 `403 forbidden`；
 - 管理口令请求必须携带该头，缺失时返回 `400 tenant_required`；
 - `agent` 凭据默认使用绑定租户，若携带不匹配的租户头返回 `403 forbidden`。
 
@@ -71,7 +72,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 400 | `tenant_required` | 凭据对应多个租户或使用管理口令时未携带 `X-Qtcloud-Tenant` |
 | 400 | `category_unknown` | 启用类别或创建、修改项目时，类别不在结构清单词表内 |
 | 401 | `unauthorized` | 缺少凭据、凭据无效、签名错误或管理口令未配置 |
-| 401 | `token_expired` | 身份云 JWT 或项目级 `agent` 凭据已过期 |
+| 401 | `token_expired` | 身份云 JWT、个人访问令牌或项目级 `agent` 凭据已过期 |
 | 403 | `forbidden` | 凭据有效但无对应操作权限、越租户、agent 越项目或非白名单 CORS 预检 |
 | 404 | `not_found` | 路径不存在，或项目、类别、资源、应用、对话不存在（含 `surface` 取值非法） |
 | 409 | `conflict` | 资源状态冲突（项目已存在、删除非空项目未带 `force=1`、停用非空类别） |
@@ -89,7 +90,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 `GET /tenants`
 
-权限：管理口令、身份云 JWT、`agent` 凭据。
+权限：管理口令、身份云 JWT、个人访问令牌、`agent` 凭据。
 
 响应 `200`：
 
@@ -101,7 +102,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 }
 ```
 
-管理口令返回桶内 `tenants/` 已登记的全部租户（角色为 `admin`）；身份云 JWT 返回当前 `sub` 所属的租户与角色；`agent` 凭据返回绑定租户（角色为 `agent`）。
+管理口令返回桶内 `tenants/` 已登记的全部租户（角色为 `admin`）；身份云 JWT 与个人访问令牌返回当前 `sub` 所属的租户与角色；`agent` 凭据返回绑定租户（角色为 `agent`）。
 
 ## 6. 项目（过渡，v0.2.0 下线）
 

@@ -1,6 +1,6 @@
 # qtcloud-provider
 
-量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单、应用入口、Pi Agent 与对话八组接口；支持管理口令、身份云本地 RS256 JWT 验签、项目级 `agent` 凭据与租户级对话。项目、类别、资源与项目级 Agent 相关接口是过渡能力，保留兼容到 v0.2.0；应用入口以 `/apps` 为准，旧 `/products` 路径同样兼容到 v0.2.0。
+量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单、应用入口、Pi Agent 与对话八组接口；支持管理口令、身份云本地 RS256 JWT 验签、身份云个人访问令牌（PAT）校验、项目级 `agent` 凭据与租户级对话。项目、类别、资源与项目级 Agent 相关接口是过渡能力，保留兼容到 v0.2.0；应用入口以 `/apps` 为准，旧 `/products` 路径同样兼容到 v0.2.0。
 
 ## 运行
 
@@ -35,6 +35,7 @@ go run ./cmd/server
 | `QTCLOUD_AUTH_PUBLIC_KEY_PATH` / `QTCLOUD_AUTH_PUBLIC_KEY` | 无 | 身份云 RSA 公钥 PEM 路径或内容，支持 base64(PEM) 单行（对应 `qtcloud-auth` 的 `JWT_PRIVATE_KEY`） |
 | `QTCLOUD_AUTH_JWKS_URL` | 无 | 可选身份云 JWKS 地址，冷启动或遇未知 `kid` 时拉取并缓存 |
 | `QTCLOUD_AUTH_ISSUER` / `QTCLOUD_AUTH_AUDIENCE` | 无 | 可选 JWT `iss` / `aud` 声明校验 |
+| `QTCLOUD_AUTH_BASE_URL` | 无 | 身份云基址（如 `https://api.quanttide.com/qtcloud-auth`），用于 PAT 校验（`GET {base}/userinfo`）；为空时不接受 PAT |
 | `QTCLOUD_PI_BASE_URL` | 无 | qtcloud-pi 服务私网基址；为空时不启用 Agent 与对话能力，相关接口回 `503 service_unavailable` |
 | `QTCLOUD_PI_TRAFFIC_TOKEN` | 无 | 可选 qtcloud-pi 沙箱流量令牌，请求时放在 `e2b-traffic-access-token` 头 |
 | `QTCLOUD_PI_CREATE_TIMEOUT_SECONDS` | `120` | 创建 Agent 超时（秒） |

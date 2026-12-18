@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -108,22 +109,38 @@ func preflight(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Auth 封装管理口令、身份云本地 JWT 与项目级 agent 凭据的统一鉴权入口。
+// Auth 封装管理口令、身份云 JWT / PAT 与项目级 agent 凭据的统一鉴权入口。
 type Auth struct {
 	AdminToken string
 	Verifier   *auth.Verifier
+	PATs       *auth.PATVerifier
 	Tenants    *auth.Tenants
 	Tokens     *auth.Tokens
 }
 
 // NewAuth 构造鉴权器。
-func NewAuth(adminToken string, verifier *auth.Verifier, tenants *auth.Tenants, tokens *auth.Tokens) *Auth {
+func NewAuth(adminToken string, verifier *auth.Verifier, pats *auth.PATVerifier, tenants *auth.Tenants, tokens *auth.Tokens) *Auth {
 	return &Auth{
 		AdminToken: adminToken,
 		Verifier:   verifier,
+		PATs:       pats,
 		Tenants:    tenants,
 		Tokens:     tokens,
 	}
+}
+
+// verifyUserToken 校验用户级凭据：qtpat_ 前缀走身份云 /userinfo，其余按 RS256 JWT 本地验签。
+func (a *Auth) verifyUserToken(ctx context.Context, token string) (*auth.Claims, error) {
+	if strings.HasPrefix(token, auth.PATPrefix) {
+		if a == nil || a.PATs == nil {
+			return nil, auth.ErrUnauthorized
+		}
+		return a.PATs.Verify(ctx, token)
+	}
+	if a == nil || a.Verifier == nil {
+		return nil, auth.ErrUnauthorized
+	}
+	return a.Verifier.Verify(token)
 }
 
 func bearerToken(r *http.Request) string {
@@ -156,8 +173,8 @@ func (a *Auth) AuthenticateAdmin(r *http.Request) (*auth.Principal, int, string,
 			return nil, http.StatusForbidden, "forbidden", "该接口仅允许管理口令访问"
 		}
 	}
-	if a != nil && a.Verifier != nil && a.Tenants != nil {
-		if claims, err := a.Verifier.Verify(token); err == nil {
+	if a != nil && a.Tenants != nil {
+		if claims, err := a.verifyUserToken(r.Context(), token); err == nil {
 			if list, listErr := a.Tenants.ListForSub(claims.Sub); listErr == nil && len(list) > 0 {
 				return nil, http.StatusForbidden, "forbidden", "该接口仅允许管理口令访问"
 			}
@@ -191,10 +208,14 @@ func (a *Auth) AuthenticateAny(r *http.Request) (*auth.Principal, int, string, s
 			TokenID: tokenID,
 		}, 0, "", ""
 	}
-	if a == nil || a.Verifier == nil || a.Tenants == nil {
+	if strings.HasPrefix(token, auth.PATPrefix) {
+		if a == nil || a.PATs == nil {
+			return nil, http.StatusUnauthorized, "unauthorized", "凭据无效"
+		}
+	} else if a == nil || a.Verifier == nil || a.Tenants == nil {
 		return nil, http.StatusUnauthorized, "unauthorized", "身份云公钥或 JWKS 未配置"
 	}
-	claims, err := a.Verifier.Verify(token)
+	claims, err := a.verifyUserToken(r.Context(), token)
 	if err != nil {
 		return mapAuthError(err)
 	}
@@ -246,10 +267,14 @@ func (a *Auth) AuthenticateTenant(r *http.Request) (*auth.Principal, int, string
 		}, 0, "", ""
 	}
 
-	if a == nil || a.Verifier == nil || a.Tenants == nil {
+	if strings.HasPrefix(token, auth.PATPrefix) {
+		if a == nil || a.PATs == nil || a.Tenants == nil {
+			return nil, http.StatusUnauthorized, "unauthorized", "凭据无效"
+		}
+	} else if a == nil || a.Verifier == nil || a.Tenants == nil {
 		return nil, http.StatusUnauthorized, "unauthorized", "身份云公钥或 JWKS 未配置"
 	}
-	claims, err := a.Verifier.Verify(token)
+	claims, err := a.verifyUserToken(r.Context(), token)
 	if err != nil {
 		return mapAuthError(err)
 	}

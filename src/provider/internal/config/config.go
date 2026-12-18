@@ -19,6 +19,7 @@ type Config struct {
 	AuthJWKSURL       string        // 身份云 JWKS 地址（QTCLOUD_AUTH_JWKS_URL）
 	AuthIssuer        string        // 可选 JWT iss 校验（QTCLOUD_AUTH_ISSUER）
 	AuthAudience      string        // 可选 JWT aud 校验（QTCLOUD_AUTH_AUDIENCE）
+	AuthBaseURL       string        // 身份云基址（QTCLOUD_AUTH_BASE_URL），用于 PAT 校验；为空时不接受 PAT
 	PiBaseURL         string        // qtcloud-pi 服务基址（QTCLOUD_PI_BASE_URL），为空时不启用 Agent 能力
 	PiTrafficToken    string        // qtcloud-pi 沙箱流量令牌（QTCLOUD_PI_TRAFFIC_TOKEN，可选）
 	PiCreateTimeout   time.Duration // 创建 Agent 超时（QTCLOUD_PI_CREATE_TIMEOUT_SECONDS，默认 120s）
@@ -39,6 +40,7 @@ func Load() *Config {
 		AuthJWKSURL:       getEnv("QTCLOUD_AUTH_JWKS_URL", ""),
 		AuthIssuer:        getEnv("QTCLOUD_AUTH_ISSUER", ""),
 		AuthAudience:      getEnv("QTCLOUD_AUTH_AUDIENCE", ""),
+		AuthBaseURL:       strings.TrimRight(getEnv("QTCLOUD_AUTH_BASE_URL", ""), "/"),
 		PiBaseURL:         strings.TrimRight(getEnv("QTCLOUD_PI_BASE_URL", ""), "/"),
 		PiTrafficToken:    getEnv("QTCLOUD_PI_TRAFFIC_TOKEN", ""),
 		PiCreateTimeout:   getEnvDuration("QTCLOUD_PI_CREATE_TIMEOUT_SECONDS", 120*time.Second),

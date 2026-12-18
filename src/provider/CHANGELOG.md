@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.1-beta.2] - 2026-12-18
+
+### Added
+
+- 接受身份云个人访问令牌（`qtpat_*`）：带令牌调用身份云 `GET /userinfo` 取 `sub`，与 JWT 走同一租户归属解析；新增配置 `QTCLOUD_AUTH_BASE_URL`（未配置时不接受 PAT）；JWT 仍本地验签
+
 ## [0.1.1-beta.1] - 2026-12-18
 
 ### Changed

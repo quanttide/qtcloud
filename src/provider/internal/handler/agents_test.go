@@ -43,7 +43,7 @@ func newAgentsTestEnvInternal(t *testing.T, piServer *httptest.Server, workBaseU
 	tenants := auth.NewTenants(st)
 	tokens := auth.NewTokens(st)
 	audit := auth.NewAuditLogger(st)
-	authenticator := NewAuth(testAdminToken, nil, tenants, tokens)
+	authenticator := NewAuth(testAdminToken, nil, nil, tenants, tokens)
 
 	var piClient *pi.Client
 	if piServer != nil {

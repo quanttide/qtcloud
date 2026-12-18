@@ -48,7 +48,8 @@ func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
 	tenants := auth.NewTenants(st)
 	tokens := auth.NewTokens(st)
 	audit := auth.NewAuditLogger(st)
-	authenticator := handler.NewAuth(cfg.AdminToken, verifier, tenants, tokens)
+	pats := auth.NewPATVerifier(cfg.AuthBaseURL, nil)
+	authenticator := handler.NewAuth(cfg.AdminToken, verifier, pats, tenants, tokens)
 
 	mux := http.NewServeMux()
 

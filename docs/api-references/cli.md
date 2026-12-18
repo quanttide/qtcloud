@@ -21,6 +21,11 @@
 `qtcloud chat` 通过 provider 的对话接口调试助理，不直接连接 qtcloud-pi。
 
 ```bash
+# 先登录身份云；qtcloud chat 自动读本地登录凭据
+qtcloud-auth login
+QTCLOUD_TENANT=<租户> qtcloud chat "整理一下资料"
+
+# 也可以用一次性令牌或环境变量
 QTCLOUD_API_BASE=http://127.0.0.1:8080 \
 QTCLOUD_TOKEN=<token> \
 QTCLOUD_TENANT=<租户> \
@@ -42,13 +47,15 @@ qtcloud chat
 | `--new` | 强制创建新对话 |
 | `--reset` | 清除本地缓存的对话后重新开始 |
 | `--api-base <url>` | API 基址；缺省读 `QTCLOUD_API_BASE`，再缺省 `https://api.quanttide.com/qtcloud` |
-| `--token <token>` | 访问令牌；缺省读 `QTCLOUD_TOKEN` 或 `QTCLOUD_ADMIN_TOKEN` |
+| `--token <token>` | 访问令牌；缺省依次读 `QTCLOUD_TOKEN`、`QTCLOUD_ADMIN_TOKEN`，再取 `qtcloud-auth login` 落盘的本地凭据 |
 | `--raw` | 打印原始 SSE 事件，便于排查上游事件 |
 | `--apply` | 回复结束后把工作区变更写回项目资源。已弃用，随项目在 v0.2.0 下线 |
 
 行为约定：
 
+- 令牌解析顺序为 `--token`、`QTCLOUD_TOKEN`、`QTCLOUD_ADMIN_TOKEN`、`qtcloud-auth` 凭据文件 `~/.config/quanttide/credentials.json`（`QTCLOUD_CREDENTIALS` 可指定路径，`QTCLOUD_AUTH_BASE_URL` 可改身份云基址，缺省 `https://api.quanttide.com/qtcloud-auth`）；令牌可以是身份云 JWT、个人访问令牌（`qtpat_*`）或管理口令；
 - 首次运行时创建对话（`POST /chat`），对话标识按租户缓存在 `$XDG_CACHE_HOME/qtcloud/` 或 `~/.cache/qtcloud/`；缓存中的对话过期回 `404` 时自动重建并重试一次（环境变量 `QTCLOUD_CONVERSATION_ID`，仍兼容 `QTCLOUD_AGENT_ID`）；
+- 交互模式下单轮错误打印到标准错误，会话继续；
 - 消息流式输出 `token` 事件文本；`error` 事件按错误返回；`--raw` 时原样打印每个事件块；
 - 指定 `--project` 时，回复结束读取 `GET /chat/{conversationId}/workspace/changes?project=...`，列出待确认的新增、更新、删除项；只有显式传 `--apply` 才调用 `POST /chat/{conversationId}/workspace/apply` 写回；
 - 错误按退出码契约返回：参数、鉴权、连接或上游错误退 `2`，对话或项目等对象不存在退 `3`。
