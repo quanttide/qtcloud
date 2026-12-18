@@ -23,8 +23,7 @@ type Config struct {
 	PiTrafficToken    string        // qtcloud-pi 沙箱流量令牌（QTCLOUD_PI_TRAFFIC_TOKEN，可选）
 	PiCreateTimeout   time.Duration // 创建 Agent 超时（QTCLOUD_PI_CREATE_TIMEOUT_SECONDS，默认 120s）
 	PiRequestTimeout  time.Duration // 普通 Pi 请求超时（QTCLOUD_PI_REQUEST_TIMEOUT_SECONDS，默认 30s）
-	GiteaBaseURL      string        // Gitea API 基址（QTCLOUD_GITEA_BASE_URL），为空时不启用 Gitea 集成
-	GiteaToken        string        // Gitea 机器账号 PAT（QTCLOUD_GITEA_TOKEN）
+	WorkBaseURL       string        // qtcloud-work provider 基址（QTCLOUD_WORK_BASE_URL），为空时不启用工作区上下文
 	Store             store.Config  // 持久层：file 驱动本地目录，oss 驱动对象存储
 }
 
@@ -43,8 +42,7 @@ func Load() *Config {
 		PiTrafficToken:    getEnv("QTCLOUD_PI_TRAFFIC_TOKEN", ""),
 		PiCreateTimeout:   getEnvDuration("QTCLOUD_PI_CREATE_TIMEOUT_SECONDS", 120*time.Second),
 		PiRequestTimeout:  getEnvDuration("QTCLOUD_PI_REQUEST_TIMEOUT_SECONDS", 30*time.Second),
-		GiteaBaseURL:      strings.TrimRight(getEnv("QTCLOUD_GITEA_BASE_URL", ""), "/"),
-		GiteaToken:        getEnv("QTCLOUD_GITEA_TOKEN", ""),
+		WorkBaseURL:       strings.TrimRight(getEnv("QTCLOUD_WORK_BASE_URL", ""), "/"),
 		Store: store.Config{
 			Driver:          driver,
 			Path:            getEnv("QTCLOUD_STORE_PATH", defaultStorePath(driver)),

@@ -14,7 +14,6 @@
 - 响应格式：默认 `application/json; charset=utf-8`，资源正文支持 `text/markdown; charset=utf-8`；
 - 健康检查：`GET /healthz` 返回 `{"status":"ok","driver":"file|oss"}`；
 - Pi Agent 与对话：由 `QTCLOUD_PI_BASE_URL` 配置的 qtcloud-pi 服务提供执行能力，未配置时相关接口回 `503 service_unavailable`；
-- Gitea 集成：由 `QTCLOUD_GITEA_BASE_URL` 与 `QTCLOUD_GITEA_TOKEN` 配置同 VPC 内 Gitea FC 内网触发器；未配置时 `/gitea/health` 回 `503 service_unavailable`；
 - CORS：读接口回写白名单来源并处理 `OPTIONS` 预检；
 - 弃用标记：过渡端点响应带 `Deprecation: true` 与 `X-Qtcloud-Deprecation: <替代路径或下线说明>`。
 
@@ -43,7 +42,6 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 资源读写删（`GET/PUT/DELETE .../resources*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | Agent 创建、对话、文件与删除（`/projects/{project}/agents*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | 对话、消息与工作区（`/chat*`） | 允许 | 允许 | 允许 | 403 |
-| Gitea 集成诊断（`GET /gitea/health`） | 允许 | 允许 | 允许 | 允许 |
 
 项目、类别、资源与项目级 Agent 相关行是过渡权限，v0.2.0 随项目一起下线。
 
@@ -81,8 +79,8 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 413 | `payload_too_large` | 资源正文超过 1 MiB 且以 JSON 形态请求 |
 | 500 | `internal_error` | 服务端或存储层错误 |
 | 502 | `auth_upstream_unavailable` | JWKS 上游身份服务不可用 |
-| 502 | `upstream_unavailable` | qtcloud-pi 或 Gitea 上游调用失败 |
-| 503 | `service_unavailable` | 未配置 `QTCLOUD_PI_BASE_URL`（Agent 与对话能力未启用）或未配置 `QTCLOUD_GITEA_BASE_URL` / `QTCLOUD_GITEA_TOKEN`（Gitea 集成未启用） |
+| 502 | `upstream_unavailable` | qtcloud-pi 上游调用失败 |
+| 503 | `service_unavailable` | 未配置 `QTCLOUD_PI_BASE_URL`，Agent 与对话能力未启用 |
 
 ## 5. 租户
 
@@ -984,26 +982,6 @@ Agent 对工作区中项目资源文件的修改、新增与删除会与项目�
 | `status` | string | 上线状态，`live` 或 `planned` |
 | `order` | number | 该端内展示顺序，正整数，升序 |
 
-## 13. Gitea 集成
-
-### 13.1 Gitea 健康检查
-
-`GET /gitea/health`
-
-权限：任意有效凭据（管理口令、身份云 JWT、`agent` 凭据）。
-
-响应 `200`：
-
-```json
-{
-  "status": "ok",
-  "version": "28.5.0",
-  "user": "qtcloud"
-}
-```
-
-provider 通过 `QTCLOUD_GITEA_BASE_URL` 与 `QTCLOUD_GITEA_TOKEN` 调用同 VPC 内 Gitea FC 内网触发器的 `/api/v1/version` 与 `/api/v1/user`，确认网络与机器账号 PAT 可用。未配置时回 `503 service_unavailable`，上游不可用时回 `502 upstream_unavailable`。
-
-## 14. 待确认
+## 13. 待确认
 
 - 基础信息：正式网关地址与路径前缀。

@@ -30,6 +30,18 @@ variable "oss_data_bucket" {
   default     = "qtcloud-provider"
 }
 
+variable "provider_store_bucket" {
+  description = "provider 运行时数据桶（QTCLOUD_STORE_PATH）；内容已迁往 qtcloud-work 桶 qtcloud-work-provider"
+  type        = string
+  default     = "qtcloud-work-provider"
+}
+
+variable "work_base_url" {
+  description = "qtcloud-work provider 基址（QTCLOUD_WORK_BASE_URL），为空时对话不启用工作区上下文"
+  type        = string
+  default     = "https://api.quanttide.com/qtcloud-work"
+}
+
 variable "oss_endpoint" {
   description = "阿里云 OSS Endpoint（provider 运行时 QTCLOUD_OSS_ENDPOINT）"
   type        = string
@@ -76,19 +88,6 @@ variable "pi_base_url" {
 
 variable "pi_traffic_token" {
   description = "qtcloud-pi 沙箱流量令牌（QTCLOUD_PI_TRAFFIC_TOKEN）；会进入 tfstate，按密钥管理"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
-variable "gitea_base_url" {
-  description = "Gitea API 私网基址（QTCLOUD_GITEA_BASE_URL），为空时不启用 Gitea 集成"
-  type        = string
-  default     = ""
-}
-
-variable "gitea_token" {
-  description = "Gitea 机器账号 PAT（QTCLOUD_GITEA_TOKEN）；会进入 tfstate，按密钥管理"
   type        = string
   sensitive   = true
   default     = ""

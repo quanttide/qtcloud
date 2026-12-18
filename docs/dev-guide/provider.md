@@ -140,24 +140,6 @@ provider 只做会话编排与记录，不自己完成推理或项目文件处�
 
 消息历史只记录用户原文与助手 `token` 拼接文本，不保存工具事件与上下文注入文本；`GET /chat/{conversationId}/messages` 按 ULID 正序返回。Agent 过期重建时新沙箱没有旧会话上下文，provider 会重新注入当前项目资料上下文并重新同步工作区，但此前对话轮次不会重放给新 Agent。删除会话时同时删除消息前缀与 qtcloud-pi 侧 Agent。对话接口不对外暴露工作区文件读写端点，项目文件处理仍通过工作区变更与写回接口完成。
 
-## 接入 Gitea（2026-12-18）
-
-### 背景
-
-自托管 Gitea 部署在阿里云 FC，仅开放内网 HTTP 触发器，不绑定自定义域名；需要验证 qtcloud provider 能像访问 qtcloud-pi 一样通过私网访问 Gitea API。
-
-### 决定
-
-provider 通过 `QTCLOUD_GITEA_BASE_URL`（Gitea FC 内网触发器地址）与 `QTCLOUD_GITEA_TOKEN`（Gitea 本地机器账号 `qtcloud` 的 PAT）访问 Gitea API，不接 `qtcloud-auth` OIDC；`internal/gitea` 封装只读 HTTP 客户端，`GET /gitea/health` 使用任意有效 qtcloud 凭据鉴权，返回 Gitea 版本与令牌对应的用户名，用于内网连通性与凭据验收。
-
-### 理由
-
-不绑定自定义域名、不开放公网入口，直接复用平台 VPC 内网访问与 FC 内网触发器；机器账号 PAT 与 qtcloud-pi 私网配置一样经部署注入，由调用方密钥管理保存（GitHub Actions secret 注入，按密钥管理会进入 Terraform state）。先提供诊断端点验证链路，具体仓库业务接口等需求确定后再加。
-
-### 边界与后果
-
-目前只读版本与当前用户，不代理 Gitea 其他 API；Git 操作需使用同一 PAT 通过 HTTPS 访问内网基址。Gitea 不可用不影响 provider 自身健康检查 `/healthz`。
-
 ## 应用概念取代产品（2026-12-18）
 
 ### 决定

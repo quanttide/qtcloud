@@ -13,9 +13,15 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
 
 func newAgentsTestEnv(t *testing.T, piServer *httptest.Server) (*http.ServeMux, store.Store) {
+	t.Helper()
+	return newAgentsTestEnvWithWork(t, piServer, "")
+}
+
+func newAgentsTestEnvWithWork(t *testing.T, piServer *httptest.Server, workBaseURL string) (*http.ServeMux, store.Store) {
 	t.Helper()
 	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
@@ -36,7 +42,8 @@ func newAgentsTestEnv(t *testing.T, piServer *httptest.Server) (*http.ServeMux, 
 	NewMetadata(st, "qtcloud-provider", authenticator, audit).Register(mux)
 	NewProjects(st, authenticator, audit).Register(mux)
 	NewAgents(st, authenticator, audit, piClient).Register(mux)
-	NewChat(st, authenticator, audit, piClient).Register(mux)
+	workClient := workprovider.NewClient(workprovider.Config{BaseURL: workBaseURL})
+	NewChat(st, authenticator, audit, piClient, workClient).Register(mux)
 	return mux, st
 }
 

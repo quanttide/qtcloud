@@ -11,6 +11,10 @@
 - 产品概念改称应用；旧 `/products*` 路径保留兼容，响应回带 `Deprecation: true` 与 `X-Qtcloud-Deprecation`，标记 v0.2.0 下线
 - 项目、类别、资源与项目级 Agent 接口保留兼容，响应回带弃用头，标记 v0.2.0 下线（内容迁往 qtcloud-work 的 workspace）
 
+### Removed
+
+- 移除 Gitea 内网 API 集成、`GET /gitea/health` 诊断接口及 `QTCLOUD_GITEA_BASE_URL` / `QTCLOUD_GITEA_TOKEN` 配置（相关配置迁移至 qtcloud-pi）
+
 ## [0.1.1-alpha.7] - 2026-12-18
 
 ### Changed

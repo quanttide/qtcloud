@@ -61,14 +61,13 @@ module "provider" {
   environment_variables = {
     LISTEN_ADDR                   = ":8080"
     QTCLOUD_STORE_DRIVER          = "oss"
-    QTCLOUD_STORE_PATH            = alicloud_oss_bucket.provider.bucket
+    QTCLOUD_STORE_PATH            = var.provider_store_bucket
     QTCLOUD_OSS_ENDPOINT          = var.oss_endpoint
     QTCLOUD_OSS_ACCESS_KEY_ID     = var.oss_access_key_id
     QTCLOUD_OSS_ACCESS_KEY_SECRET = var.oss_access_key_secret
     QTCLOUD_AUTH_PUBLIC_KEY       = var.auth_public_key
     QTCLOUD_PI_BASE_URL           = var.pi_base_url
     QTCLOUD_PI_TRAFFIC_TOKEN      = var.pi_traffic_token
-    QTCLOUD_GITEA_BASE_URL        = var.gitea_base_url
-    QTCLOUD_GITEA_TOKEN           = var.gitea_token
+    QTCLOUD_WORK_BASE_URL         = var.work_base_url
   }
 }

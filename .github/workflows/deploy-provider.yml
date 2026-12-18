@@ -102,9 +102,6 @@ jobs:
       # qtcloud-pi 私网入口与沙箱流量令牌（Agent 能力）
       TF_VAR_pi_base_url: ${{ vars.QTCLOUD_PI_BASE_URL }}
       TF_VAR_pi_traffic_token: ${{ secrets.QTCLOUD_PI_TRAFFIC_TOKEN }}
-      # Gitea 内网 API 基址与机器账号 PAT（Gitea 集成）
-      TF_VAR_gitea_base_url: ${{ vars.QTCLOUD_GITEA_BASE_URL }}
-      TF_VAR_gitea_token: ${{ secrets.QTCLOUD_GITEA_TOKEN }}
 
     steps:
       - name: Checkout

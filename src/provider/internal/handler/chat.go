@@ -17,6 +17,7 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
 
 const (
@@ -50,6 +51,7 @@ type ChatMessage struct {
 	Role      string `json:"role"`
 	Content   string `json:"content"`
 	Project   string `json:"project,omitempty"`
+	Workspace string `json:"workspace,omitempty"`
 	CreatedAt string `json:"createdAt"`
 }
 
@@ -57,13 +59,15 @@ type ChatMessage struct {
 type ChatHandler struct {
 	*agentSupport
 	auth *Auth
+	work *workprovider.Client
 }
 
-// NewChat 构造对话处理器；piClient 为 nil 时对话能力未启用。
-func NewChat(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piClient *pi.Client) *ChatHandler {
+// NewChat 构造对话处理器；piClient 为 nil 时对话能力未启用，workClient 为 nil 时工作区上下文未启用。
+func NewChat(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piClient *pi.Client, workClient *workprovider.Client) *ChatHandler {
 	return &ChatHandler{
 		agentSupport: newAgentSupport(st, audit, piClient),
 		auth:         authenticator,
+		work:         workClient,
 	}
 }
 
@@ -479,8 +483,9 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Message string `json:"message"`
-		Project string `json:"project"`
+		Message   string `json:"message"`
+		Project   string `json:"project"`
+		Workspace string `json:"workspace"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 JSON")
@@ -497,11 +502,33 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project := strings.TrimSpace(req.Project)
+	workspaceRef := strings.TrimSpace(req.Workspace)
+	messageText := req.Message
+	if workspaceRef != "" {
+		project = ""
+		if h.work == nil {
+			writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+			return
+		}
+		contextText, err := h.work.Describe(r.Context(), workspaceRef)
+		if err != nil {
+			switch {
+			case errors.Is(err, workprovider.ErrInvalidRef):
+				writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 须为 workbench/workspace")
+			case workprovider.IsNotFound(err):
+				writeError(w, r, http.StatusNotFound, "not_found", "工作区不存在")
+			default:
+				writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 服务不可用")
+			}
+			return
+		}
+		messageText = contextText + "\n\n---\n\n" + req.Message
+	}
 
 	save := func() error { return h.saveConversation(*rec) }
 	var upstream *http.Response
 	for attempt := 0; ; attempt++ {
-		composed, _, prepErr := h.prepareMessageContext(r.Context(), p.Tenant, rec.AgentID, &rec.agentState, save, project, req.Message)
+		composed, _, prepErr := h.prepareMessageContext(r.Context(), p.Tenant, rec.AgentID, &rec.agentState, save, project, messageText)
 		if prepErr != nil {
 			if errors.Is(prepErr, store.ErrNotFound) {
 				writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
@@ -539,6 +566,7 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		Role:      "user",
 		Content:   req.Message,
 		Project:   project,
+		Workspace: workspaceRef,
 		CreatedAt: now.Format(time.RFC3339),
 	}
 	if err := h.saveMessage(p.Tenant, conversationID, userMessage); err != nil {

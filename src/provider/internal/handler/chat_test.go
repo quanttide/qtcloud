@@ -277,3 +277,67 @@ func TestChatUnavailableWithoutPiConfig(t *testing.T) {
 	h := map[string]string{"X-Qtcloud-Tenant": "example-tenant"}
 	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/chat", testAdminToken, h, ""), http.StatusServiceUnavailable, "service_unavailable")
 }
+
+func TestChatWorkspaceContext(t *testing.T) {
+	piServer, _, messages, _, _ := newChatTestEnv(t)
+	workServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/workbenches/founder/workspaces/daily":
+			_, _ = w.Write([]byte(`{"id":"w1","name":"daily","title":"日常整理","description":"每天的工作区","created_at":"2026-12-18T10:00:00Z","updated_at":"2026-12-18T10:00:00Z"}`))
+		case "/workbenches/founder/workspaces/daily/artifacts":
+			_, _ = w.Write([]byte(`{"artifacts":[{"name":"report.md"},{"name":"log.md"}]}`))
+		case "/workbenches/founder/workspaces/daily/materials",
+			"/workbenches/founder/workspaces/daily/workflows",
+			"/workbenches/founder/workspaces/daily/worktasks":
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(workServer.Close)
+
+	mux, _ := newAgentsTestEnvWithWork(t, piServer, workServer.URL)
+	seedManifest(t, mux)
+	h := map[string]string{"X-Qtcloud-Tenant": "example-tenant"}
+
+	createRec := serveWith(t, mux, http.MethodPost, "/chat", testAdminToken, h, "")
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /chat = %d, body=%s", createRec.Code, createRec.Body.String())
+	}
+	var created Conversation
+	_ = json.Unmarshal(createRec.Body.Bytes(), &created)
+
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/chat/"+created.ID+"/messages", testAdminToken, h, `{"message":"x","workspace":"bad"}`), http.StatusBadRequest, "invalid_request")
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/chat/"+created.ID+"/messages", testAdminToken, h, `{"message":"x","workspace":"founder/missing"}`), http.StatusNotFound, "not_found")
+
+	msgRec := serveWith(t, mux, http.MethodPost, "/chat/"+created.ID+"/messages", testAdminToken, h, `{"message":"总结一下","workspace":"founder/daily"}`)
+	if msgRec.Code != http.StatusOK || !strings.Contains(msgRec.Body.String(), "event: token") {
+		t.Fatalf("POST messages workspace = %d %q", msgRec.Code, msgRec.Body.String())
+	}
+	if len(*messages) != 1 {
+		t.Fatalf("messages = %#v", *messages)
+	}
+	got := (*messages)[0]
+	for _, want := range []string{"[工作区上下文]", "日常整理", "founder/daily", "report.md", "总结一下"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("注入消息缺少 %q: %s", want, got)
+		}
+	}
+
+	historyRec := serveWith(t, mux, http.MethodGet, "/chat/"+created.ID+"/messages", testAdminToken, h, "")
+	var history struct {
+		Messages []ChatMessage `json:"messages"`
+	}
+	_ = json.Unmarshal(historyRec.Body.Bytes(), &history)
+	if len(history.Messages) == 0 || history.Messages[0].Workspace != "founder/daily" {
+		t.Fatalf("history = %+v", history.Messages)
+	}
+
+	// 未配置 qtcloud-work 时带 workspace 回 503
+	plainMux, _ := newAgentsTestEnv(t, piServer)
+	seedManifest(t, plainMux)
+	plainCreate := serveWith(t, plainMux, http.MethodPost, "/chat", testAdminToken, h, "")
+	var plainConv Conversation
+	_ = json.Unmarshal(plainCreate.Body.Bytes(), &plainConv)
+	assertErrorCode(t, serveWith(t, plainMux, http.MethodPost, "/chat/"+plainConv.ID+"/messages", testAdminToken, h, `{"message":"x","workspace":"founder/daily"}`), http.StatusServiceUnavailable, "service_unavailable")
+}
