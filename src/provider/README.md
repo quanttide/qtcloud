@@ -39,7 +39,8 @@ go run ./cmd/server
 | `QTCLOUD_PI_TRAFFIC_TOKEN` | 无 | 可选 qtcloud-pi 沙箱流量令牌，请求时放在 `e2b-traffic-access-token` 头 |
 | `QTCLOUD_PI_CREATE_TIMEOUT_SECONDS` | `120` | 创建 Agent 超时（秒） |
 | `QTCLOUD_PI_REQUEST_TIMEOUT_SECONDS` | `30` | 普通 Pi 请求超时（秒），SSE 消息不受此限制 |
-| `QTCLOUD_WORK_BASE_URL` | 无 | qtcloud-work provider 基址（线上 `https://api.quanttide.com/qtcloud-work`）；为空时对话带 `workspace` 回 `503 service_unavailable` |
+| `QTCLOUD_WORK_BASE_URL` | 无 | qtcloud-work provider 基址（线上 `https://api.quanttide.com/qtcloud-work`）；为空时工作区上下文与项目资源读写回 `503 service_unavailable` |
+| `QTCLOUD_WORK_TOKEN` | 无 | qtcloud-work provider 工作区接口令牌，请求时放在 `X-Qtcloud-Work-Token` 头 |
 
 ## 接口
 
@@ -75,7 +76,9 @@ go run ./cmd/server
 
 对象存储会失联，“读不到”与“读到空”在接口层分开表达，缺键报 `store.ErrNotFound`，乐观锁冲突报 `store.ErrETagMismatch`。
 
-桶内布局：
+provider 只读写自己的桶（`qtcloud-provider`）；项目资源正文在 qtcloud-work 的 workspace（`workspaces/{workspace}/categories/{category}/artifacts/{artifact}`），只经 `QTCLOUD_WORK_BASE_URL` 的工作区 API 访问，不直接访问 qtcloud-work 的桶。
+
+自有桶内布局：
 
 - `metadata.json`：结构清单正本（全局 `categories` 词表与 `collections` 登记）；
 - `projects/<租户>/<项目>.json` 与 `projects/<租户>/<项目>.tokens.json`：项目元数据与项目级 `agent` 凭据哈希；
@@ -83,7 +86,7 @@ go run ./cmd/server
 - `audit/<YYYY-MM-DD>/<ulid>.json`：跨租户写、管理口令写、agent 写与令牌写的审计对象；
 - `agents/<租户>/<项目>/<agentId>.json`：项目级 Pi Agent 归属记录（租户、项目、创建者）；
 - `chat/<租户>/<conversationId>.json` 与 `chat/<租户>/<conversationId>/messages/<messageId>.json`：租户级对话记录与消息历史；qtcloud-pi 自身只在内存保存 Agent 映射；
-- `<租户>/<项目>/<类别>/<资源>`：租户内容对象（过渡，v0.2.0 下线）；
-- `apps/<id>.json`：应用入口清单（`apps` 为空时读接口回退旧 `products/` 集合与编译内嵌种子）。
+- `apps/<id>.json`：应用入口清单（`apps` 为空时读接口回退旧 `products/` 集合与编译内嵌种子）；
+- `<租户>/<项目>/<类别>/`：仅保留目录占位对象（结构清单比对用），不再存资源正文。
 
 技术栈：Go 标准库 + `net/http`，配置经环境变量注入，唯一第三方依赖是阿里云 OSS SDK（仅 oss 驱动用到）。

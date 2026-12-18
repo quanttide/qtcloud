@@ -65,7 +65,7 @@ type ChatHandler struct {
 // NewChat 构造对话处理器；piClient 为 nil 时对话能力未启用，workClient 为 nil 时工作区上下文未启用。
 func NewChat(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piClient *pi.Client, workClient *workprovider.Client) *ChatHandler {
 	return &ChatHandler{
-		agentSupport: newAgentSupport(st, audit, piClient),
+		agentSupport: newAgentSupport(st, audit, piClient, workClient),
 		auth:         authenticator,
 		work:         workClient,
 	}
@@ -178,11 +178,17 @@ func (h *ChatHandler) recreateAgent(r *http.Request, rec *conversationRecord) er
 
 func (h *ChatHandler) writeUpstreamFailure(w http.ResponseWriter, r *http.Request, err error) {
 	var piErr *pi.Error
-	if errors.As(err, &piErr) {
+	var wpErr *workprovider.Error
+	switch {
+	case errors.Is(err, errWorkNotConfigured):
+		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+	case errors.As(err, &piErr):
 		writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-pi 调用失败: "+err.Error())
-		return
+	case errors.As(err, &wpErr):
+		writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 服务不可用")
+	default:
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "准备对话上下文失败: "+err.Error())
 	}
-	writeError(w, r, http.StatusInternalServerError, "internal_error", "准备对话上下文失败: "+err.Error())
 }
 
 func truncateRunes(s string, limit int) string {
@@ -510,11 +516,13 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 			writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
 			return
 		}
+		if !workprovider.ValidWorkspaceName(workspaceRef) {
+			writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
+			return
+		}
 		contextText, err := h.work.Describe(r.Context(), workspaceRef)
 		if err != nil {
 			switch {
-			case errors.Is(err, workprovider.ErrInvalidRef):
-				writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 须为 workbench/workspace")
 			case workprovider.IsNotFound(err):
 				writeError(w, r, http.StatusNotFound, "not_found", "工作区不存在")
 			default:

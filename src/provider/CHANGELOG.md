@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [0.1.1-alpha.9] - 2026-12-18
+
+### Changed
+
+- 存储边界重划：provider 只读写自己的桶 `qtcloud-provider`（`QTCLOUD_STORE_PATH` 回到自有桶），桶内只留 metadata、apps/products、projects 元数据、tenants、agents、audit、chat；项目资源正文归 qtcloud-work 的 workspace
+- 项目类别/资源接口改为经 qtcloud-work 工作区 API（`workspaces/{workspace}/categories/{category}/artifacts/{artifact}`）读写，项目名即工作区名；项目创建、修改、删除同步工作区；workspace 上下文与 Agent 工作区同步写回同样走该 API
+- 对话 `workspace` 参数由 `workbench/workspace` 改为工作区名；新增 `QTCLOUD_WORK_TOKEN`（`X-Qtcloud-Work-Token` 头）用于调用 qtcloud-work 工作区接口
+
 ## [0.1.1-alpha.8] - 2026-12-18
 
 ### Added

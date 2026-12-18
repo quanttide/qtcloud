@@ -30,16 +30,17 @@ variable "oss_data_bucket" {
   default     = "qtcloud-provider"
 }
 
-variable "provider_store_bucket" {
-  description = "provider 运行时数据桶（QTCLOUD_STORE_PATH）；内容已迁往 qtcloud-work 桶 qtcloud-work-provider"
-  type        = string
-  default     = "qtcloud-work-provider"
-}
-
 variable "work_base_url" {
-  description = "qtcloud-work provider 基址（QTCLOUD_WORK_BASE_URL），为空时对话不启用工作区上下文"
+  description = "qtcloud-work provider 基址（QTCLOUD_WORK_BASE_URL），为空时不启用工作区能力"
   type        = string
   default     = "https://api.quanttide.com/qtcloud-work"
+}
+
+variable "work_token" {
+  description = "qtcloud-work provider 工作区接口令牌（QTCLOUD_WORK_TOKEN）"
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "oss_endpoint" {

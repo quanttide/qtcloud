@@ -4,7 +4,7 @@
 
 桶内路径为 `<租户>/<项目>/<类别>/<资源>`。接口分为租户、项目、类别、资源、结构清单、应用入口、Pi Agent 与对话八组，另提供健康检查端点。
 
-项目、类别与资源一组是过渡接口：内容迁往 qtcloud-work 的 workspace，相关端点继续兼容到 v0.2.0，响应回带 `Deprecation: true` 与 `X-Qtcloud-Deprecation` 头。应用入口以 `/apps` 为准，旧 `/products` 路径同样兼容到 v0.2.0。
+项目、类别与资源一组是过渡接口：项目名即 qtcloud-work 的工作区名，类别与资源经工作区 API（`/workspaces/{workspace}/categories/{category}/artifacts/{artifact}`）读写；相关端点继续兼容到 v0.2.0，响应回带 `Deprecation: true` 与 `X-Qtcloud-Deprecation` 头。应用入口以 `/apps` 为准，旧 `/products` 路径同样兼容到 v0.2.0。
 
 ## 2. 基础信息
 
@@ -14,7 +14,7 @@
 - 响应格式：默认 `application/json; charset=utf-8`，资源正文支持 `text/markdown; charset=utf-8`；
 - 健康检查：`GET /healthz` 返回 `{"status":"ok","driver":"file|oss"}`；
 - Pi Agent 与对话：由 `QTCLOUD_PI_BASE_URL` 配置的 qtcloud-pi 服务提供执行能力，未配置时相关接口回 `503 service_unavailable`；
-- 工作区上下文：由 `QTCLOUD_WORK_BASE_URL` 配置 qtcloud-work provider 基址（线上经网关 `https://api.quanttide.com/qtcloud-work`），未配置时对话带 `workspace` 回 `503 service_unavailable`；
+- 工作区上下文：由 `QTCLOUD_WORK_BASE_URL` 配置 qtcloud-work provider 基址（线上经网关 `https://api.quanttide.com/qtcloud-work`）、`QTCLOUD_WORK_TOKEN` 配置工作区接口令牌；未配置时对话带 `workspace` 或访问项目资源回 `503 service_unavailable`；
 - CORS：读接口回写白名单来源并处理 `OPTIONS` 预检；
 - 弃用标记：过渡端点响应带 `Deprecation: true` 与 `X-Qtcloud-Deprecation: <替代路径或下线说明>`。
 
@@ -827,7 +827,7 @@ Agent 对工作区中项目资源文件的修改、新增与删除会与项目�
 }
 ```
 
-`workspace` 可选，取值 `workbench/workspace`。指定后 provider 调用 qtcloud-work provider 读取该工作区与子资源（材料、工作流、工作任务、产物）摘要，作为上下文拼在用户消息之前；工作区不存在回 `404 not_found`，qtcloud-work 不可达回 `502 upstream_unavailable`，未配置 `QTCLOUD_WORK_BASE_URL` 回 `503 service_unavailable`。指定 `workspace` 时忽略 `project`。
+`workspace` 可选，取值为工作区名。指定后 provider 调用 qtcloud-work provider 的 `GET /workspaces/{workspace}`、`/categories` 与各分类 `/artifacts`，把工作区与类别/产物名称摘要作为上下文拼在用户消息之前；工作区不存在回 `404 not_found`，qtcloud-work 不可达回 `502 upstream_unavailable`，未配置 `QTCLOUD_WORK_BASE_URL` 回 `503 service_unavailable`。指定 `workspace` 时忽略 `project`。
 
 `project` 可选（已弃用，随项目在 v0.2.0 下线）；指定后按 11.2 的方式读取项目资源、同步到 Agent 工作区并注入项目资料清单。provider 把用户消息与流式返回的 `token` 事件文本保存到消息历史；成功后流式响应结束，`GET .../messages` 可读取完整对话。
 
@@ -965,7 +965,7 @@ Agent 对工作区中项目资源文件的修改、新增与删除会与项目�
 | `role` | string | 消息角色，`user` 或 `assistant` |
 | `content` | string | 消息正文 |
 | `project` | string | 附带项目资料的用户消息所指定的项目；其他消息不返回。随项目在 v0.2.0 下线 |
-| `workspace` | string | 附带工作区上下文的用户消息所指定的工作区（`workbench/workspace`）；其他消息不返回 |
+| `workspace` | string | 附带工作区上下文的用户消息所指定的工作区名；其他消息不返回 |
 | `createdAt` | string | 创建时间（ISO 8601） |
 
 ### App

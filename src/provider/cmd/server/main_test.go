@@ -9,10 +9,12 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -31,6 +33,111 @@ func signRS256(t *testing.T, priv *rsa.PrivateKey, claims map[string]any) string
 		t.Fatalf("SignPKCS1v15: %v", err)
 	}
 	return input + "." + base64.RawURLEncoding.EncodeToString(sig)
+}
+
+// newWorkStub 是 qtcloud-work provider 的最小替身：只覆盖路由测试用到的工作区与产物端点。
+func newWorkStub(t *testing.T) *httptest.Server {
+	t.Helper()
+	var (
+		mu         sync.Mutex
+		workspaces = map[string]bool{}
+		artifacts  = map[string][]byte{}
+	)
+	mux := http.NewServeMux()
+	writeJSON := func(w http.ResponseWriter, status int, v any) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(v)
+	}
+	notFound := func(w http.ResponseWriter) {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]string{"code": "not_found", "message": "不存在"}})
+	}
+	mux.HandleFunc("POST /workspaces", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Name        string `json:"name"`
+			Title       string `json:"title"`
+			Description string `json:"description"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mu.Lock()
+		defer mu.Unlock()
+		if workspaces[req.Name] {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]string{"code": "conflict", "message": "已存在"}})
+			return
+		}
+		workspaces[req.Name] = true
+		writeJSON(w, http.StatusCreated, map[string]any{
+			"id": "ws-" + req.Name, "name": req.Name, "title": req.Title,
+			"description": req.Description, "created_at": "2026-12-18T00:00:00Z", "updated_at": "2026-12-18T00:00:00Z",
+		})
+	})
+	mux.HandleFunc("GET /workspaces/{workspace}", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		name := r.PathValue("workspace")
+		if !workspaces[name] {
+			notFound(w)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"id": "ws-" + name, "name": name, "title": name})
+	})
+	mux.HandleFunc("PATCH /workspaces/{workspace}", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		name := r.PathValue("workspace")
+		if !workspaces[name] {
+			notFound(w)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"id": "ws-" + name, "name": name, "title": name})
+	})
+	mux.HandleFunc("DELETE /workspaces/{workspace}", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		name := r.PathValue("workspace")
+		if !workspaces[name] {
+			notFound(w)
+			return
+		}
+		delete(workspaces, name)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /workspaces/{workspace}/categories/{category}/artifacts", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"artifacts": []any{}})
+	})
+	mux.HandleFunc("GET /workspaces/{workspace}/categories/{category}/artifacts/{artifact}", func(w http.ResponseWriter, r *http.Request) {
+		key := r.PathValue("workspace") + "/" + r.PathValue("category") + "/" + r.PathValue("artifact")
+		mu.Lock()
+		data, ok := artifacts[key]
+		mu.Unlock()
+		if !ok {
+			notFound(w)
+			return
+		}
+		w.Header().Set("ETag", `"00"`)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(data)
+	})
+	mux.HandleFunc("PUT /workspaces/{workspace}/categories/{category}/artifacts/{artifact}", func(w http.ResponseWriter, r *http.Request) {
+		key := r.PathValue("workspace") + "/" + r.PathValue("category") + "/" + r.PathValue("artifact")
+		content, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		artifacts[key] = content
+		mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"name": r.PathValue("artifact"), "size": len(content), "etag": "00", "updated_at": "2026-12-18T00:00:00Z",
+		})
+	})
+	mux.HandleFunc("DELETE /workspaces/{workspace}/categories/{category}/artifacts/{artifact}", func(w http.ResponseWriter, r *http.Request) {
+		key := r.PathValue("workspace") + "/" + r.PathValue("category") + "/" + r.PathValue("artifact")
+		mu.Lock()
+		delete(artifacts, key)
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
 }
 
 // 端到端路由测试：覆盖身份云本地 RS256 JWT、租户三态、角色权限矩阵（owner/admin/member）、
@@ -52,10 +159,13 @@ func TestRouterLocalJWTAndRoleMatrix(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 
+	workStub := newWorkStub(t)
 	cfg := &config.Config{
 		Addr:          ":0",
 		AdminToken:    "admin-secret",
 		AuthPublicKey: pubPEM,
+		WorkBaseURL:   workStub.URL,
+		WorkToken:     "test-work-token",
 		Store:         store.Config{Driver: "file", Path: t.TempDir()},
 	}
 	mux, err := buildRouter(cfg, st)

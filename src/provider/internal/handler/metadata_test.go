@@ -9,6 +9,7 @@ import (
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
 
 const testAdminToken = "test-admin-secret"
@@ -26,9 +27,12 @@ func newTestEnv(t *testing.T, bucket string) (*http.ServeMux, store.Store, *auth
 	audit := auth.NewAuditLogger(st)
 	authenticator := NewAuth(testAdminToken, nil, tenants, tokens)
 
+	workServer, _ := newFakeWork(t)
+	workClient := workprovider.NewClient(workprovider.Config{BaseURL: workServer.URL, Token: testWorkToken})
+
 	mux := http.NewServeMux()
 	NewMetadata(st, bucket, authenticator, audit).Register(mux)
-	NewProjects(st, authenticator, audit).Register(mux)
+	NewProjects(st, authenticator, audit, workClient).Register(mux)
 	NewApps(st, authenticator).Register(mux)
 	return mux, st, tokens
 }

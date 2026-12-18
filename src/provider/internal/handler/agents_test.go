@@ -23,6 +23,17 @@ func newAgentsTestEnv(t *testing.T, piServer *httptest.Server) (*http.ServeMux, 
 
 func newAgentsTestEnvWithWork(t *testing.T, piServer *httptest.Server, workBaseURL string) (*http.ServeMux, store.Store) {
 	t.Helper()
+	return newAgentsTestEnvInternal(t, piServer, workBaseURL, true)
+}
+
+// newAgentsTestEnvNoWork 构造不配置 qtcloud-work 的环境（验证 503 等未配置分支）。
+func newAgentsTestEnvNoWork(t *testing.T, piServer *httptest.Server) (*http.ServeMux, store.Store) {
+	t.Helper()
+	return newAgentsTestEnvInternal(t, piServer, "", false)
+}
+
+func newAgentsTestEnvInternal(t *testing.T, piServer *httptest.Server, workBaseURL string, withWork bool) (*http.ServeMux, store.Store) {
+	t.Helper()
 	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
@@ -38,11 +49,18 @@ func newAgentsTestEnvWithWork(t *testing.T, piServer *httptest.Server, workBaseU
 	if piServer != nil {
 		piClient = pi.NewClient(pi.Config{BaseURL: piServer.URL, RequestTimeout: 5 * time.Second})
 	}
+	var workClient *workprovider.Client
+	if withWork {
+		if workBaseURL == "" {
+			fakeServer, _ := newFakeWork(t)
+			workBaseURL = fakeServer.URL
+		}
+		workClient = workprovider.NewClient(workprovider.Config{BaseURL: workBaseURL, Token: testWorkToken})
+	}
 	mux := http.NewServeMux()
 	NewMetadata(st, "qtcloud-provider", authenticator, audit).Register(mux)
-	NewProjects(st, authenticator, audit).Register(mux)
-	NewAgents(st, authenticator, audit, piClient).Register(mux)
-	workClient := workprovider.NewClient(workprovider.Config{BaseURL: workBaseURL})
+	NewProjects(st, authenticator, audit, workClient).Register(mux)
+	NewAgents(st, authenticator, audit, piClient, workClient).Register(mux)
 	NewChat(st, authenticator, audit, piClient, workClient).Register(mux)
 	return mux, st
 }

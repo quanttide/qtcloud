@@ -17,6 +17,7 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
 
 const (
@@ -54,16 +55,18 @@ type agentSupport struct {
 	st       store.Store
 	audit    *auth.AuditLogger
 	pi       *pi.Client
+	work     *workprovider.Client
 	contexts contextSource
 	now      func() time.Time
 }
 
-func newAgentSupport(st store.Store, audit *auth.AuditLogger, piClient *pi.Client) *agentSupport {
+func newAgentSupport(st store.Store, audit *auth.AuditLogger, piClient *pi.Client, workClient *workprovider.Client) *agentSupport {
 	return &agentSupport{
 		st:       st,
 		audit:    audit,
 		pi:       piClient,
-		contexts: &storeContextSource{st: st},
+		work:     workClient,
+		contexts: &workContextSource{st: st, work: workClient},
 		now:      time.Now,
 	}
 }
@@ -75,9 +78,9 @@ type AgentsHandler struct {
 }
 
 // NewAgents 构造 Agent 处理器；piClient 为 nil 时表示未配置 qtcloud-pi。
-func NewAgents(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piClient *pi.Client) *AgentsHandler {
+func NewAgents(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piClient *pi.Client, workClient *workprovider.Client) *AgentsHandler {
 	return &AgentsHandler{
-		agentSupport: newAgentSupport(st, audit, piClient),
+		agentSupport: newAgentSupport(st, audit, piClient, workClient),
 		auth:         authenticator,
 	}
 }
@@ -178,6 +181,15 @@ func (h *AgentsHandler) mapPiError(w http.ResponseWriter, r *http.Request, p *au
 	if pi.IsNotFound(err) {
 		h.removeAgentRecord(p, projectName, agentID)
 		writeError(w, r, http.StatusNotFound, "not_found", "Agent 不存在或已过期")
+		return
+	}
+	if errors.Is(err, errWorkNotConfigured) {
+		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+		return
+	}
+	var wpErr *workprovider.Error
+	if errors.As(err, &wpErr) {
+		writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 服务不可用")
 		return
 	}
 	writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-pi 调用失败: "+err.Error())

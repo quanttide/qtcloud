@@ -65,11 +65,12 @@ func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
 		RequestTimeout: cfg.PiRequestTimeout,
 	})
 
+	workClient := workprovider.NewClient(workprovider.Config{BaseURL: cfg.WorkBaseURL, Token: cfg.WorkToken})
+
 	handler.NewApps(st, authenticator).Register(mux)
 	handler.NewMetadata(st, cfg.BucketName(), authenticator, audit).Register(mux)
-	handler.NewProjects(st, authenticator, audit).Register(mux)
-	handler.NewAgents(st, authenticator, audit, piClient).Register(mux)
-	workClient := workprovider.NewClient(workprovider.Config{BaseURL: cfg.WorkBaseURL})
+	handler.NewProjects(st, authenticator, audit, workClient).Register(mux)
+	handler.NewAgents(st, authenticator, audit, piClient, workClient).Register(mux)
 	handler.NewChat(st, authenticator, audit, piClient, workClient).Register(mux)
 
 	return mux, nil

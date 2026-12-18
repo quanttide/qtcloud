@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"sort"
@@ -16,6 +15,7 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
 	"github.com/quanttide/qtcloud-provider/internal/workcontext"
+	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
 
 // WorkspaceChange 是一个工作区文件相对项目资源的待确认变更。
@@ -121,6 +121,9 @@ func (s *agentSupport) workspaceChanges(ctx context.Context, tenant, agentID str
 	if err != nil {
 		return nil, err
 	}
+	if s.work == nil {
+		return nil, errWorkNotConfigured
+	}
 	enabled := make(map[string]bool, len(projectRec.Categories))
 	for _, category := range projectRec.Categories {
 		enabled[category] = true
@@ -144,10 +147,9 @@ func (s *agentSupport) workspaceChanges(ctx context.Context, tenant, agentID str
 		if err != nil {
 			return nil, err
 		}
-		key := fmt.Sprintf("%s/%s/%s/%s", tenant, project, category, resource)
-		existing, err := s.st.GetObject(key)
+		existing, _, err := s.work.GetArtifact(ctx, project, category, resource)
 		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
+			if workprovider.IsNotFound(err) {
 				changes = append(changes, WorkspaceChange{Action: "create", Category: category, Resource: resource, Path: path, Size: len(content)})
 				continue
 			}
@@ -166,9 +168,8 @@ func (s *agentSupport) workspaceChanges(ctx context.Context, tenant, agentID str
 			if !ok || !enabled[category] {
 				continue
 			}
-			key := fmt.Sprintf("%s/%s/%s/%s", tenant, project, category, resource)
-			if _, err := s.st.StatObject(key); err != nil {
-				if errors.Is(err, store.ErrNotFound) {
+			if _, _, err := s.work.GetArtifact(ctx, project, category, resource); err != nil {
+				if workprovider.IsNotFound(err) {
 					continue
 				}
 				return nil, err
@@ -225,6 +226,7 @@ func readWorkspaceApplyProject(r *http.Request, pathProject string) (string, boo
 func writeWorkspaceFailure(w http.ResponseWriter, r *http.Request, err error) {
 	var piErr *pi.Error
 	var reqErr *workspaceRequestError
+	var wpErr *workprovider.Error
 	switch {
 	case errors.As(err, &reqErr):
 		writeError(w, r, reqErr.status, reqErr.code, reqErr.message)
@@ -232,6 +234,14 @@ func writeWorkspaceFailure(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-pi 调用失败: "+err.Error())
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
+	case errors.Is(err, errWorkNotConfigured):
+		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+	case errors.As(err, &wpErr):
+		if workprovider.IsNotFound(err) {
+			writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
+			return
+		}
+		writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 服务不可用")
 	default:
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "工作区操作失败: "+err.Error())
 	}
@@ -312,6 +322,9 @@ func (s *agentSupport) applyWorkspace(ctx context.Context, p *auth.Principal, ag
 	if err != nil {
 		return nil, 0, err
 	}
+	if s.work == nil {
+		return nil, 0, errWorkNotConfigured
+	}
 	items := make([]preparedWorkspaceChange, 0, len(changes))
 	for _, change := range changes {
 		if change.Action == "delete" {
@@ -333,9 +346,8 @@ func (s *agentSupport) applyWorkspace(ctx context.Context, p *auth.Principal, ag
 	}
 	for _, item := range items {
 		change := item.change
-		key := fmt.Sprintf("%s/%s/%s/%s", p.Tenant, project, change.Category, change.Resource)
 		if change.Action == "delete" {
-			if err := s.st.DeleteObject(key); err != nil {
+			if err := s.work.DeleteArtifact(ctx, project, change.Category, change.Resource); err != nil {
 				return nil, 0, err
 			}
 			s.audit.Record(ctx, auth.AuditEntry{
@@ -349,7 +361,7 @@ func (s *agentSupport) applyWorkspace(ctx context.Context, p *auth.Principal, ag
 			})
 			continue
 		}
-		if _, err := s.st.PutObjectIfMatch(key, item.content, ""); err != nil {
+		if _, err := s.work.PutArtifact(ctx, project, change.Category, change.Resource, item.content, ""); err != nil {
 			return nil, 0, err
 		}
 		s.audit.Record(ctx, auth.AuditEntry{

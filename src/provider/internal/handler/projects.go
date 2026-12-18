@@ -3,6 +3,7 @@ package handler
 // 租户、项目、类别、资源与项目级 agent 凭据的 HTTP 处理器（云 API 第 5–8 节）。
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
 
 const (
@@ -81,20 +83,37 @@ type projectEntry struct {
 }
 
 // ProjectsHandler 处理租户、项目、类别、资源与项目级 agent 凭据端点。
+// 项目内容（资源正文）由 qtcloud-work provider 的工作区 API 持有，本处理器经 work 客户端访问。
 type ProjectsHandler struct {
 	st    store.Store
 	auth  *Auth
 	audit *auth.AuditLogger
+	work  *workprovider.Client
 	now   func() time.Time
 }
 
-// NewProjects 构造处理器。
-func NewProjects(st store.Store, authenticator *Auth, audit *auth.AuditLogger) *ProjectsHandler {
+// NewProjects 构造处理器；workClient 为 nil 时资源内容相关端点不可用。
+func NewProjects(st store.Store, authenticator *Auth, audit *auth.AuditLogger, workClient *workprovider.Client) *ProjectsHandler {
 	return &ProjectsHandler{
 		st:    st,
 		auth:  authenticator,
 		audit: audit,
+		work:  workClient,
 		now:   time.Now,
+	}
+}
+
+func writeWorkContentFailure(w http.ResponseWriter, r *http.Request, err error, notFoundMsg string) {
+	var wpErr *workprovider.Error
+	switch {
+	case errors.Is(err, errWorkNotConfigured):
+		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+	case workprovider.IsNotFound(err):
+		writeError(w, r, http.StatusNotFound, "not_found", notFoundMsg)
+	case errors.As(err, &wpErr):
+		writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 服务不可用")
+	default:
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "qtcloud-work 调用失败: "+err.Error())
 	}
 }
 
@@ -187,7 +206,7 @@ func (h *ProjectsHandler) listProjects(w http.ResponseWriter, r *http.Request) {
 	for _, rec := range records {
 		proj := toProjectDTO(rec.ProjectRecord)
 		if withCounts {
-			resCount, updatedAt, counted, err := h.countProjectResources(p.Tenant, rec.Name, rec.Categories)
+			resCount, updatedAt, counted, err := h.countProjectResources(r.Context(), p.Tenant, rec.Name, rec.Categories)
 			if err != nil {
 				writeError(w, r, http.StatusInternalServerError, "internal_error", "统计项目资源失败: "+err.Error())
 				return
@@ -271,6 +290,20 @@ func (h *ProjectsHandler) createProject(w http.ResponseWriter, r *http.Request) 
 		CreatedAt:   h.now().Format(time.RFC3339),
 	}
 
+	// 工作区（workspace）以项目名命名，由 qtcloud-work provider 持有。
+	workspaceCreated := false
+	if h.work != nil {
+		if _, err := h.work.CreateWorkspace(r.Context(), rec.Name, rec.Title, rec.Description); err != nil {
+			if workprovider.IsConflict(err) {
+				writeError(w, r, http.StatusConflict, "conflict", "工作区已存在")
+				return
+			}
+			writeWorkContentFailure(w, r, err, "")
+			return
+		}
+		workspaceCreated = true
+	}
+
 	// 建租户、项目与初始类别目录对象
 	if err := h.st.PutObject(p.Tenant+"/", nil); err != nil {
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "创建租户目录失败: "+err.Error())
@@ -292,6 +325,9 @@ func (h *ProjectsHandler) createProject(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := h.st.PutObject(key, raw); err != nil {
+		if workspaceCreated {
+			_ = h.work.DeleteWorkspace(r.Context(), rec.Name)
+		}
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存项目失败: "+err.Error())
 		return
 	}
@@ -329,7 +365,7 @@ func (h *ProjectsHandler) getProject(w http.ResponseWriter, r *http.Request) {
 	}
 	proj := toProjectDTO(*rec)
 	if r.URL.Query().Get("withCounts") == "1" {
-		resCount, updatedAt, counted, err := h.countProjectResources(p.Tenant, rec.Name, rec.Categories)
+		resCount, updatedAt, counted, err := h.countProjectResources(r.Context(), p.Tenant, rec.Name, rec.Categories)
 		if err != nil {
 			writeError(w, r, http.StatusInternalServerError, "internal_error", "统计项目资源失败: "+err.Error())
 			return
@@ -416,7 +452,7 @@ func (h *ProjectsHandler) patchProject(w http.ResponseWriter, r *http.Request) {
 			if _, keep := newSet[oldCat]; keep {
 				continue
 			}
-			nonEmpty, err := h.categoryHasResources(p.Tenant, projectName, oldCat)
+			nonEmpty, err := h.categoryHasResources(r.Context(), p.Tenant, projectName, oldCat)
 			if err != nil {
 				writeError(w, r, http.StatusInternalServerError, "internal_error", "检查类别资源失败: "+err.Error())
 				return
@@ -445,6 +481,21 @@ func (h *ProjectsHandler) patchProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存项目失败: "+err.Error())
 		return
 	}
+	if h.work != nil {
+		title := rec.Title
+		desc := rec.Description
+		if _, err := h.work.UpdateWorkspace(r.Context(), projectName, &title, &desc); err != nil {
+			if workprovider.IsNotFound(err) {
+				if _, cerr := h.work.CreateWorkspace(r.Context(), rec.Name, rec.Title, rec.Description); cerr != nil {
+					writeWorkContentFailure(w, r, cerr, "")
+					return
+				}
+			} else {
+				writeWorkContentFailure(w, r, err, "")
+				return
+			}
+		}
+	}
 	h.audit.Record(r.Context(), auth.AuditEntry{
 		Actor:   p.Actor(),
 		Action:  "project.update",
@@ -467,7 +518,8 @@ func (h *ProjectsHandler) deleteProject(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	projectName := r.PathValue("project")
-	if _, err := loadProjectRecord(h.st, p.Tenant, projectName); err != nil {
+	rec, err := loadProjectRecord(h.st, p.Tenant, projectName)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
 			return
@@ -478,7 +530,7 @@ func (h *ProjectsHandler) deleteProject(w http.ResponseWriter, r *http.Request) 
 
 	force := r.URL.Query().Get("force") == "1"
 	if !force {
-		nonEmpty, err := h.projectHasResources(p.Tenant, projectName)
+		nonEmpty, err := h.projectHasResources(r.Context(), p.Tenant, projectName, rec.Categories)
 		if err != nil {
 			writeError(w, r, http.StatusInternalServerError, "internal_error", "检查项目资源失败: "+err.Error())
 			return
@@ -489,6 +541,12 @@ func (h *ProjectsHandler) deleteProject(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	if h.work != nil {
+		if err := h.work.DeleteWorkspace(r.Context(), projectName); err != nil && !workprovider.IsNotFound(err) {
+			writeWorkContentFailure(w, r, err, "")
+			return
+		}
+	}
 	if err := h.st.DeletePrefix(fmt.Sprintf("%s/%s/", p.Tenant, projectName)); err != nil {
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "删除项目内容失败: "+err.Error())
 		return
@@ -539,7 +597,7 @@ func (h *ProjectsHandler) listCategories(w http.ResponseWriter, r *http.Request)
 	for _, name := range rec.Categories {
 		cat := Category{Name: name, Title: titleOrName(vocab, name)}
 		if withCounts {
-			resCount, updatedAt, counted, err := h.countCategoryResources(p.Tenant, projectName, name)
+			resCount, updatedAt, counted, err := h.countCategoryResources(r.Context(), p.Tenant, projectName, name)
 			if err != nil {
 				writeError(w, r, http.StatusInternalServerError, "internal_error", "统计类别资源失败: "+err.Error())
 				return
@@ -619,7 +677,7 @@ func (h *ProjectsHandler) getCategory(w http.ResponseWriter, r *http.Request) {
 	}
 	cat := Category{Name: categoryName, Title: titleOrName(h.categoryTitleMap(), categoryName)}
 	if r.URL.Query().Get("withCounts") == "1" {
-		resCount, updatedAt, counted, err := h.countCategoryResources(p.Tenant, projectName, categoryName)
+		resCount, updatedAt, counted, err := h.countCategoryResources(r.Context(), p.Tenant, projectName, categoryName)
 		if err != nil {
 			writeError(w, r, http.StatusInternalServerError, "internal_error", "统计类别资源失败: "+err.Error())
 			return
@@ -722,7 +780,7 @@ func (h *ProjectsHandler) disableCategory(w http.ResponseWriter, r *http.Request
 		writeError(w, r, http.StatusNotFound, "not_found", "该项目未启用该类别")
 		return
 	}
-	nonEmpty, err := h.categoryHasResources(p.Tenant, projectName, categoryName)
+	nonEmpty, err := h.categoryHasResources(r.Context(), p.Tenant, projectName, categoryName)
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, "internal_error", "检查类别资源失败: "+err.Error())
 		return
@@ -808,30 +866,30 @@ func (h *ProjectsHandler) listResources(w http.ResponseWriter, r *http.Request) 
 		afterKey = decoded
 	}
 
-	basePrefix := fmt.Sprintf("%s/%s/%s/", p.Tenant, projectName, categoryName)
-	listing, err := h.st.ListObjects(basePrefix, "/")
-	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "列出资源失败: "+err.Error())
+	if h.work == nil {
+		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
 		return
 	}
-
+	basePrefix := fmt.Sprintf("%s/%s/%s/", p.Tenant, projectName, categoryName)
+	artifacts, err := h.work.ListArtifacts(r.Context(), projectName, categoryName)
+	if err != nil {
+		writeWorkContentFailure(w, r, err, "项目或类别不存在")
+		return
+	}
 	matched := make([]Resource, 0)
-	for _, obj := range listing.Objects {
-		if strings.HasSuffix(obj.Key, "/") {
+	for _, art := range artifacts {
+		key := basePrefix + art.Name
+		if afterKey != "" && key <= afterKey {
 			continue
 		}
-		if afterKey != "" && obj.Key <= afterKey {
-			continue
-		}
-		name := strings.TrimPrefix(obj.Key, basePrefix)
-		if prefix != "" && !strings.HasPrefix(name, prefix) {
+		if prefix != "" && !strings.HasPrefix(art.Name, prefix) {
 			continue
 		}
 		matched = append(matched, Resource{
-			Name:      name,
-			Size:      obj.Size,
-			ETag:      obj.ETag,
-			UpdatedAt: obj.UpdatedAt.Format(time.RFC3339),
+			Name:      art.Name,
+			Size:      art.Size,
+			ETag:      art.ETag,
+			UpdatedAt: art.UpdatedAt,
 		})
 	}
 
@@ -880,14 +938,13 @@ func (h *ProjectsHandler) getResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := fmt.Sprintf("%s/%s/%s/%s", p.Tenant, projectName, categoryName, resourceName)
-	data, err := h.st.GetObject(key)
+	if h.work == nil {
+		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+		return
+	}
+	data, meta, err := h.work.GetArtifact(r.Context(), projectName, categoryName, resourceName)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, "not_found", "资源不存在")
-			return
-		}
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "读取资源失败: "+err.Error())
+		writeWorkContentFailure(w, r, err, "资源不存在")
 		return
 	}
 
@@ -902,16 +959,11 @@ func (h *ProjectsHandler) getResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	obj, err := h.st.StatObject(key)
-	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "读取资源元信息失败: "+err.Error())
-		return
-	}
 	writeJSON(w, r, http.StatusOK, Resource{
 		Name:        resourceName,
-		Size:        obj.Size,
-		ETag:        obj.ETag,
-		UpdatedAt:   obj.UpdatedAt.Format(time.RFC3339),
+		Size:        meta.Size,
+		ETag:        meta.ETag,
+		UpdatedAt:   meta.UpdatedAt,
 		ContentType: inferContentType(resourceName),
 		Content:     string(data),
 	})
@@ -954,15 +1006,18 @@ func (h *ProjectsHandler) putResource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := fmt.Sprintf("%s/%s/%s/%s", p.Tenant, projectName, categoryName, resourceName)
+	if h.work == nil {
+		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+		return
+	}
 	ifMatch := strings.TrimSpace(r.Header.Get("If-Match"))
-	obj, err := h.st.PutObjectIfMatch(key, body, ifMatch)
+	obj, err := h.work.PutArtifact(r.Context(), projectName, categoryName, resourceName, body, ifMatch)
 	if err != nil {
-		if errors.Is(err, store.ErrETagMismatch) {
+		if workprovider.IsConflict(err) {
 			writeError(w, r, http.StatusConflict, "etag_mismatch", "If-Match 与当前对象 ETag 不符")
 			return
 		}
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "写入资源失败: "+err.Error())
+		writeWorkContentFailure(w, r, err, "项目或类别未启用")
 		return
 	}
 
@@ -979,7 +1034,7 @@ func (h *ProjectsHandler) putResource(w http.ResponseWriter, r *http.Request) {
 		Name:      resourceName,
 		Size:      obj.Size,
 		ETag:      obj.ETag,
-		UpdatedAt: obj.UpdatedAt.Format(time.RFC3339),
+		UpdatedAt: obj.UpdatedAt,
 	})
 }
 
@@ -1010,9 +1065,12 @@ func (h *ProjectsHandler) deleteResource(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	key := fmt.Sprintf("%s/%s/%s/%s", p.Tenant, projectName, categoryName, resourceName)
-	if err := h.st.DeleteObject(key); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "删除资源失败: "+err.Error())
+	if h.work == nil {
+		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+		return
+	}
+	if err := h.work.DeleteArtifact(r.Context(), projectName, categoryName, resourceName); err != nil {
+		writeWorkContentFailure(w, r, err, "项目或类别不存在")
 		return
 	}
 
@@ -1317,69 +1375,63 @@ func (h *ProjectsHandler) requireEnabledCategory(tenant, project, category strin
 	return nil
 }
 
-func (h *ProjectsHandler) categoryHasResources(tenant, project, category string) (bool, error) {
-	prefix := fmt.Sprintf("%s/%s/%s/", tenant, project, category)
-	listing, err := h.st.ListObjects(prefix, "/")
+func (h *ProjectsHandler) categoryHasResources(ctx context.Context, tenant, project, category string) (bool, error) {
+	if h.work == nil {
+		return false, errWorkNotConfigured
+	}
+	artifacts, err := h.work.ListArtifacts(ctx, project, category)
 	if err != nil {
+		if workprovider.IsNotFound(err) {
+			return false, nil
+		}
 		return false, err
 	}
-	for _, obj := range listing.Objects {
-		if !strings.HasSuffix(obj.Key, "/") {
+	return len(artifacts) > 0, nil
+}
+
+func (h *ProjectsHandler) projectHasResources(ctx context.Context, tenant, project string, categories []string) (bool, error) {
+	for _, category := range categories {
+		nonEmpty, err := h.categoryHasResources(ctx, tenant, project, category)
+		if err != nil {
+			return false, err
+		}
+		if nonEmpty {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-func (h *ProjectsHandler) projectHasResources(tenant, project string) (bool, error) {
-	prefix := fmt.Sprintf("%s/%s/", tenant, project)
-	listing, err := h.st.ListObjects(prefix, "")
-	if err != nil {
-		return false, err
+func (h *ProjectsHandler) countCategoryResources(ctx context.Context, tenant, project, category string) (int, string, bool, error) {
+	if h.work == nil {
+		return 0, "", false, errWorkNotConfigured
 	}
-	for _, obj := range listing.Objects {
-		if !strings.HasSuffix(obj.Key, "/") {
-			return true, nil
+	artifacts, err := h.work.ListArtifacts(ctx, project, category)
+	if err != nil {
+		if workprovider.IsNotFound(err) {
+			return 0, "", true, nil
 		}
-	}
-	return false, nil
-}
-
-func (h *ProjectsHandler) countCategoryResources(tenant, project, category string) (int, string, bool, error) {
-	prefix := fmt.Sprintf("%s/%s/%s/", tenant, project, category)
-	listing, err := h.st.ListObjects(prefix, "/")
-	if err != nil {
 		return 0, "", false, err
 	}
-	count := 0
+	count := len(artifacts)
 	var latest time.Time
-	for _, obj := range listing.Objects {
-		if strings.HasSuffix(obj.Key, "/") {
-			continue
+	for _, artifact := range artifacts {
+		if t := artifact.Time(); t.After(latest) {
+			latest = t
 		}
-		count++
-		if obj.UpdatedAt.After(latest) {
-			latest = obj.UpdatedAt
-		}
-		if count >= maxCountLimit {
-			// 检查是否还有第 maxCountLimit+1 条
-			for _, rest := range listing.Objects {
-				if !strings.HasSuffix(rest.Key, "/") && rest.UpdatedAt.After(latest) {
-					latest = rest.UpdatedAt
-				}
-			}
-			return count, formatTime(latest), false, nil
-		}
+	}
+	if count >= maxCountLimit {
+		return maxCountLimit, formatTime(latest), false, nil
 	}
 	return count, formatTime(latest), true, nil
 }
 
-func (h *ProjectsHandler) countProjectResources(tenant, project string, categories []string) (int, string, bool, error) {
+func (h *ProjectsHandler) countProjectResources(ctx context.Context, tenant, project string, categories []string) (int, string, bool, error) {
 	total := 0
 	counted := true
 	var latest time.Time
 	for _, cat := range categories {
-		c, updatedAt, ok, err := h.countCategoryResources(tenant, project, cat)
+		c, updatedAt, ok, err := h.countCategoryResources(ctx, tenant, project, cat)
 		if err != nil {
 			return 0, "", false, err
 		}

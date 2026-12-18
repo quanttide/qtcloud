@@ -10,10 +10,9 @@
 # 环境变量：本应用用 LISTEN_ADDR 与 QTCLOUD_STORE_* / QTCLOUD_OSS_*（见 src/provider/README.md）。
 # ============================================================
 
-# provider 的持久化桶（私有）：store 驱动 oss 的桶名来自这里。
-# 桶内对象键为 <集合>/<id>.json，内容由 qtcloud-content 一类的导入工具写入。
-# 2026-12-18 起运行时数据路径改由 provider_store_bucket 指向 qtcloud-work-provider，
-# 本资源保留以防旧桶被误删（旧桶只留 metadata.json）。
+# provider 的持久化桶（私有）：只存 qtcloud 自己的数据（metadata、apps/products、
+# projects 元数据、tenants、agents、audit、chat）。项目资源正文属于 qtcloud-work 的
+# workspace，不落此桶，由 provider 经 qtcloud-work 工作区 API 读写。
 resource "alicloud_oss_bucket" "provider" {
   bucket = var.oss_data_bucket
 
@@ -63,7 +62,7 @@ module "provider" {
   environment_variables = {
     LISTEN_ADDR                   = ":8080"
     QTCLOUD_STORE_DRIVER          = "oss"
-    QTCLOUD_STORE_PATH            = var.provider_store_bucket
+    QTCLOUD_STORE_PATH            = alicloud_oss_bucket.provider.bucket
     QTCLOUD_OSS_ENDPOINT          = var.oss_endpoint
     QTCLOUD_OSS_ACCESS_KEY_ID     = var.oss_access_key_id
     QTCLOUD_OSS_ACCESS_KEY_SECRET = var.oss_access_key_secret
@@ -71,5 +70,6 @@ module "provider" {
     QTCLOUD_PI_BASE_URL           = var.pi_base_url
     QTCLOUD_PI_TRAFFIC_TOKEN      = var.pi_traffic_token
     QTCLOUD_WORK_BASE_URL         = var.work_base_url
+    QTCLOUD_WORK_TOKEN            = var.work_token
   }
 }

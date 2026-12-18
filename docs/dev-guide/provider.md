@@ -160,11 +160,11 @@ provider 只做会话编排与记录，不自己完成推理或项目文件处�
 
 ### 背景
 
-项目是 qtcloud 应用层自造的容器（`<租户>/<项目>/<类别>/<资源>`），与 qtcloud-work 领域规范里的 Workspace（材料、产物、工作流、工作任务的自包含执行环境）重叠。分层约定是 qtcloud 应用层、qtcloud-work 领域层、qtcloud-pi 基础设施层，项目模型应归领域层。
+项目是 qtcloud 应用层自造的容器（`<租户>/<项目>/<类别>/<资源>`），与 qtcloud-work 领域规范里的 Workspace 重叠。分层约定是 qtcloud 应用层、qtcloud-work 领域层、qtcloud-pi 基础设施层，项目内容应归领域层。
 
 ### 决定
 
-项目功能整体下线，内容迁移到 qtcloud-work 的 workspace：qtcloud-work 新建 `src/provider/`（Go，文件存储），按《量潮知识工作规范》提供 `/workbenches/{workbench}/workspaces` 工作区读写与 materials/workflows/worktasks/artifacts 子资源列表端点；workspace 的云端存储与 API 由 qtcloud-work 自己持有。
+项目功能整体下线，内容迁移到 qtcloud-work 的 workspace：qtcloud-work 的 provider 按 `/workspaces`、`/workspaces/{workspace}`、`/workspaces/{workspace}/categories/{category}/artifacts/{artifact}` 提供工作区、类别与产物接口（去掉工作台层级）；项目名即工作区名，类别与资源分别对应类别与产物。工作区对象键为 `workspaces/<工作区>.json`，产物键为 `workspaces/<工作区>/categories/<类别>/artifacts/<产物>`。工作区接口须带 `X-Qtcloud-Work-Token` 头（`QTCLOUD_WORK_TOKEN`），未配置时不挂载路由。
 
 qtcloud provider 的 `/projects*`、`/projects/{project}/agents*` 与 `/chat/{conversationId}/workspace/*` 先保留兼容，响应回带弃用头，标记在 v0.2.0 下线；`/chat` 请求体的 `project` 字段同样在 v0.2.0 随项目下线。Lite 先下线“项目”页与助理页的项目资料选择器，底部标签改为助理、应用、我的；上层通过对话访问各个应用。
 
@@ -174,7 +174,7 @@ qtcloud provider 的 `/projects*`、`/projects/{project}/agents*` 与 `/chat/{co
 
 ### 边界与后果
 
-过渡期内 provider 的数据已搬到 qtcloud-work 的桶 `qtcloud-work-provider`（2026-12-18，旧桶只留 `metadata.json`），provider 的 `QTCLOUD_STORE_PATH` 指向新桶以保持兼容读取；对象键仍按 `<租户>/<项目>/<类别>/<资源>` 与 `projects/` 集合。项目级 `agent` 凭据随项目一起退役；Studio 项目看板在 v0.2.0 前仍走旧接口，之后改接 qtcloud-work workspace。Lite 助理页暂时不选工作区，助手支持带 `workspace` 取工作区上下文（见下条）。
+provider 各自只访问自己的桶：qtcloud provider 的 `QTCLOUD_STORE_PATH` 是自己的桶 `qtcloud-provider`，只存 metadata、apps/products、projects 元数据、tenants、agents、audit、chat 与目录占位；项目资源正文在 qtcloud-work 的桶 `qtcloud-work-provider`，qtcloud provider 经工作区 API 读写，不直接访问对方桶。`qtcloud-work-provider` 的 `metadata.json` 只登记 qtcloud-work 自己的工作区（schema `qtcloud.work/1`）。hermes 写日志直接写新桶的 `workspaces/hermes/categories/journal/artifacts/`。项目级 `agent` 凭据随项目一起退役；Studio 项目看板在 v0.2.0 前仍走旧接口，之后改接 qtcloud-work workspace。Lite 助理页暂时不选工作区，助手支持带 `workspace` 取工作区上下文（见下条）。
 
 ## 对话接入 qtcloud-work 工作区（2026-12-18）
 
@@ -184,14 +184,14 @@ qtcloud provider 的 `/projects*`、`/projects/{project}/agents*` 与 `/chat/{co
 
 ### 决定
 
-qtcloud provider 新增 `QTCLOUD_WORK_BASE_URL`（线上指向网关 `https://api.quanttide.com/qtcloud-work`）。`POST /chat/{conversationId}/messages` 请求体增加可选 `workspace`，格式 `workbench/workspace`：provider 调 qtcloud-work provider 的 `GET /workbenches/{workbench}/workspaces/{workspace}` 与 `materials`/`workflows`/`worktasks`/`artifacts` 列表，把工作区标题、说明与子资源名称摘要拼进用户消息，再交给 qtcloud-pi；消息历史记录 `workspace`。指定 `workspace` 时忽略已弃用的 `project`。
+qtcloud provider 新增 `QTCLOUD_WORK_BASE_URL`（线上指向网关 `https://api.quanttide.com/qtcloud-work`）与 `QTCLOUD_WORK_TOKEN`。`POST /chat/{conversationId}/messages` 请求体增加可选 `workspace`，取值为工作区名：provider 调 qtcloud-work provider 的 `GET /workspaces/{workspace}`、`GET /workspaces/{workspace}/categories` 与各分类的 `GET /workspaces/{workspace}/categories/{category}/artifacts`，把工作区标题、说明与类别/产物名称摘要拼进用户消息，再交给 qtcloud-pi；消息历史记录 `workspace`。指定 `workspace` 时忽略已弃用的 `project`。
 
-数据桶迁移：qtcloud 的 OSS 桶（`qtcloud-provider`）除 `metadata.json` 外的文件夹整体搬入 qtcloud-work 的桶 `qtcloud-work-provider`（由 qtcloud-work 的 terraform 创建）；hermes 插件写日志改为直接写新桶。qtcloud provider 的 `QTCLOUD_STORE_PATH` 改由 terraform 变量 `provider_store_bucket` 指向新桶以保持兼容读取；旧桶只留 `metadata.json`。
+项目兼容接口与 Agent 上下文：项目内容通过 qtcloud-work 工作区 API 读写（项目名即工作区名）；项目创建、修改、删除同步工作区元信息；发送带 `project` 的消息时经工作区 API 读取产物并同步到 Agent 工作区，写回同样经工作区 API。`workspaceChanges` 与 `applyWorkspace` 不再用对象存储直读项目内容。
 
 ### 理由
 
-应用层只通过领域层 API 取数，不反向理解 workspace 内部存储；摘要注入延续项目资料上下文的最小暴露原则，不把大量正文塞进会话。桶迁移用共享桶过渡，避免 v0.2.0 之前项目接口失效；写入方（hermes）先切新桶，旧桶只作为迁移源。
+应用层只通过领域层 API 取数，不反向理解 workspace 内部存储；摘要注入延续项目资料上下文的最小暴露原则，不把大量正文塞进会话。provider 隔离后，每个 provider 只持有自己的存储与凭据，跨 provider 访问只走 API 与共享令牌。
 
 ### 边界与后果
 
-工作区上下文只给工作区信息与子资源名称，不给材料/产物正文；正文读取后续按工作区文件接口补。qtcloud-work provider 现有接口暂无鉴权，网关只做转发；`qtcloud-work-provider` 桶与 qtcloud provider 的旧 collections 共用，迁移完成后新旧桶不再双写。
+工作区上下文只给工作区信息与类别/产物名称，不给正文；正文读取按产物接口补齐（qtcloud provider 内部已用）。qtcloud-work provider 鉴权目前是共享令牌 `X-Qtcloud-Work-Token`，尚未接身份云 JWT；网关只透传该头与 `If-Match`。`qtcloud-work-provider` 桶只放工作区数据与自己的 `metadata.json`，不再与 qtcloud provider 共用桶。

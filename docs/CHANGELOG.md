@@ -6,7 +6,8 @@
 
 ### Added
 
-- 对话发送消息支持可选 `workspace`（`workbench/workspace`）：provider 调 qtcloud-work provider 读取工作区与子资源摘要作为上下文；新增 `QTCLOUD_WORK_BASE_URL` 配置
+- 对话发送消息支持可选 `workspace`（工作区名）：provider 调 qtcloud-work provider 的 `workspaces/{workspace}/categories/{category}/artifacts/{artifact}` 接口读取工作区与类别/产物摘要作为上下文；新增 `QTCLOUD_WORK_BASE_URL` 与 `QTCLOUD_WORK_TOKEN` 配置
+- provider 开发指南补“provider 存储边界重划”与工作区接口（去掉工作台，`workspaces/{workspace}/categories/{category}/artifacts/{artifact}`，共享令牌）说明；API 参考的 `workspace` 字段改为工作区名
 
 ### Changed
 
@@ -14,6 +15,7 @@
 - Lite 页面参考与接口参考按新导航重写：底部标签为助理、应用、我的，项目页与项目资料选择器下线，应用入口改为 `/apps`，H5 路由为 `/work`、`/apps`、`/mine`
 - provider 开发指南补“应用概念取代产品”与“项目下线，内容迁往 qtcloud-work workspace”两条决策；CLI 参考标注 `--project` / `--apply` 已弃用
 - 用户指南、根目录 README 与 Lite README 同步应用概念与 Lite 三标签
+- 对话工作区上下文与项目资源接口改为经 qtcloud-work 工作区 API 访问；qtcloud provider 只读写自己的桶
 
 ## [0.1.1-alpha.1] - 2026-12-18
 

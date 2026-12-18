@@ -1,35 +1,43 @@
 package handler
 
-// 项目资源上下文：读取项目下的资源，生成工作区同步内容与资料清单。
+// 项目资源上下文：读取工作区（workspace）下的类别与产物，生成工作区同步内容与资料清单。
 //
-// 资源正文写入 Agent 工作区；消息里只注入资料清单，不直接携带正文。
-// 快照语义与渲染在 internal/workcontext，这里只负责从对象存储读数。
+// 项目内容不在 qtcloud 自己的桶里：qtcloud-work provider 通过工作区 API 持有产物；
+// 这里只经 workprovider 客户端读取，不直接访问对方桶。
+// 快照语义与渲染在 internal/workcontext。
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"sort"
-	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/quanttide/qtcloud-provider/internal/store"
 	"github.com/quanttide/qtcloud-provider/internal/workcontext"
+	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
+
+// errWorkNotConfigured 表示未配置 qtcloud-work provider 基址。
+var errWorkNotConfigured = errors.New("未配置 qtcloud-work 服务")
 
 // contextSource 产出指定项目的资源快照，供消息发送时注入上下文。
 type contextSource interface {
 	Snapshot(ctx context.Context, tenant, project string) (*workcontext.Snapshot, error)
 }
 
-type storeContextSource struct {
-	st store.Store
+type workContextSource struct {
+	st   store.Store
+	work *workprovider.Client
 }
 
-func (s *storeContextSource) Snapshot(_ context.Context, tenant, project string) (*workcontext.Snapshot, error) {
+func (s *workContextSource) Snapshot(ctx context.Context, tenant, project string) (*workcontext.Snapshot, error) {
 	rec, err := loadProjectRecord(s.st, tenant, project)
 	if err != nil {
 		return nil, err
+	}
+	if s.work == nil {
+		return nil, errWorkNotConfigured
 	}
 	snapshot := &workcontext.Snapshot{
 		Project:     rec.Name,
@@ -45,38 +53,34 @@ func (s *storeContextSource) Snapshot(_ context.Context, tenant, project string)
 	}
 
 	for _, category := range rec.Categories {
-		prefix := fmt.Sprintf("%s/%s/%s/", tenant, project, category)
-		listing, err := s.st.ListObjects(prefix, "/")
+		artifacts, err := s.work.ListArtifacts(ctx, project, category)
 		if err != nil {
+			if workprovider.IsNotFound(err) {
+				continue
+			}
 			return nil, err
 		}
-		objects := make([]store.Object, 0, len(listing.Objects))
-		for _, obj := range listing.Objects {
-			if strings.HasSuffix(obj.Key, "/") {
-				continue
-			}
-			objects = append(objects, obj)
-		}
-		sort.Slice(objects, func(i, j int) bool { return objects[i].Key < objects[j].Key })
-
-		for _, obj := range objects {
-			name := strings.TrimPrefix(obj.Key, prefix)
-			if name == "" {
-				continue
-			}
-			raw, err := s.st.GetObject(obj.Key)
+		for _, artifact := range artifacts {
+			raw, _, err := s.work.GetArtifact(ctx, project, category, artifact.Name)
 			if err != nil {
+				if workprovider.IsNotFound(err) {
+					continue
+				}
 				return nil, err
 			}
 			if !utf8.Valid(raw) {
-				snapshot.Omitted = append(snapshot.Omitted, fmt.Sprintf("%s/%s", category, name))
+				snapshot.Omitted = append(snapshot.Omitted, fmt.Sprintf("%s/%s", category, artifact.Name))
 				continue
+			}
+			updatedAt := artifact.UpdatedAt
+			if updatedAt == "" {
+				updatedAt = time.Now().UTC().Format(time.RFC3339)
 			}
 			resource := workcontext.Resource{
 				Category:      category,
 				CategoryTitle: titles[category],
-				Name:          name,
-				UpdatedAt:     obj.UpdatedAt.Format(time.RFC3339),
+				Name:          artifact.Name,
+				UpdatedAt:     updatedAt,
 				Content:       string(raw),
 			}
 			snapshot.Resources = append(snapshot.Resources, resource)
