@@ -9,14 +9,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
-	"unicode/utf8"
-)
-
-const (
-	// DefaultBudgetBytes 是单次注入上下文的字节上限。
-	DefaultBudgetBytes = 32 << 10
-	// MaxResourceBytes 是单个资源进入上下文的字节上限。
-	MaxResourceBytes = 8 << 10
 )
 
 // Resource 是一个进入上下文的资源快照。
@@ -58,7 +50,8 @@ func ResourceWorkspacePath(project, category, name string) string {
 	return fmt.Sprintf("%s/categories/%s/resources/%s", WorkspaceRoot(project), category, name)
 }
 
-// Render 把快照渲染成给 Agent 的纯文本上下文。
+// Render 把项目资料清单渲染成给 Agent 的文本上下文。
+// 资源正文不进入上下文，以工作区文件为准，由 Agent 按需读取。
 func (s Snapshot) Render() string {
 	var b strings.Builder
 	b.WriteString("[项目资料]\n")
@@ -70,12 +63,14 @@ func (s Snapshot) Render() string {
 	if s.Description != "" {
 		fmt.Fprintf(&b, "说明：%s\n", s.Description)
 	}
-	b.WriteString("项目资源已同步到工作区的对应文件；修改文件或按类别目录新增文件后，系统会列出变更，由用户确认写回项目。\n")
-	if len(s.Resources) == 0 {
+	fmt.Fprintf(&b, "工作区目录：%s/\n", WorkspaceRoot(s.Project))
+	b.WriteString("项目资源已同步到工作区对应文件，需要内容时请读取文件；修改文件或按类别目录新增文件后，系统会列出变更，由用户确认写回项目。\n")
+	resources := s.SyncResources()
+	if len(resources) == 0 {
 		b.WriteString("项目下暂无可用资源。\n")
 	}
 	category := ""
-	for _, resource := range s.Resources {
+	for _, resource := range resources {
 		if resource.Category != category {
 			category = resource.Category
 			label := category
@@ -84,40 +79,21 @@ func (s Snapshot) Render() string {
 			}
 			fmt.Fprintf(&b, "\n## 类别：%s\n", label)
 		}
-		fmt.Fprintf(&b, "\n### %s\n", resource.Name)
-		fmt.Fprintf(&b, "工作区文件：%s\n", ResourceWorkspacePath(s.Project, resource.Category, resource.Name))
+		line := fmt.Sprintf("- %s", ResourceWorkspacePath(s.Project, resource.Category, resource.Name))
 		if resource.UpdatedAt != "" {
-			fmt.Fprintf(&b, "更新时间：%s\n", resource.UpdatedAt)
+			line += fmt.Sprintf("（更新于 %s）", resource.UpdatedAt)
 		}
-		content := resource.Content
-		if len(content) > MaxResourceBytes {
-			content = truncateUTF8(content, MaxResourceBytes) + "\n…（内容过长，已截断）"
-		}
-		b.WriteString(content)
-		if !strings.HasSuffix(content, "\n") {
-			b.WriteByte('\n')
-		}
+		b.WriteString(line + "\n")
 	}
 	if len(s.Omitted) > 0 {
-		fmt.Fprintf(&b, "\n以下资源因长度限制未附正文：%s\n", strings.Join(s.Omitted, "、"))
+		fmt.Fprintf(&b, "\n以下资源不是 UTF-8 文本，未同步到工作区：%s\n", strings.Join(s.Omitted, "、"))
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func truncateUTF8(s string, max int) string {
-	if len(s) <= max {
-		return s
-	}
-	cut := max
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut]
-}
-
-// Digest 是快照渲染结果的摘要，用于判断上下文是否需要重新注入。
+// Digest 是资料清单与资源内容的摘要，用于判断上下文是否需要重新注入。
 func (s Snapshot) Digest() string {
-	sum := sha256.Sum256([]byte(s.Render()))
+	sum := sha256.Sum256([]byte(s.Render() + "\x00" + s.WorkspaceDigest()))
 	return hex.EncodeToString(sum[:])
 }
 

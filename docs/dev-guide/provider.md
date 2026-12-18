@@ -84,9 +84,9 @@ provider 增加项目级与租户级 Agent 能力，通过私网调用 `qtcloud-
 
 ### 决定
 
-采用“资源快照随消息注入”的方案：资源快照的模型与渲染集中在 `internal/workcontext`（项目、类别、资源正文、更新时间与预算裁剪，纯逻辑，不依赖存储与 qtcloud-pi；quanttide-work-toolkit 的 Go 包目前仍是空壳，就绪后可迁入领域层），对象存储读数由 `contextSource` 端口实现；provider 在 `POST .../messages` 时按项目生成快照，把渲染后的文本与用户消息拼成一条消息交给 `qtcloud-pi`。项目级路径默认使用路径项目；租户级路径 `/agents*` 通过请求体可选 `project` 指定项目。
+采用“工作区文件 + 资料清单注入”的方案：资源正文写入 Agent 工作区，消息里只注入项目资料清单（项目、类别、工作区文件路径与更新时间，不含正文），需要内容时由 Agent 读取工作区文件。清单的模型与渲染集中在 `internal/workcontext`（纯逻辑，不依赖存储与 qtcloud-pi；quanttide-work-toolkit 的 Go 包目前仍是空壳，就绪后可迁入领域层），对象存储读数由 `contextSource` 端口实现；provider 在 `POST .../messages` 时按项目读取资源，写入工作区，并把清单与用户消息拼成一条消息交给 `qtcloud-pi`。项目级路径默认使用路径项目；租户级路径 `/agents*` 通过请求体可选 `project` 指定项目。
 
-上下文按项目与快照摘要记在 Agent 归属记录里：同项目且资源未变化时不重复注入，资源更新或切换项目后重新注入；项目没有资源时不注入。单份资源最多 8 KiB，单次上下文最多 32 KiB，超出部分只列资源路径。
+上下文按项目与资源摘要记在 Agent 归属记录里：同项目且资源未变化时不重复注入，资源更新或切换项目后重新注入；项目没有资源时不注入。
 
 ### 理由
 
@@ -106,7 +106,7 @@ provider 增加项目级与租户级 Agent 能力，通过私网调用 `qtcloud-
 
 工作区根目录由 qtcloud-pi 统一为 `/tmp/qtcloud-workspace`：文件接口与该路径一致，Pi 进程也以该目录为工作目录启动；qtcloud-pi 增加 `GET /agents/{id}/files/list?prefix=...` 列出工作区文件。
 
-provider 在发送带项目的消息前，把项目资源按 `projects/{project}/categories/{category}/resources/{resource}` 写入 Agent 工作区，并在上下文文本里给出文件路径与写入说明。是否重新同步按完整资源内容的 `WorkspaceDigest` 判断：同项目且内容未变化时跳过，避免覆盖 Agent 在两轮之间对工作区的修改；资源更新或删除时更新、删除已同步文件。最近同步的项目、摘要与文件列表记在 Agent 归属记录里。
+provider 在发送带项目的消息前，把项目资源按 `projects/{project}/categories/{category}/resources/{resource}` 写入 Agent 工作区；上下文文本只给资料清单（项目、类别、文件路径与更新时间），不放资源正文，避免把大量原始文档塞进 pi 的会话上下文。是否重新同步按完整资源内容的 `WorkspaceDigest` 判断：同项目且内容未变化时跳过，避免覆盖 Agent 在两轮之间对工作区的修改；资源更新或删除时更新、删除已同步文件。最近同步的项目、摘要与文件列表记在 Agent 归属记录里。
 
 工作区改动不自动落库。provider 提供 `GET .../workspace/changes` 比较工作区文件与项目当前资源，返回 `create`/`update`/`delete` 待确认变更；用户在 Lite 办公页确认后调用 `POST .../workspace/apply`，provider 读取工作区正文写回资源对象，删除对应资源，逐条记录 `resource.put`/`resource.delete` 审计，并清空该 Agent 的上下文与工作区同步记录。工作区新增文件仍须落在项目已启用类别的资源目录下，其他路径不参与比较。
 

@@ -1,9 +1,9 @@
 package handler
 
-// 项目资源上下文：把项目下的资源组装成给 Agent 的文本快照。
+// 项目资源上下文：读取项目下的资源，生成工作区同步内容与资料清单。
 //
-// 快照的语义与渲染在 internal/workcontext，这里只负责从对象存储读数。
-// Agent 运行时（qtcloud-pi）只收到拼好的文本，不接触资源存储结构。
+// 资源正文写入 Agent 工作区；消息里只注入资料清单，不直接携带正文。
+// 快照语义与渲染在 internal/workcontext，这里只负责从对象存储读数。
 
 import (
 	"context"
@@ -16,8 +16,6 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/store"
 	"github.com/quanttide/qtcloud-provider/internal/workcontext"
 )
-
-const contextPreambleReserve = 512
 
 // contextSource 产出指定项目的资源快照，供消息发送时注入上下文。
 type contextSource interface {
@@ -46,7 +44,6 @@ func (s *storeContextSource) Snapshot(_ context.Context, tenant, project string)
 		}
 	}
 
-	used := contextPreambleReserve
 	for _, category := range rec.Categories {
 		prefix := fmt.Sprintf("%s/%s/%s/", tenant, project, category)
 		listing, err := s.st.ListObjects(prefix, "/")
@@ -75,27 +72,15 @@ func (s *storeContextSource) Snapshot(_ context.Context, tenant, project string)
 				snapshot.Omitted = append(snapshot.Omitted, fmt.Sprintf("%s/%s", category, name))
 				continue
 			}
-			content := string(raw)
-			budgetSize := len(content)
-			if budgetSize > workcontext.MaxResourceBytes {
-				budgetSize = workcontext.MaxResourceBytes
-			}
-			updatedAt := obj.UpdatedAt.Format(time.RFC3339)
 			resource := workcontext.Resource{
 				Category:      category,
 				CategoryTitle: titles[category],
 				Name:          name,
-				UpdatedAt:     updatedAt,
-				Content:       content,
-			}
-			entrySize := len(category) + len(resource.CategoryTitle) + len(name) + len(updatedAt) + budgetSize + 128
-			snapshot.WorkspaceResources = append(snapshot.WorkspaceResources, resource)
-			if used+entrySize > workcontext.DefaultBudgetBytes {
-				snapshot.Omitted = append(snapshot.Omitted, fmt.Sprintf("%s/%s", category, name))
-				continue
+				UpdatedAt:     obj.UpdatedAt.Format(time.RFC3339),
+				Content:       string(raw),
 			}
 			snapshot.Resources = append(snapshot.Resources, resource)
-			used += entrySize
+			snapshot.WorkspaceResources = append(snapshot.WorkspaceResources, resource)
 		}
 	}
 	return snapshot, nil

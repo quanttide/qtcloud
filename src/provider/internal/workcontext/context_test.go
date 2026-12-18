@@ -21,10 +21,13 @@ func TestSnapshotRenderAndCompose(t *testing.T) {
 		},
 	}
 	rendered := snapshot.Render()
-	for _, expected := range []string{"项目：身份云（identity）", "说明：账号与认证", "## 类别：文档（doc）", "### api-reference.md", "内容"} {
+	for _, expected := range []string{"项目：身份云（identity）", "说明：账号与认证", "## 类别：文档（doc）", "projects/identity/categories/doc/resources/api-reference.md"} {
 		if !strings.Contains(rendered, expected) {
 			t.Fatalf("Render() 缺少 %q:\n%s", expected, rendered)
 		}
+	}
+	if strings.Contains(rendered, "# API") {
+		t.Fatalf("Render() 不应直接包含资源正文:\n%s", rendered)
 	}
 	message := Compose(&snapshot, "总结一下")
 	if !strings.Contains(message, "总结一下") || !strings.Contains(message, "api-reference.md") {
@@ -35,9 +38,15 @@ func TestSnapshotRenderAndCompose(t *testing.T) {
 	}
 	changed := snapshot
 	changed.Resources = append([]Resource(nil), snapshot.Resources...)
-	changed.Resources[0].Content = "更新后的内容"
+	changed.Resources[0].UpdatedAt = "2026-12-18T10:00:00Z"
 	if changed.Digest() == snapshot.Digest() {
-		t.Fatal("内容变化后 Digest() 未变化")
+		t.Fatal("更新时间变化后 Digest() 未变化")
+	}
+	changedContent := snapshot
+	changedContent.Resources = append([]Resource(nil), snapshot.Resources...)
+	changedContent.Resources[0].Content = "更新后的内容"
+	if changedContent.WorkspaceDigest() == snapshot.WorkspaceDigest() {
+		t.Fatal("资源内容变化后 WorkspaceDigest() 未变化")
 	}
 }
 

@@ -181,7 +181,7 @@ func TestAgentEndpointsProxyPi(t *testing.T) {
 	if ctxRec.Code != http.StatusOK {
 		t.Fatalf("POST messages with context = %d %q", ctxRec.Code, ctxRec.Body.String())
 	}
-	if len(messages) != 2 || !strings.Contains(messages[1], "note.md") || !strings.Contains(messages[1], "这是项目入口文档") || !strings.Contains(messages[1], "资源里有什么") {
+	if len(messages) != 2 || !strings.Contains(messages[1], "projects/demo/categories/journal/resources/note.md") || !strings.Contains(messages[1], "资源里有什么") || strings.Contains(messages[1], "这是项目入口文档") {
 		t.Fatalf("injected messages = %#v", messages)
 	}
 	repeatRec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":"再问一次"}`)
@@ -198,8 +198,11 @@ func TestAgentEndpointsProxyPi(t *testing.T) {
 	if updatedRec.Code != http.StatusOK {
 		t.Fatalf("POST messages updated = %d %q", updatedRec.Code, updatedRec.Body.String())
 	}
-	if len(messages) != 4 || !strings.Contains(messages[3], "更新后的内容") {
+	if len(messages) != 4 || !strings.Contains(messages[3], "projects/demo/categories/journal/resources/note.md") {
 		t.Fatalf("messages after update = %#v", messages)
+	}
+	if got := agents["sbx-1"]["projects/demo/categories/journal/resources/note.md"]; got != "更新后的内容" {
+		t.Fatalf("workspace note.md after update = %q", got)
 	}
 
 	// 文件写入/读取/删除

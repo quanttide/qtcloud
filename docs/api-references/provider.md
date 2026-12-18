@@ -622,9 +622,9 @@ Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目�
 }
 ```
 
-`project` 可选。项目级路径始终使用路径里的项目，`project` 省略或与路径一致；租户级路径 `/agents/{agentId}/messages` 可指定项目，指定后 provider 读取该项目的资源快照，随消息注入 Agent 上下文；未指定或项目下没有资源时按原文发送。上下文按项目与快照摘要记录在 Agent 归属中，同一项目且资源未变化时不重复注入，资源更新或切换项目后重新注入。单份资源最多 8 KiB、单次上下文最多 32 KiB，超出部分只列资源路径。
+`project` 可选。项目级路径始终使用路径里的项目，`project` 省略或与路径一致；租户级路径 `/agents/{agentId}/messages` 可指定项目，指定后 provider 读取该项目资源，把资源正文同步到 Agent 工作区，并在消息中注入项目资料清单（项目名称、说明、类别与工作区文件路径、更新时间）。清单不包含资源正文，Agent 需要内容时读取工作区文件；未指定项目或项目下没有资源时按原文发送。上下文按项目与资源摘要记录在 Agent 归属中，同一项目且资源未变化时不重复注入，资源新增、更新、删除或切换项目后重新注入。
 
-项目有资源时，provider 在发送消息前把资源写入 Agent 工作区，路径为 `projects/{project}/categories/{category}/resources/{resource}`，上下文同时给出每个资源的工作区路径。同项目且完整资源内容未变化时不重复写入；资源更新或删除时同步更新、删除已同步的工作区文件。工作区由 qtcloud-pi 提供，文件接口与 Agent 工作目录同为该工作区根目录。
+项目有资源时，provider 在发送消息前把资源写入 Agent 工作区，路径为 `projects/{project}/categories/{category}/resources/{resource}`。同项目且完整资源内容未变化时不重复写入；资源更新或删除时同步更新、删除已同步的工作区文件。工作区由 qtcloud-pi 提供，文件接口与 Agent 工作目录同为该工作区根目录。
 
 成功返回 `200`，`Content-Type: text/event-stream`。事件与 qtcloud-pi 一致，常用事件包括 `token`、`thinking`、`tool_start`、`tool_output`、`tool_end`、`done`、`error` 等。SSE 响应逐块透传，不等待完整响应。
 
