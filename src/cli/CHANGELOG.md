@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增 `qtcloud ai` 主命令：通过 provider 的租户级 Agent 接口对话，支持一次性消息与交互模式、流式输出、`--project` 资料上下文、工作区变更查看与 `--apply` 写回、`--raw` SSE 调试；Agent 标识按租户本地缓存并在过期时自动重建
+
 ### Removed
 
 - 内置 skill `qtcloud-devops-release` 迁出：源文件搬到 `quanttide/qtcloud-devops` 仓的 `assets/skills/qtcloud-devops-release/`（qtcloud 专属内容写成那份 skill 的 `references/qtcloud.md`：六个 scope 的 tag 触发表、只推 tag 不推分支、Release notes 取自根 CHANGELOG、常见错误表）。本仓 `src/cli/skills/` 目录与 `agent-skills-rs` 依赖一并删掉

@@ -1,19 +1,57 @@
 # 命令行参考
 
-`qtcloud` 是量潮云的命令行工具（`src/cli/`，Rust）。一次意图一条命令；本页定 `metadata` 域的命令面，与 [云 API](provider.md) 的 `/metadata*` 端点一一对应。
+`qtcloud` 是量潮云的命令行工具（`src/cli/`，Rust）。一次意图一条命令；本页记录已接入的命令面：`ai`（调试 Agent）与计划中的 `metadata` 域。
 
 ## 命令总览
 
 | 命令 | 做什么 | 对应端点 | 状态 |
 |:-----|:-----|:-----|:-----|
+| `qtcloud ai` | 与租户级 Agent 对话并查看工作区变更 | `/agents*`、`/agents/{id}/workspace*` | 已接入 |
 | `qtcloud metadata show` | 打印桶内结构清单（期望状态） | `GET /metadata` | 后续 |
 | `qtcloud metadata check` | 清单与桶里实际前缀逐层比对，回差异 | `GET /metadata/check` | 后续 |
 | `qtcloud metadata apply` | 按清单补齐缺失的目录对象（只增不删） | `POST /metadata/apply` | 后续 |
 | `qtcloud metadata push --file <路径>` | 把本地一份 `metadata.json` 写进桶根 | `PUT /metadata` | 后续 |
 
-现有命令只有 `qtcloud skills list|install`（内置 skill 管理），本域与它并列，不嵌套、不改名。
+另有一条已废弃的 `qtcloud skills list|install`（内置 skill 管理，退 3 指路到 qtcloud-devops）。
 
 云 API 2.0 恢复了管理口令（`QTCLOUD_ADMIN_TOKEN`）保护的结构清单写面（见 [云 API](provider.md) 第 9 节），`apply` 与 `push` 对应端点已恢复，CLI 命令待后续接入。
+
+## AI 对话
+
+`qtcloud ai` 通过 provider 的租户级 Agent 接口调试办公 Agent，不直接连接 qtcloud-pi。
+
+```bash
+QTCLOUD_API_BASE=http://127.0.0.1:8080 \
+QTCLOUD_TOKEN=<token> \
+QTCLOUD_TENANT=<租户> \
+qtcloud ai "整理一下项目资料"
+
+# 指定项目资料
+qtcloud ai --project identity "汇总文档"
+
+# 不带消息进入交互模式；/exit 退出
+qtcloud ai --project identity
+```
+
+| 选项 | 说明 |
+|:-----|:-----|
+| `[MESSAGE]...` | 要发送的消息；省略时逐行从标准输入读取，进入交互模式 |
+| `--tenant <name>` | 租户标识；缺省读 `QTCLOUD_TENANT` |
+| `--project <name>` | 附加项目资料；缺省读 `QTCLOUD_PROJECT` |
+| `--agent <id>` | 复用指定 Agent；缺省复用本地缓存的 Agent |
+| `--new` | 强制创建新 Agent |
+| `--reset` | 清除本地缓存的 Agent 后重新开始 |
+| `--api-base <url>` | API 基址；缺省读 `QTCLOUD_API_BASE`，再缺省 `https://api.quanttide.com/qtcloud` |
+| `--token <token>` | 访问令牌；缺省读 `QTCLOUD_TOKEN` 或 `QTCLOUD_ADMIN_TOKEN` |
+| `--raw` | 打印原始 SSE 事件，便于排查上游事件 |
+| `--apply` | 回复结束后把工作区变更写回项目资源 |
+
+行为约定：
+
+- 首次运行时创建租户级 Agent（`POST /agents`），Agent 标识按租户缓存在 `$XDG_CACHE_HOME/qtcloud/` 或 `~/.cache/qtcloud/`；缓存中的 Agent 过期回 `404` 时自动重建并重试一次；
+- 消息流式输出 `token` 事件文本；`error` 事件按错误返回；`--raw` 时原样打印每个事件块；
+- 指定 `--project` 时，回复结束读取 `GET /agents/{agentId}/workspace/changes?project=...`，列出待确认的新增、更新、删除项；只有显式传 `--apply` 才调用 `POST /agents/{agentId}/workspace/apply` 写回；
+- 错误按退出码契约返回：参数、鉴权、连接或上游错误退 `2`，Agent 或项目等对象不存在退 `3`。
 
 ## 形态：读写分离
 

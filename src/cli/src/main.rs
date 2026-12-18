@@ -1,5 +1,6 @@
 use clap::{Parser, Subcommand};
 
+mod ai;
 mod core;
 
 use core::exit;
@@ -13,6 +14,38 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// 与量潮云 Agent 对话（调试 AI 入口）
+    Ai {
+        /// 要发送的消息；省略时进入交互模式
+        message: Vec<String>,
+        /// 租户标识；缺省读 QTCLOUD_TENANT
+        #[arg(long)]
+        tenant: Option<String>,
+        /// 附加项目资料；缺省读 QTCLOUD_PROJECT
+        #[arg(long)]
+        project: Option<String>,
+        /// 复用指定 Agent；缺省复用本地缓存的 Agent，过期时自动重建
+        #[arg(long)]
+        agent: Option<String>,
+        /// 强制创建新 Agent
+        #[arg(long)]
+        new: bool,
+        /// API 基址；缺省读 QTCLOUD_API_BASE 或 https://api.quanttide.com/qtcloud
+        #[arg(long)]
+        api_base: Option<String>,
+        /// 访问令牌；缺省读 QTCLOUD_TOKEN 或 QTCLOUD_ADMIN_TOKEN
+        #[arg(long)]
+        token: Option<String>,
+        /// 打印原始 SSE 事件
+        #[arg(long)]
+        raw: bool,
+        /// 回复后把工作区变更写回项目资源
+        #[arg(long)]
+        apply: bool,
+        /// 清除本地缓存的 Agent 后重新开始
+        #[arg(long)]
+        reset: bool,
+    },
     /// 内置 agent skills 管理（已迁出：内嵌的 skill 搬到了 qtcloud-devops 仓）
     Skills {
         #[command(subcommand)]
@@ -36,12 +69,19 @@ enum SkillsAction {
 }
 
 /// 命令错误：消息 + 退出码（语义单点定义在 core::exit，命令不自带字面量）。
-struct CmdError {
-    message: String,
-    code: i32,
+pub(crate) struct CmdError {
+    pub(crate) message: String,
+    pub(crate) code: i32,
 }
 
 impl CmdError {
+    pub(crate) fn usage(message: String) -> Self {
+        Self {
+            message,
+            code: exit::USAGE,
+        }
+    }
+
     fn not_found(message: String) -> Self {
         Self {
             message,
@@ -55,7 +95,8 @@ impl CmdError {
 /// 2026-12-17 迁移：本仓 `src/cli/skills/qtcloud-devops-release/SKILL.md` 搬到
 /// `quanttide/qtcloud-devops` 仓的 `assets/skills/qtcloud-devops-release/`（docs 见其 references/qtcloud.md）。
 /// 命令保留不删（命令面冻结、废弃不删），但一律按「目标缺席」退 3 并指路。
-const MOVED_TO: &str = "quanttide/qtcloud-devops 的 assets/skills/（发布 skill 见 qtcloud-devops-release）";
+const MOVED_TO: &str =
+    "quanttide/qtcloud-devops 的 assets/skills/（发布 skill 见 qtcloud-devops-release）";
 
 fn skills_gone() -> Result<(), CmdError> {
     Err(CmdError::not_found(format!(
@@ -66,6 +107,29 @@ fn skills_gone() -> Result<(), CmdError> {
 fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
+        Commands::Ai {
+            message,
+            tenant,
+            project,
+            agent,
+            new,
+            api_base,
+            token,
+            raw,
+            apply,
+            reset,
+        } => ai::run(ai::AiOptions {
+            message,
+            tenant,
+            project,
+            agent,
+            new_agent: new,
+            api_base,
+            token,
+            raw,
+            apply,
+            reset,
+        }),
         Commands::Skills { action } => match action {
             SkillsAction::List => skills_gone(),
             SkillsAction::Install { .. } => skills_gone(),
