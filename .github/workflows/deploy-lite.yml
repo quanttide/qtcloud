@@ -3,7 +3,7 @@
 #
 # 触发说明：
 #   lite/v* tag 触发；日常 push 与主仓库 v*.*.* tag 不触发，避免误部署客户端。
-#   亦可在 Actions 页面手动触发（可指定版本号，缺省回退 package.json 版本）。
+#   不提供手动触发入口，部署只跟随正式发布 tag。
 #
 # 版本号取 tag 最后一段并去掉 v 前缀（lite/v1.0.0 → 1.0.0），保证与代码版本一一对应。
 #
@@ -19,11 +19,6 @@ on:
   push:
     tags:
       - 'lite/v*'
-  workflow_dispatch:
-    inputs:
-      version:
-        description: '上传版本号 x.y.z，留空时按 tag 或 package.json 推断'
-        required: false
 
 concurrency:
   group: deploy-lite
@@ -57,7 +52,7 @@ jobs:
           MINIPROGRAM_PRIVATE_KEY: ${{ secrets.MINIPROGRAM_PRIVATE_KEY }}
           MINIPROGRAM_APPID: ${{ secrets.MINIPROGRAM_APPID }}
           MINIPROGRAM_ROBOT: ${{ secrets.MINIPROGRAM_ROBOT }}
-          RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
+          RELEASE_VERSION: ${{ github.ref_name }}
         run: node scripts/upload.js
 
   # 基础设施：远端状态 + plan + apply，只 -target 本 lite 的站点资源——
