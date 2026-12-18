@@ -1,0 +1,84 @@
+name: ACR Tags
+
+on:
+  workflow_dispatch:
+    inputs:
+      delete_tags:
+        description: "要删除的 tag，逗号分隔（留空只列出）"
+        required: false
+        default: ""
+
+env:
+  ACR_REGISTRY: ${{ secrets.ALIYUN_ACR_REGISTRY }}
+  ACR_REPO: quanttide/qtcloud-provider
+
+jobs:
+  tags:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Login to ACR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ALIYUN_ACR_REGISTRY }}
+          username: ${{ secrets.ALIYUN_ACR_USERNAME }}
+          password: ${{ secrets.ALIYUN_ACR_PASSWORD }}
+
+      - name: List tags
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, urllib.request
+
+          cfg = json.load(open(os.path.expanduser("~/.docker/config.json")))
+          auth = cfg["auths"][os.environ["ACR_REGISTRY"]]["auth"]
+          user, password = base64.b64decode(auth).decode().split(":", 1)
+
+          realm = "https://dockerauth.cn-hangzhou.aliyuncs.com/auth"
+          service = "registry.aliyuncs.com:cn-hangzhou:26842"
+          repo = os.environ["ACR_REPO"]
+          registry = os.environ["ACR_REGISTRY"]
+
+          def token(scope):
+              req = urllib.request.Request(
+                  f"{realm}?service={service}&scope={scope}",
+                  headers={"Authorization": "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()},
+              )
+              return json.load(urllib.request.urlopen(req))["token"]
+
+          t = token(f"repository:{repo}:pull")
+          req = urllib.request.Request(
+              f"https://{registry}/v2/{repo}/tags/list?n=500",
+              headers={"Authorization": "Bearer " + t},
+          )
+          data = json.load(urllib.request.urlopen(req))
+          tags = sorted(data.get("tags") or [])
+          print("TAGS:", json.dumps(tags, ensure_ascii=False, indent=2))
+
+          delete_tags = [x.strip() for x in os.environ.get("DELETE_TAGS", "").split(",") if x.strip()]
+          if not delete_tags:
+              raise SystemExit(0)
+
+          tp = token(f"repository:{repo}:pull,push")
+          digests = {}
+          for tag in delete_tags:
+              req = urllib.request.Request(
+                  f"https://{registry}/v2/{repo}/manifests/{tag}",
+                  method="HEAD",
+                  headers={
+                      "Authorization": "Bearer " + tp,
+                      "Accept": "application/vnd.docker.distribution.manifest.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v1+json",
+                  },
+              )
+              resp = urllib.request.urlopen(req)
+              d = resp.headers["Docker-Content-Digest"]
+              digests.setdefault(d, []).append(tag)
+          for d, ts in digests.items():
+              req = urllib.request.Request(
+                  f"https://{registry}/v2/{repo}/manifests/{d}",
+                  method="DELETE",
+                  headers={"Authorization": "Bearer " + tp},
+              )
+              resp = urllib.request.urlopen(req)
+              print("DELETED", d, ts, resp.status)
+          PY
+        env:
+          DELETE_TAGS: ${{ inputs.delete_tags }}
