@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Added
+
+- 接入 Gitea API：新增 `QTCLOUD_GITEA_BASE_URL` / `QTCLOUD_GITEA_TOKEN` 配置与 `internal/gitea` 客户端；新增管理口令保护的 `GET /gitea/health` 诊断接口，返回 Gitea 版本与机器账号
+
 ## [0.1.1-alpha.5] - 2026-12-18
 
 ### Added

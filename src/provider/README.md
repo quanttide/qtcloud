@@ -1,6 +1,6 @@
 # qtcloud-provider
 
-量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单、产品入口、Pi Agent 与对话八组接口，支持管理口令、身份云本地 RS256 JWT 验签、项目级 `agent` 凭据与租户级对话。
+量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单、产品入口、Pi Agent 与对话八组接口，并含 Gitea 集成诊断端点；支持管理口令、身份云本地 RS256 JWT 验签、项目级 `agent` 凭据与租户级对话。
 
 ## 运行
 
@@ -39,12 +39,15 @@ go run ./cmd/server
 | `QTCLOUD_PI_TRAFFIC_TOKEN` | 无 | 可选 qtcloud-pi 沙箱流量令牌，请求时放在 `e2b-traffic-access-token` 头 |
 | `QTCLOUD_PI_CREATE_TIMEOUT_SECONDS` | `120` | 创建 Agent 超时（秒） |
 | `QTCLOUD_PI_REQUEST_TIMEOUT_SECONDS` | `30` | 普通 Pi 请求超时（秒），SSE 消息不受此限制 |
+| `QTCLOUD_GITEA_BASE_URL` | 无 | Gitea API 私网基址（FC 内网触发器地址）；为空时不启用 Gitea 集成 |
+| `QTCLOUD_GITEA_TOKEN` | 无 | Gitea 机器账号 PAT，请求时放在 `Authorization: token` 头 |
 
 ## 接口
 
 | 方法 | 路径 | 权限 | 行为 |
 |:-----|:-----|:-----|:-----|
 | GET | `/healthz` | 公开 | 健康检查，回带当前存储驱动：`{"status":"ok","driver":"file"}` |
+| GET | `/gitea/health` | 管理口令 | Gitea 集成诊断：返回 Gitea 版本与机器账号；未配置回 `503 service_unavailable`，上游失败回 `502 upstream_unavailable` |
 | GET | `/tenants` | 任意凭据 | 列出当前凭据可用租户与角色 |
 | GET / POST | `/projects` | 读：租户成员；写：admin/owner/管理口令 | 列出（`withCounts=1`）或创建项目 |
 | GET / PATCH / DELETE | `/projects/{project}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、修改或删除项目（非空需 `force=1`） |

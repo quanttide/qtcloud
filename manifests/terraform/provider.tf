@@ -68,5 +68,7 @@ module "provider" {
     QTCLOUD_AUTH_PUBLIC_KEY       = var.auth_public_key
     QTCLOUD_PI_BASE_URL           = var.pi_base_url
     QTCLOUD_PI_TRAFFIC_TOKEN      = var.pi_traffic_token
+    QTCLOUD_GITEA_BASE_URL        = var.gitea_base_url
+    QTCLOUD_GITEA_TOKEN           = var.gitea_token
   }
 }

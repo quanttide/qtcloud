@@ -6,6 +6,7 @@ import (
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/config"
+	"github.com/quanttide/qtcloud-provider/internal/gitea"
 	"github.com/quanttide/qtcloud-provider/internal/handler"
 	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
@@ -63,12 +64,17 @@ func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
 		CreateTimeout:  cfg.PiCreateTimeout,
 		RequestTimeout: cfg.PiRequestTimeout,
 	})
+	giteaClient := gitea.NewClient(gitea.Config{
+		BaseURL: cfg.GiteaBaseURL,
+		Token:   cfg.GiteaToken,
+	})
 
 	handler.NewProducts(st, authenticator).Register(mux)
 	handler.NewMetadata(st, cfg.BucketName(), authenticator, audit).Register(mux)
 	handler.NewProjects(st, authenticator, audit).Register(mux)
 	handler.NewAgents(st, authenticator, audit, piClient).Register(mux)
 	handler.NewChat(st, authenticator, audit, piClient).Register(mux)
+	handler.NewGitea(authenticator, giteaClient).Register(mux)
 
 	return mux, nil
 }

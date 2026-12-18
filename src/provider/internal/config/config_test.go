@@ -12,6 +12,8 @@ func TestLoadDefaults(t *testing.T) {
 	t.Setenv("QTCLOUD_AUTH_JWKS_URL", "")
 	t.Setenv("QTCLOUD_AUTH_ISSUER", "")
 	t.Setenv("QTCLOUD_AUTH_AUDIENCE", "")
+	t.Setenv("QTCLOUD_GITEA_BASE_URL", "")
+	t.Setenv("QTCLOUD_GITEA_TOKEN", "")
 
 	cfg := Load()
 	if cfg.Addr != ":8080" {
@@ -19,6 +21,9 @@ func TestLoadDefaults(t *testing.T) {
 	}
 	if cfg.AdminToken != "" || cfg.AuthPublicKeyPath != "" || cfg.AuthJWKSURL != "" {
 		t.Errorf("Auth defaults = %+v", cfg)
+	}
+	if cfg.GiteaBaseURL != "" || cfg.GiteaToken != "" {
+		t.Errorf("Gitea defaults = %+v", cfg)
 	}
 	if cfg.Store.Driver != "file" || cfg.Store.Path != "data" {
 		t.Errorf("Store = %+v", cfg.Store)
@@ -48,6 +53,8 @@ func TestLoadOverrides(t *testing.T) {
 	t.Setenv("QTCLOUD_STORE_PATH", "demo-bucket")
 	t.Setenv("QTCLOUD_OSS_ACCESS_KEY_ID", "ak")
 	t.Setenv("QTCLOUD_OSS_ACCESS_KEY_SECRET", "sk")
+	t.Setenv("QTCLOUD_GITEA_BASE_URL", "https://gitea.example.com/")
+	t.Setenv("QTCLOUD_GITEA_TOKEN", "machine-pat")
 
 	cfg := Load()
 	if cfg.Addr != ":9000" {
@@ -64,5 +71,8 @@ func TestLoadOverrides(t *testing.T) {
 	}
 	if cfg.BucketName() != "demo-bucket" {
 		t.Errorf("BucketName = %q, want demo-bucket", cfg.BucketName())
+	}
+	if cfg.GiteaBaseURL != "https://gitea.example.com" || cfg.GiteaToken != "machine-pat" {
+		t.Errorf("Gitea overrides = %q %q", cfg.GiteaBaseURL, cfg.GiteaToken)
 	}
 }

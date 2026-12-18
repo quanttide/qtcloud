@@ -80,3 +80,16 @@ variable "pi_traffic_token" {
   sensitive   = true
   default     = ""
 }
+
+variable "gitea_base_url" {
+  description = "Gitea API 私网基址（QTCLOUD_GITEA_BASE_URL），为空时不启用 Gitea 集成"
+  type        = string
+  default     = ""
+}
+
+variable "gitea_token" {
+  description = "Gitea 机器账号 PAT（QTCLOUD_GITEA_TOKEN）；会进入 tfstate，按密钥管理"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
