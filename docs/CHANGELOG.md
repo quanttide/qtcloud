@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.1.1-beta.1] - 2026-12-18
+
 ### Added
 
 - 对话发送消息支持可选 `workspace`（工作区名）：provider 调 qtcloud-work provider 的 `workspaces/{workspace}/categories/{category}/artifacts/{artifact}` 接口读取工作区与类别/产物摘要作为上下文；新增 `QTCLOUD_WORK_BASE_URL` 与 `QTCLOUD_WORK_TOKEN` 配置
