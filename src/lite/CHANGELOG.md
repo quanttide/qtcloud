@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1-beta.2] - 2026-12-18
+
+### Fixed
+
+- H5 深链接上传补 `/apps` 并清理已下线的 `/projects`、`/products` 对象，修复 `https://lite.cloud.quanttide.com/apps` 404
+
 ## [0.1.1-beta.1] - 2026-12-18
 
 ### Changed

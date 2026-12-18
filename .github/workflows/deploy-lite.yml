@@ -139,11 +139,14 @@ jobs:
         working-directory: src/lite
         run: |
           ossutil cp dist-h5/ oss://${{ env.OSS_BUCKET }}/ -r -f --meta "Cache-Control:no-cache"
-          # 浏览器路由的深链接对象：/work、/projects、/products、/mine 直接返回 index.html（200）
-          for route in work projects products mine; do
+          # 浏览器路由的深链接对象：/work、/apps、/mine 直接返回 index.html（200）
+          for route in work apps mine; do
             ossutil cp dist-h5/index.html oss://${{ env.OSS_BUCKET }}/${route} -f \
               --meta "Content-Type:text/html;charset=utf-8#Cache-Control:no-cache"
           done
+          # 清理已下线路由遗留的深链接对象
+          ossutil rm oss://${{ env.OSS_BUCKET }}/projects -f || true
+          ossutil rm oss://${{ env.OSS_BUCKET }}/products -f || true
 
       - name: Refresh CDN
         run: |
