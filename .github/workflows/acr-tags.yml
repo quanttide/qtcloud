@@ -72,13 +72,23 @@ jobs:
               d = resp.headers["Docker-Content-Digest"]
               digests.setdefault(d, []).append(tag)
           for d, ts in digests.items():
-              req = urllib.request.Request(
-                  f"https://{registry}/v2/{repo}/manifests/{d}",
-                  method="DELETE",
-                  headers={"Authorization": "Bearer " + tp},
-              )
-              resp = urllib.request.urlopen(req)
-              print("DELETED", d, ts, resp.status)
+              last = None
+              for scope in [f"repository:{repo}:pull,push", f"repository:{repo}:delete", f"repository:{repo}:pull,push,delete", f"repository:{repo}:*"]:
+                  tok = token(scope)
+                  req = urllib.request.Request(
+                      f"https://{registry}/v2/{repo}/manifests/{d}",
+                      method="DELETE",
+                      headers={"Authorization": "Bearer " + tok},
+                  )
+                  try:
+                      resp = urllib.request.urlopen(req)
+                      print("DELETED", d, ts, scope, resp.status)
+                      last = None
+                      break
+                  except urllib.error.HTTPError as e:
+                      last = (scope, e.code, e.headers.get("Www-Authenticate"), e.read().decode(errors="replace")[:300])
+              if last:
+                  print("FAILED", d, ts, last)
           PY
         env:
           DELETE_TAGS: ${{ inputs.delete_tags }}
