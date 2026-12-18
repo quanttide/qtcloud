@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 
-mod ai;
+mod chat;
 mod core;
 
 use core::exit;
@@ -14,8 +14,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// 与量潮云 Agent 对话（调试 AI 入口）
-    Ai {
+    /// 与量潮云 Agent 对话（调试对话入口）
+    Chat {
         /// 要发送的消息；省略时进入交互模式
         message: Vec<String>,
         /// 租户标识；缺省读 QTCLOUD_TENANT
@@ -107,7 +107,7 @@ fn skills_gone() -> Result<(), CmdError> {
 fn main() {
     let cli = Cli::parse();
     let result = match cli.command {
-        Commands::Ai {
+        Commands::Chat {
             message,
             tenant,
             project,
@@ -118,7 +118,7 @@ fn main() {
             raw,
             apply,
             reset,
-        } => ai::run(ai::AiOptions {
+        } => chat::run(chat::ChatOptions {
             message,
             tenant,
             project,

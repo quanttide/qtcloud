@@ -4,14 +4,14 @@
 
 ## 命令
 
-### ai
+### chat
 
-通过 provider 的租户级 Agent 接口与办公 Agent 对话，用于直接调试 AI 入口。
+通过 provider 的租户级 Agent 接口与办公 Agent 对话，用于直接调试对话入口。
 
 ```bash
-QTCLOUD_TOKEN=<token> QTCLOUD_TENANT=<租户> qtcloud ai "你好"
-qtcloud ai --project identity "汇总文档"
-qtcloud ai --project identity        # 进入交互模式，/exit 退出
+QTCLOUD_TOKEN=<token> QTCLOUD_TENANT=<租户> qtcloud chat "你好"
+qtcloud chat --project identity "汇总文档"
+qtcloud chat --project identity        # 进入交互模式，/exit 退出
 ```
 
 选项：`--tenant`、`--project`、`--agent`、`--new`、`--reset`、`--api-base`、`--token`、`--raw`、`--apply`。环境变量：`QTCLOUD_TOKEN`（或 `QTCLOUD_ADMIN_TOKEN`）、`QTCLOUD_TENANT`、`QTCLOUD_PROJECT`、`QTCLOUD_API_BASE`。指定 `--project` 时回复后会列出工作区待确认变更，加 `--apply` 才写回项目资源。

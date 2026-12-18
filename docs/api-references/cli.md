@@ -1,12 +1,12 @@
 # 命令行参考
 
-`qtcloud` 是量潮云的命令行工具（`src/cli/`，Rust）。一次意图一条命令；本页记录已接入的命令面：`ai`（调试 Agent）与计划中的 `metadata` 域。
+`qtcloud` 是量潮云的命令行工具（`src/cli/`，Rust）。一次意图一条命令；本页记录已接入的命令面：`chat`（对话）与计划中的 `metadata` 域。
 
 ## 命令总览
 
 | 命令 | 做什么 | 对应端点 | 状态 |
 |:-----|:-----|:-----|:-----|
-| `qtcloud ai` | 与租户级 Agent 对话并查看工作区变更 | `/agents*`、`/agents/{id}/workspace*` | 已接入 |
+| `qtcloud chat` | 与租户级 Agent 对话并查看工作区变更 | `/agents*`、`/agents/{id}/workspace*` | 已接入 |
 | `qtcloud metadata show` | 打印桶内结构清单（期望状态） | `GET /metadata` | 后续 |
 | `qtcloud metadata check` | 清单与桶里实际前缀逐层比对，回差异 | `GET /metadata/check` | 后续 |
 | `qtcloud metadata apply` | 按清单补齐缺失的目录对象（只增不删） | `POST /metadata/apply` | 后续 |
@@ -16,21 +16,21 @@
 
 云 API 2.0 恢复了管理口令（`QTCLOUD_ADMIN_TOKEN`）保护的结构清单写面（见 [云 API](provider.md) 第 9 节），`apply` 与 `push` 对应端点已恢复，CLI 命令待后续接入。
 
-## AI 对话
+## 对话
 
-`qtcloud ai` 通过 provider 的租户级 Agent 接口调试办公 Agent，不直接连接 qtcloud-pi。
+`qtcloud chat` 通过 provider 的租户级 Agent 接口调试办公 Agent，不直接连接 qtcloud-pi。
 
 ```bash
 QTCLOUD_API_BASE=http://127.0.0.1:8080 \
 QTCLOUD_TOKEN=<token> \
 QTCLOUD_TENANT=<租户> \
-qtcloud ai "整理一下项目资料"
+qtcloud chat "整理一下项目资料"
 
 # 指定项目资料
-qtcloud ai --project identity "汇总文档"
+qtcloud chat --project identity "汇总文档"
 
 # 不带消息进入交互模式；/exit 退出
-qtcloud ai --project identity
+qtcloud chat --project identity
 ```
 
 | 选项 | 说明 |

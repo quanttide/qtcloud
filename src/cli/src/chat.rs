@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use crate::core::exit;
 use crate::CmdError;
 
-pub struct AiOptions {
+pub struct ChatOptions {
     pub message: Vec<String>,
     pub tenant: Option<String>,
     pub project: Option<String>,
@@ -366,7 +366,7 @@ fn cache_path(tenant: &str) -> Option<PathBuf> {
         .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
     Some(
         root.join("qtcloud")
-            .join(format!("ai-agent-{}.json", sanitize(tenant))),
+            .join(format!("chat-agent-{}.json", sanitize(tenant))),
     )
 }
 
@@ -486,7 +486,7 @@ impl Session<'_> {
     }
 }
 
-pub fn run(options: AiOptions) -> Result<(), CmdError> {
+pub fn run(options: ChatOptions) -> Result<(), CmdError> {
     let token = options
         .token
         .or_else(|| env::var("QTCLOUD_TOKEN").ok())

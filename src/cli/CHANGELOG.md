@@ -6,7 +6,7 @@
 
 ### Added
 
-- 新增 `qtcloud ai` 主命令：通过 provider 的租户级 Agent 接口对话，支持一次性消息与交互模式、流式输出、`--project` 资料上下文、工作区变更查看与 `--apply` 写回、`--raw` SSE 调试；Agent 标识按租户本地缓存并在过期时自动重建
+- 新增 `qtcloud chat` 主命令：通过 provider 的租户级 Agent 接口对话，支持一次性消息与交互模式、流式输出、`--project` 资料上下文、工作区变更查看与 `--apply` 写回、`--raw` SSE 调试；Agent 标识按租户本地缓存并在过期时自动重建
 
 ### Removed
 
