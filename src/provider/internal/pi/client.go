@@ -100,25 +100,47 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body any) 
 	return req, nil
 }
 
+// cancelOnClose 在响应体关闭时取消请求上下文：上下文要在响应体读完后才能取消，
+// 否则调用方还没解码响应体就被取消，大响应会报 context canceled。
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *cancelOnClose) Close() error {
+	err := b.ReadCloser.Close()
+	b.cancel()
+	return err
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, timeout time.Duration) (*http.Response, error) {
 	req, err := c.newRequest(ctx, method, path, body)
 	if err != nil {
 		return nil, err
 	}
+	var cancel context.CancelFunc
 	if timeout > 0 {
-		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
-		defer cancel()
 		req = req.WithContext(ctx)
 	}
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		if cancel != nil {
+			cancel()
+		}
 		return nil, err
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		if cancel != nil {
+			resp.Body = &cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
+		}
 		return resp, nil
 	}
-	return nil, responseError(resp)
+	failure := responseError(resp)
+	if cancel != nil {
+		cancel()
+	}
+	return nil, failure
 }
 
 func responseError(resp *http.Response) error {

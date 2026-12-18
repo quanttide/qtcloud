@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.1-beta.5] - 2026-12-18
+
+### Fixed
+
+- qtcloud-pi 客户端在响应体关闭时才取消请求上下文，修复大文件读取报 `context canceled` 的问题（影响对话工作区变更对比）
+
 ## [0.1.1-beta.4] - 2026-12-18
 
 ### Changed
