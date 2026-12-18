@@ -2,7 +2,7 @@
 
 本文件仅记录 **cli（量潮云 CLI，Rust）** 的版本变更。
 
-## [Unreleased]
+## [0.1.0-alpha.3] - 2026-12-18
 
 ### Changed
 
