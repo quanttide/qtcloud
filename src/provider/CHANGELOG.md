@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.1-rc.2] - 2026-12-18
+
+### Changed
+
+- 重新部署以接入 qtcloud-pi `0.1.1-rc.1` 的新服务实例（`QTCLOUD_PI_BASE_URL` 变量更新），修复 `rc.1` 部署仍指向旧实例的问题
+
 ## [0.1.1-rc.1] - 2026-12-18
 
 ### Changed
