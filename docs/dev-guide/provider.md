@@ -68,7 +68,7 @@ provider 增加项目级 Agent 能力，通过私网调用 `qtcloud-pi` 适配�
 - provider 是唯一对外的鉴权入口。Agent 路由按项目鉴权，复用 `AuthenticateTenant`；项目级 `agent` 凭据只能访问绑定项目的 Agent；
 - Agent 归属记录落桶 `agents/<租户>/<项目>/<agentId>.json`。`qtcloud-pi` 的 Agent 映射仅存在服务进程内存，provider 需要独立记录归属，才能在多实例 FC 上判断越权并处理上游重启后的 404；
 - 对话接口透传 SSE，设置 `Cache-Control: no-cache` 与 `X-Accel-Buffering: no`，客户端断开时取消上游请求；
-- 文件接口限定在 Agent 沙箱工作区 `/workspace` 内，拒绝绝对路径与 `..`；文本上限 16 MiB。
+- 文件接口限定在 Agent 沙箱工作区 `/tmp/qtcloud-workspace` 内，拒绝绝对路径与 `..`；文本上限 16 MiB。
 
 ### 部署联动
 
