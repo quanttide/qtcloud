@@ -39,6 +39,10 @@ type agentRecord struct {
 	CreatedAt      string `json:"createdAt"`
 	ContextProject string `json:"contextProject,omitempty"`
 	ContextDigest  string `json:"contextDigest,omitempty"`
+	// Workspace* 记录最近一次同步到 qtcloud-pi 工作区的项目与资源摘要。
+	WorkspaceProject string   `json:"workspaceProject,omitempty"`
+	WorkspaceDigest  string   `json:"workspaceDigest,omitempty"`
+	WorkspaceFiles   []string `json:"workspaceFiles,omitempty"`
 }
 
 // AgentsHandler 处理项目级 Pi Agent 端点。
@@ -79,6 +83,11 @@ func (h *AgentsHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /agents/{agentId}/files", h.deleteTenantAgentFile)
 	mux.HandleFunc("OPTIONS /agents/{agentId}/files", preflight)
 
+	mux.HandleFunc("GET /agents/{agentId}/workspace/changes", h.tenantWorkspaceChanges)
+	mux.HandleFunc("POST /agents/{agentId}/workspace/apply", h.tenantWorkspaceApply)
+	mux.HandleFunc("OPTIONS /agents/{agentId}/workspace/changes", preflight)
+	mux.HandleFunc("OPTIONS /agents/{agentId}/workspace/apply", preflight)
+
 	mux.HandleFunc("POST /projects/{project}/agents", h.createAgent)
 	mux.HandleFunc("OPTIONS /projects/{project}/agents", preflight)
 
@@ -92,6 +101,11 @@ func (h *AgentsHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /projects/{project}/agents/{agentId}/files", h.getAgentFile)
 	mux.HandleFunc("DELETE /projects/{project}/agents/{agentId}/files", h.deleteAgentFile)
 	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/files", preflight)
+
+	mux.HandleFunc("GET /projects/{project}/agents/{agentId}/workspace/changes", h.projectWorkspaceChanges)
+	mux.HandleFunc("POST /projects/{project}/agents/{agentId}/workspace/apply", h.projectWorkspaceApply)
+	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/workspace/changes", preflight)
+	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/workspace/apply", preflight)
 }
 
 func (h *AgentsHandler) piReady(w http.ResponseWriter, r *http.Request) bool {
@@ -312,6 +326,12 @@ func (h *AgentsHandler) agentMessagesFor(w http.ResponseWriter, r *http.Request,
 			}
 			writeError(w, r, http.StatusInternalServerError, "internal_error", "读取项目资料失败: "+snapshotErr.Error())
 			return
+		}
+		if len(snapshot.SyncResources()) > 0 {
+			if err := h.syncWorkspace(r.Context(), agentID, rec, contextProject, snapshot); err != nil {
+				h.mapPiError(w, r, p, projectName, agentID, err)
+				return
+			}
 		}
 		if len(snapshot.Resources) > 0 || len(snapshot.Omitted) > 0 {
 			digest := snapshot.Digest()

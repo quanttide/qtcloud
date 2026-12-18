@@ -76,8 +76,9 @@ func (s *storeContextSource) Snapshot(_ context.Context, tenant, project string)
 				continue
 			}
 			content := string(raw)
-			if len(content) > workcontext.MaxResourceBytes {
-				content = truncateUTF8(content, workcontext.MaxResourceBytes) + "\n…（内容过长，已截断）"
+			budgetSize := len(content)
+			if budgetSize > workcontext.MaxResourceBytes {
+				budgetSize = workcontext.MaxResourceBytes
 			}
 			updatedAt := obj.UpdatedAt.Format(time.RFC3339)
 			resource := workcontext.Resource{
@@ -87,7 +88,8 @@ func (s *storeContextSource) Snapshot(_ context.Context, tenant, project string)
 				UpdatedAt:     updatedAt,
 				Content:       content,
 			}
-			entrySize := len(category) + len(resource.CategoryTitle) + len(name) + len(updatedAt) + len(content) + 64
+			entrySize := len(category) + len(resource.CategoryTitle) + len(name) + len(updatedAt) + budgetSize + 128
+			snapshot.WorkspaceResources = append(snapshot.WorkspaceResources, resource)
 			if used+entrySize > workcontext.DefaultBudgetBytes {
 				snapshot.Omitted = append(snapshot.Omitted, fmt.Sprintf("%s/%s", category, name))
 				continue
@@ -97,15 +99,4 @@ func (s *storeContextSource) Snapshot(_ context.Context, tenant, project string)
 		}
 	}
 	return snapshot, nil
-}
-
-func truncateUTF8(s string, max int) string {
-	if len(s) <= max {
-		return s
-	}
-	cut := max
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut]
 }

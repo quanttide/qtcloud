@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -74,6 +75,22 @@ func TestAgentEndpointsProxyPi(t *testing.T) {
 			messages = append(messages, body.Message)
 			w.Header().Set("Content-Type", "text/event-stream")
 			_, _ = w.Write([]byte("event: token\ndata: {\"text\":\"ok\"}\n\nevent: done\ndata: {}\n\n"))
+		case strings.HasSuffix(path, "/files/list") && r.Method == http.MethodGet:
+			id := strings.TrimSuffix(strings.TrimPrefix(path, "/agents/"), "/files/list")
+			files, ok := agents[id]
+			if !ok {
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
+			prefix := r.URL.Query().Get("prefix")
+			names := make([]string, 0, len(files))
+			for name := range files {
+				if prefix == "" || strings.HasPrefix(name, prefix) {
+					names = append(names, name)
+				}
+			}
+			sort.Strings(names)
+			_ = json.NewEncoder(w).Encode(map[string]any{"files": names})
 		case strings.HasSuffix(path, "/files"):
 			id := strings.TrimSuffix(strings.TrimPrefix(path, "/agents/"), "/files")
 			files, ok := agents[id]
@@ -270,4 +287,165 @@ func TestAgentsUnavailableWithoutPiConfig(t *testing.T) {
 		t.Error("validWorkspacePath 应拒绝越界与空段")
 	}
 
+}
+
+func TestAgentWorkspaceChangesAndApply(t *testing.T) {
+	var (
+		mu     sync.Mutex
+		agents = map[string]map[string]string{}
+	)
+	piServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		path := r.URL.Path
+		switch {
+		case path == "/agents" && r.Method == http.MethodPost:
+			agents["sbx-ws"] = map[string]string{}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]string{"id": "sbx-ws"})
+		case strings.HasSuffix(path, "/messages") && r.Method == http.MethodPost:
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("event: token\ndata: {\"text\":\"ok\"}\n\nevent: done\ndata: {}\n\n"))
+		case strings.HasSuffix(path, "/files/list") && r.Method == http.MethodGet:
+			id := strings.TrimSuffix(strings.TrimPrefix(path, "/agents/"), "/files/list")
+			files, ok := agents[id]
+			if !ok {
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
+			prefix := r.URL.Query().Get("prefix")
+			names := make([]string, 0, len(files))
+			for name := range files {
+				if prefix == "" || strings.HasPrefix(name, prefix) {
+					names = append(names, name)
+				}
+			}
+			sort.Strings(names)
+			_ = json.NewEncoder(w).Encode(map[string]any{"files": names})
+		case strings.HasSuffix(path, "/files"):
+			id := strings.TrimSuffix(strings.TrimPrefix(path, "/agents/"), "/files")
+			files, ok := agents[id]
+			if !ok {
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
+			filePath := r.URL.Query().Get("path")
+			switch r.Method {
+			case http.MethodPut:
+				var body struct {
+					Path    string `json:"path"`
+					Content string `json:"content"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				files[body.Path] = body.Content
+				w.WriteHeader(http.StatusNoContent)
+			case http.MethodGet:
+				content, ok := files[filePath]
+				if !ok {
+					http.Error(w, "not found", http.StatusNotFound)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]string{"path": filePath, "content": content})
+			case http.MethodDelete:
+				delete(files, filePath)
+				w.WriteHeader(http.StatusNoContent)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer piServer.Close()
+
+	mux, _ := newAgentsTestEnv(t, piServer)
+	seedManifest(t, mux)
+	h := map[string]string{"X-Qtcloud-Tenant": "example-tenant"}
+	if rec := serveWith(t, mux, http.MethodPost, "/projects", testAdminToken, h, `{"name":"demo","categories":["journal"]}`); rec.Code != http.StatusCreated {
+		t.Fatalf("seed project = %d, body=%s", rec.Code, rec.Body.String())
+	}
+	for name, content := range map[string]string{"note.md": "# 入口\n\n原文", "old.md": "旧资源"} {
+		if rec := serveWith(t, mux, http.MethodPut, "/projects/demo/categories/journal/resources/"+name, testAdminToken, h, content); rec.Code != http.StatusOK {
+			t.Fatalf("PUT resource %s = %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	createRec := serveWith(t, mux, http.MethodPost, "/agents", testAdminToken, h, "")
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /agents = %d, body=%s", createRec.Code, createRec.Body.String())
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(createRec.Body.Bytes(), &created)
+	agentID := created.ID
+	if agentID != "sbx-ws" {
+		t.Fatalf("created = %+v", created)
+	}
+
+	// 发送带项目的消息后，项目资源被同步到 Agent 工作区
+	msgRec := serveWith(t, mux, http.MethodPost, "/agents/"+agentID+"/messages", testAdminToken, h, `{"message":"整理项目资料","project":"demo"}`)
+	if msgRec.Code != http.StatusOK {
+		t.Fatalf("POST message = %d %q", msgRec.Code, msgRec.Body.String())
+	}
+	if got := agents[agentID]["projects/demo/categories/journal/resources/note.md"]; got != "# 入口\n\n原文" {
+		t.Fatalf("seeded note.md = %q", got)
+	}
+	if got := agents[agentID]["projects/demo/categories/journal/resources/old.md"]; got != "旧资源" {
+		t.Fatalf("seeded old.md = %q", got)
+	}
+
+	// 模拟 Agent 在工作区修改、新增与删除资源文件
+	if rec := serveWith(t, mux, http.MethodPut, "/agents/"+agentID+"/files?path=projects/demo/categories/journal/resources/note.md", testAdminToken, h, "改过的内容"); rec.Code != http.StatusNoContent {
+		t.Fatalf("PUT workspace note = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := serveWith(t, mux, http.MethodPut, "/agents/"+agentID+"/files?path=projects/demo/categories/journal/resources/new.md", testAdminToken, h, "新增内容"); rec.Code != http.StatusNoContent {
+		t.Fatalf("PUT workspace new = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := serveWith(t, mux, http.MethodDelete, "/agents/"+agentID+"/files?path=projects/demo/categories/journal/resources/old.md", testAdminToken, h, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE workspace old = %d %s", rec.Code, rec.Body.String())
+	}
+
+	changesRec := serveWith(t, mux, http.MethodGet, "/agents/"+agentID+"/workspace/changes?project=demo", testAdminToken, h, "")
+	if changesRec.Code != http.StatusOK {
+		t.Fatalf("GET changes = %d %s", changesRec.Code, changesRec.Body.String())
+	}
+	var changesResp struct {
+		Project string            `json:"project"`
+		Changes []WorkspaceChange `json:"changes"`
+	}
+	if err := json.Unmarshal(changesRec.Body.Bytes(), &changesResp); err != nil {
+		t.Fatalf("decode changes: %v", err)
+	}
+	if changesResp.Project != "demo" || len(changesResp.Changes) != 3 {
+		t.Fatalf("changes = %+v", changesResp)
+	}
+	actions := map[string]string{}
+	for _, change := range changesResp.Changes {
+		actions[change.Resource] = change.Action
+	}
+	if actions["note.md"] != "update" || actions["new.md"] != "create" || actions["old.md"] != "delete" {
+		t.Fatalf("actions = %#v", actions)
+	}
+
+	applyRec := serveWith(t, mux, http.MethodPost, "/agents/"+agentID+"/workspace/apply", testAdminToken, h, `{"project":"demo"}`)
+	if applyRec.Code != http.StatusOK {
+		t.Fatalf("POST apply = %d %s", applyRec.Code, applyRec.Body.String())
+	}
+	if rec := serveWith(t, mux, http.MethodGet, "/projects/demo/categories/journal/resources/note.md?raw=1", testAdminToken, h, ""); rec.Code != http.StatusOK || rec.Body.String() != "改过的内容" {
+		t.Fatalf("note.md after apply = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := serveWith(t, mux, http.MethodGet, "/projects/demo/categories/journal/resources/new.md?raw=1", testAdminToken, h, ""); rec.Code != http.StatusOK || rec.Body.String() != "新增内容" {
+		t.Fatalf("new.md after apply = %d %q", rec.Code, rec.Body.String())
+	}
+	assertErrorCode(t, serveWith(t, mux, http.MethodGet, "/projects/demo/categories/journal/resources/old.md?raw=1", testAdminToken, h, ""), http.StatusNotFound, "not_found")
+
+	afterRec := serveWith(t, mux, http.MethodGet, "/agents/"+agentID+"/workspace/changes?project=demo", testAdminToken, h, "")
+	if afterRec.Code != http.StatusOK {
+		t.Fatalf("GET changes after apply = %d %s", afterRec.Code, afterRec.Body.String())
+	}
+	var afterResp struct {
+		Changes []WorkspaceChange `json:"changes"`
+	}
+	_ = json.Unmarshal(afterRec.Body.Bytes(), &afterResp)
+	if len(afterResp.Changes) != 0 {
+		t.Fatalf("changes after apply = %+v", afterResp.Changes)
+	}
 }

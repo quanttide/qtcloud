@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- 办公页展示 Agent 对项目资源的待确认变更：每轮回复后读取 `GET /agents/{agentId}/workspace/changes`，在消息下方列出新增、更新、删除项，点击“保存到项目”调用 `POST /agents/{agentId}/workspace/apply` 写回
+
+### Changed
+
+- 办公页项目资料说明补充 Agent 会把项目资源同步到工作区并在回复后给出可确认写回的变更
+
 ## [0.1.1-alpha.2] - 2026-12-18
 
 ### Added

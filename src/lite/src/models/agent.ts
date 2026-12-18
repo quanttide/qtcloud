@@ -11,3 +11,11 @@ export interface OfficeMessage {
   streaming?: boolean
   error?: string
 }
+
+export interface WorkspaceChange {
+  action: string
+  category: string
+  resource: string
+  path: string
+  size?: number
+}

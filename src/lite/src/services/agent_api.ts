@@ -1,7 +1,7 @@
 import Taro from '@tarojs/taro'
 
 import { apiUrl } from '../config/api'
-import type { AgentStreamEvent } from '../models/agent'
+import type { AgentStreamEvent, WorkspaceChange } from '../models/agent'
 import { getAccessToken } from './auth_api'
 import { ApiError, request } from './http'
 
@@ -256,6 +256,46 @@ function streamViaTaroRequest(
       })
     }
   })
+}
+
+export async function getWorkspaceChanges(
+  tenant: string,
+  agentId: string,
+  project: string,
+): Promise<WorkspaceChange[]> {
+  const body = await request<{ changes?: unknown }>({
+    url: apiUrl(`/agents/${encode(agentId)}/workspace/changes?project=${encode(project)}`),
+    method: 'GET',
+    header: authHeaders(tenant),
+  })
+  const items = Array.isArray(body.changes) ? body.changes : []
+  return items
+    .filter((item): item is Record<string, any> => Boolean(item) && typeof item === 'object')
+    .map(item => ({
+      action: typeof item.action === 'string' ? item.action : '',
+      category: typeof item.category === 'string' ? item.category : '',
+      resource: typeof item.resource === 'string' ? item.resource : '',
+      path: typeof item.path === 'string' ? item.path : '',
+      size: typeof item.size === 'number' ? item.size : undefined,
+    }))
+    .filter(item => item.path.length > 0)
+}
+
+export async function applyWorkspaceChanges(
+  tenant: string,
+  agentId: string,
+  project: string,
+): Promise<number> {
+  const body = await request<{ applied?: unknown }>({
+    url: apiUrl(`/agents/${encode(agentId)}/workspace/apply`),
+    method: 'POST',
+    data: JSON.stringify({ project }),
+    header: {
+      ...authHeaders(tenant),
+      'Content-Type': 'application/json',
+    },
+  })
+  return typeof body.applied === 'number' ? body.applied : 0
 }
 
 export async function streamOfficeMessage(

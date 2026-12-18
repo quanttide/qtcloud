@@ -222,6 +222,29 @@ func (c *Client) GetFile(ctx context.Context, agentID, filePath string) (string,
 	return out.Content, nil
 }
 
+// ListFiles 列出 Agent 沙箱工作区内指定前缀下的文件，返回相对工作区的路径。
+func (c *Client) ListFiles(ctx context.Context, agentID, prefix string) ([]string, error) {
+	path := "/agents/" + url.PathEscape(agentID) + "/files/list"
+	if prefix != "" {
+		path += "?prefix=" + url.QueryEscape(prefix)
+	}
+	resp, err := c.do(ctx, http.MethodGet, path, nil, c.requestTimeout)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Files []string `json:"files"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("qtcloud-pi: decode file list response: %w", err)
+	}
+	if out.Files == nil {
+		out.Files = []string{}
+	}
+	return out.Files, nil
+}
+
 // DeleteFile 删除 Agent 沙箱工作区中的文件；文件不存在时 qtcloud-pi 也返回 2xx。
 func (c *Client) DeleteFile(ctx context.Context, agentID, filePath string) error {
 	path := "/agents/" + url.PathEscape(agentID) + "/files?path=" + url.QueryEscape(filePath)

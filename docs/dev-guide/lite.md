@@ -36,9 +36,11 @@ Lite 不写入项目与资源，不提供产品入口管理，也不实现密码
 - `POST /agents`：创建租户级 Agent，返回 `{"id":"..."}`；
 - `POST /agents/{agentId}/messages`：发送 `{"message":"...","project":"..."}`，`project` 可选，选中项目资料时携带，响应为 SSE 事件流；
 - `DELETE /agents/{agentId}`：删除租户级 Agent；
-- `PUT/GET/DELETE /agents/{agentId}/files?path=...`：读写 Agent 工作区文件（Lite 页面暂不直接使用）。
+- `PUT/GET/DELETE /agents/{agentId}/files?path=...`：读写 Agent 工作区文件（Lite 页面暂不直接使用）；
+- `GET /agents/{agentId}/workspace/changes?project=...`：读取 Agent 工作区相对项目资源的待确认变更；
+- `POST /agents/{agentId}/workspace/apply`：请求体 `{"project":"..."}`，把工作区变更写回项目资源。
 
-办公页在组织下方提供项目资料选择器，默认“不附加项目资料”，按组织缓存已选项目；从项目详情“与 Agent 对话”进入时写入该项目。发送消息携带选中项目后，Provider 按项目资源快照注入 Agent 上下文，项目无资源时不注入。
+办公页在组织下方提供项目资料选择器，默认“不附加项目资料”，按组织缓存已选项目；从项目详情“与 Agent 对话”进入时写入该项目。发送消息携带选中项目后，Provider 把项目资源同步到 Agent 工作区并注入上下文，项目无资源时不注入。选中项目时每轮回复结束后读取工作区变更并在办公页展示待确认卡片，用户点击“保存到项目”才调用写回接口；未确认前不改动项目资源。
 
 项目级 `agent` 凭据不能访问 `/agents*`；接口细节见 [云 API 参考](../api-references/provider.md)。
 

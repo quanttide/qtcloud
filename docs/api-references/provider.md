@@ -624,6 +624,8 @@ Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目�
 
 `project` 可选。项目级路径始终使用路径里的项目，`project` 省略或与路径一致；租户级路径 `/agents/{agentId}/messages` 可指定项目，指定后 provider 读取该项目的资源快照，随消息注入 Agent 上下文；未指定或项目下没有资源时按原文发送。上下文按项目与快照摘要记录在 Agent 归属中，同一项目且资源未变化时不重复注入，资源更新或切换项目后重新注入。单份资源最多 8 KiB、单次上下文最多 32 KiB，超出部分只列资源路径。
 
+项目有资源时，provider 在发送消息前把资源写入 Agent 工作区，路径为 `projects/{project}/categories/{category}/resources/{resource}`，上下文同时给出每个资源的工作区路径。同项目且完整资源内容未变化时不重复写入；资源更新或删除时同步更新、删除已同步的工作区文件。工作区由 qtcloud-pi 提供，文件接口与 Agent 工作目录同为该工作区根目录。
+
 成功返回 `200`，`Content-Type: text/event-stream`。事件与 qtcloud-pi 一致，常用事件包括 `token`、`thinking`、`tool_start`、`tool_output`、`tool_end`、`done`、`error` 等。SSE 响应逐块透传，不等待完整响应。
 
 错误：消息为空或请求体非法回 `400 invalid_request`；Agent 不存在或已过期、租户级指定项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。
@@ -656,7 +658,72 @@ Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目�
 
 provider 在 `agents/<租户>/<项目>/<agentId>.json` 保存项目级 Agent 归属，在 `agents/<租户>/_/<agentId>.json` 保存租户级 Agent 归属（`_` 不在项目名合法字符内，不会与项目目录冲突），用于多 FC 实例下的越权校验；Agent 消息与文件接口在确认归属后才转发到 qtcloud-pi。Agent 创建、消息、删除与文件写操作记录审计对象；审计记录不包含消息正文与文件内容。
 
-### 11.8 租户级 Agent
+### 11.8 工作区变更
+
+Agent 对工作区中项目资源文件的修改、新增与删除会与项目当前资源比较，形成待确认变更。
+
+`GET /agents/{agentId}/workspace/changes?project={project}`
+
+项目级路径：`GET /projects/{project}/agents/{agentId}/workspace/changes`。
+
+权限与所属 Agent 一致。响应 `200`：
+
+```json
+{
+  "project": "identity",
+  "changes": [
+    {
+      "action": "update",
+      "category": "doc",
+      "resource": "api-reference.md",
+      "path": "projects/identity/categories/doc/resources/api-reference.md",
+      "size": 120
+    }
+  ]
+}
+```
+
+`action` 取 `create`、`update`、`delete`；只比较项目已启用类别下 `projects/{project}/categories/{category}/resources/{resource}` 形式的工作区文件。`delete` 仅针对最近一次同步到工作区的资源文件在工作区中缺失的情况。无变更时 `changes` 为空数组。
+
+错误：缺少 `project` 或与路径不一致回 `400 invalid_request`；项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。
+
+### 11.9 写回项目资源
+
+`POST /agents/{agentId}/workspace/apply`
+
+项目级路径：`POST /projects/{project}/agents/{agentId}/workspace/apply`。
+
+请求体：
+
+```json
+{
+  "project": "identity"
+}
+```
+
+项目级路径可省略 `project`。按当前工作区差异依次写回：`create` 与 `update` 写入资源对象，`delete` 删除资源对象，每条记录 `resource.put` 或 `resource.delete` 审计。写入完成后清空该 Agent 的上下文与工作区同步记录，下次发送消息时重新同步。单个资源正文超过 16 MiB 回 `413 payload_too_large`。
+
+响应 `200`：
+
+```json
+{
+  "project": "identity",
+  "applied": 1,
+  "changes": [
+    {
+      "action": "update",
+      "category": "doc",
+      "resource": "api-reference.md",
+      "path": "projects/identity/categories/doc/resources/api-reference.md",
+      "size": 120
+    }
+  ]
+}
+```
+
+错误约定同 11.8。
+
+### 11.10 租户级 Agent
 
 租户级 Agent 不绑定项目，供办公页等不依赖项目的对话场景使用。鉴权与其他租户级接口一致，按 `X-Qtcloud-Tenant` 解析租户；项目级 `agent` 凭据访问租户级 Agent 返回 `403 forbidden`。
 
@@ -668,6 +735,8 @@ provider 在 `agents/<租户>/<项目>/<agentId>.json` 保存项目级 Agent 归
 | `PUT` | `/agents/{agentId}/files?path={path}` | 写入工作区文件，约定同 11.4 |
 | `GET` | `/agents/{agentId}/files?path={path}` | 读取工作区文件，约定同 11.5 |
 | `DELETE` | `/agents/{agentId}/files?path={path}` | 删除工作区文件，约定同 11.6 |
+| `GET` | `/agents/{agentId}/workspace/changes?project={project}` | 列出工作区待确认变更，约定同 11.8 |
+| `POST` | `/agents/{agentId}/workspace/apply` | 将工作区变更写回项目资源，约定同 11.9 |
 
 错误：未配置或上游不可用回 `503 service_unavailable` / `502 upstream_unavailable`；Agent 不存在或已过期回 `404 not_found`；项目级 `agent` 凭据访问回 `403 forbidden`。
 

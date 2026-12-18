@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Added
+
+- Agent 发送消息前把项目资源同步到 qtcloud-pi 工作区（`projects/{project}/categories/{category}/resources/{resource}`），按完整内容摘要判断是否需要更新；上下文文本补充工作区文件路径与修改说明
+- 新增 `GET .../workspace/changes` 与 `POST .../workspace/apply`：比较工作区与项目资源列出待确认变更，用户确认后写回资源对象并记录审计
+- qtcloud-pi 客户端新增 `ListFiles`，调用工作区文件列表接口
+
 ## [0.1.1-alpha.3] - 2026-12-18
 
 ### Added
