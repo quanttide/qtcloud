@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [Unreleased]
+## [0.1.6] - 2026-12-18
 
 ### Changed
 
