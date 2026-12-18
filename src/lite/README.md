@@ -8,7 +8,7 @@
 
 项目功能迁往 qtcloud-work 的 workspace，Lite 不再提供项目页；H5 路由为 `/work`、`/apps`、`/mine`。
 
-页面描述见 [Lite 页面参考](../../docs/api-references/lite.md)，接口约定与代码模块见 [Lite 接口参考](../../docs/dev-guide/lite.md)。
+页面描述见 [Lite 页面参考](../../docs/api-references/lite.md)，接口约定与代码模块见 [Lite 接口参考](../../docs/dev-guide/lite.md)，后续版本规划见 [ROADMAP](ROADMAP.md)。
 
 ## 代码结构
 
