@@ -13,6 +13,7 @@ import { getAccessToken } from './auth_api'
 import { ApiError, request } from './http'
 
 const TENANT_STORAGE_KEY = 'qtcloud-lite-tenant'
+const OFFICE_PROJECT_STORAGE_PREFIX = 'qtcloud-lite-office-project:'
 
 function authHeaders(tenant?: string): Record<string, string> {
   const token = getAccessToken()
@@ -41,6 +42,28 @@ export function getStoredTenant(): string {
 export function storeTenant(tenant: string) {
   try {
     Taro.setStorageSync(TENANT_STORAGE_KEY, tenant)
+  } catch {
+    // 本地存储不可用时忽略
+  }
+}
+
+export function getStoredOfficeProject(tenant: string): string {
+  try {
+    const value = Taro.getStorageSync(`${OFFICE_PROJECT_STORAGE_PREFIX}${tenant}`)
+    return typeof value === 'string' ? value : ''
+  } catch {
+    return ''
+  }
+}
+
+export function storeOfficeProject(tenant: string, project: string) {
+  try {
+    const key = `${OFFICE_PROJECT_STORAGE_PREFIX}${tenant}`
+    if (project) {
+      Taro.setStorageSync(key, project)
+    } else {
+      Taro.removeStorageSync(key)
+    }
   } catch {
     // 本地存储不可用时忽略
   }

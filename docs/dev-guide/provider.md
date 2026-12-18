@@ -75,3 +75,23 @@ provider 增加项目级与租户级 Agent 能力，通过私网调用 `qtcloud-
 - `quanttide-platform` 的 VPC 增加 `cn-hangzhou-h` 交换机（PrivateLink 在 `cn-hangzhou` 仅支持 g、h、i）；终端节点复用平台安全组并放行 VPC 网段 TCP 443；
 - `qtcloud/manifests/terraform/provider.tf` 给 FC 增加 VPC 配置并注入 `QTCLOUD_PI_BASE_URL` / `QTCLOUD_PI_TRAFFIC_TOKEN`；`deploy-provider.yml` 从仓库变量与密钥注入；
 - `qtcloud-pi` 的服务沙箱默认最长存活 24 小时，重启后 Agent 映射丢失；调用方需要按 `404 not_found` 重新创建 Agent。
+
+## Agent 项目资源上下文（2026-12-18）
+
+### 背景
+
+租户级 Agent 不绑定项目，原本只转发用户消息文本，读不到项目资源。需要让 Agent 能回答项目资料相关的问题，同时遵守分层：qtcloud 是应用层，qtcloud-work 是领域层，qtcloud-pi 是基础设施层。
+
+### 决定
+
+采用“资源快照随消息注入”的方案：资源快照的模型与渲染集中在 `internal/agentcontext`（项目、类别、资源正文、更新时间与预算裁剪，纯逻辑，不依赖存储与 qtcloud-pi；quanttide-work-toolkit 的 Go 包目前仍是空壳，就绪后可迁入领域层），对象存储读数由 `contextSource` 端口实现；provider 在 `POST .../messages` 时按项目生成快照，把渲染后的文本与用户消息拼成一条消息交给 `qtcloud-pi`。项目级路径默认使用路径项目；租户级路径 `/agents*` 通过请求体可选 `project` 指定项目。
+
+上下文按项目与快照摘要记在 Agent 归属记录里：同项目且资源未变化时不重复注入，资源更新或切换项目后重新注入；项目没有资源时不注入。单份资源最多 8 KiB，单次上下文最多 32 KiB，超出部分只列资源路径。
+
+### 理由
+
+注入文本让 qtcloud-pi 只负责推理与对话，不解释资源目录结构，也不反向依赖应用层 API；依赖方向保持应用层→领域快照→基础设施适配。快照可以在未来复用于把资源写入 Agent 沙箱工作区，应用层无需改动。不采用 Agent 回调 provider API 的工具方案，因为那会让基础设施反向依赖应用层，并把鉴权凭据扩散到沙箱。
+
+### 边界与后果
+
+上下文是一次性消息文本，不是实时文件同步；资源变化下次发送才重新注入，旧消息里的上下文仍留在会话历史里。项目资料选择必须显式指定，租户级 Agent 不自动拼接全租户资源。资源规模超过上下文预算时只保留前部分资源正文，其余列路径；点击项目详情“与 Agent 对话”会把项目写入办公页选择器。

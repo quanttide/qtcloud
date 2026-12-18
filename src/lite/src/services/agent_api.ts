@@ -147,10 +147,18 @@ function decodeUtf8(data: ArrayBuffer): string {
   }
 }
 
+function messageBody(message: string, project?: string) {
+  if (project) {
+    return { message, project }
+  }
+  return { message }
+}
+
 async function streamViaFetch(
   tenant: string,
   agentId: string,
   message: string,
+  project: string | undefined,
   onEvent: (event: AgentStreamEvent) => void,
 ): Promise<void> {
   const response = await fetch(apiUrl(`/agents/${encode(agentId)}/messages`), {
@@ -160,7 +168,7 @@ async function streamViaFetch(
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify(messageBody(message, project)),
   })
   if (!response.ok) {
     let payload: unknown = null
@@ -192,6 +200,7 @@ function streamViaTaroRequest(
   tenant: string,
   agentId: string,
   message: string,
+  project: string | undefined,
   onEvent: (event: AgentStreamEvent) => void,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -200,7 +209,7 @@ function streamViaTaroRequest(
     const task = Taro.request({
       url: apiUrl(`/agents/${encode(agentId)}/messages`),
       method: 'POST',
-      data: JSON.stringify({ message }),
+      data: JSON.stringify(messageBody(message, project)),
       header: {
         ...authHeaders(tenant),
         'Content-Type': 'application/json',
@@ -253,11 +262,12 @@ export async function streamOfficeMessage(
   tenant: string,
   agentId: string,
   message: string,
+  project: string | undefined,
   onEvent: (event: AgentStreamEvent) => void,
 ): Promise<void> {
   if (process.env.TARO_ENV === 'h5') {
-    await streamViaFetch(tenant, agentId, message, onEvent)
+    await streamViaFetch(tenant, agentId, message, project, onEvent)
     return
   }
-  await streamViaTaroRequest(tenant, agentId, message, onEvent)
+  await streamViaTaroRequest(tenant, agentId, message, project, onEvent)
 }

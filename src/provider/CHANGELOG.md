@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Added
+
+- Agent 消息接口支持项目资源上下文：项目级路径默认使用路径项目，租户级 `/agents*` 可通过请求体可选 `project` 指定项目；provider 将项目资源快照（单资源 8 KiB、单次上下文 32 KiB 上限，超出列路径）注入用户消息，同项目且资源未变化时不重复注入
+- 新增 `internal/agentcontext` 与 `contextSource` 端口：领域快照渲染与摘要独立于对象存储和 qtcloud-pi
+
 ## [0.1.1-alpha.2] - 2026-12-18
 
 ### Added

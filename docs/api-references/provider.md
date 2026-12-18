@@ -617,13 +617,16 @@ Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目�
 
 ```json
 {
-  "message": "你好"
+  "message": "你好",
+  "project": "identity"
 }
 ```
 
+`project` 可选。项目级路径始终使用路径里的项目，`project` 省略或与路径一致；租户级路径 `/agents/{agentId}/messages` 可指定项目，指定后 provider 读取该项目的资源快照，随消息注入 Agent 上下文；未指定或项目下没有资源时按原文发送。上下文按项目与快照摘要记录在 Agent 归属中，同一项目且资源未变化时不重复注入，资源更新或切换项目后重新注入。单份资源最多 8 KiB、单次上下文最多 32 KiB，超出部分只列资源路径。
+
 成功返回 `200`，`Content-Type: text/event-stream`。事件与 qtcloud-pi 一致，常用事件包括 `token`、`thinking`、`tool_start`、`tool_output`、`tool_end`、`done`、`error` 等。SSE 响应逐块透传，不等待完整响应。
 
-错误：消息为空或请求体非法回 `400 invalid_request`；Agent 不存在或已过期回 `404 not_found`；上游失败回 `502 upstream_unavailable`。
+错误：消息为空或请求体非法回 `400 invalid_request`；Agent 不存在或已过期、租户级指定项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。
 
 ### 11.3 删除 Agent
 
@@ -660,7 +663,7 @@ provider 在 `agents/<租户>/<项目>/<agentId>.json` 保存项目级 Agent 归
 | **方法** | **路径** | **说明** |
 |:---------|:---------|:---------|
 | `POST` | `/agents` | 创建租户级 Agent，响应 `201 {"id":"sbx-xxxx"}` |
-| `POST` | `/agents/{agentId}/messages` | 发送消息，请求体与 SSE 约定同 11.2 |
+| `POST` | `/agents/{agentId}/messages` | 发送消息，请求体与 SSE 约定同 11.2；可带可选 `project` 注入该项目资源上下文 |
 | `DELETE` | `/agents/{agentId}` | 删除租户级 Agent，成功返回 `204` |
 | `PUT` | `/agents/{agentId}/files?path={path}` | 写入工作区文件，约定同 11.4 |
 | `GET` | `/agents/{agentId}/files?path={path}` | 读取工作区文件，约定同 11.5 |

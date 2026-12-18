@@ -3,7 +3,7 @@ import Taro, { useDidShow } from '@tarojs/taro'
 import { View, Text, Button, Input } from '@tarojs/components'
 
 import type { AgentStreamEvent, OfficeMessage } from '../../models/agent'
-import type { TenantOption } from '../../models/project'
+import type { ProjectSummary, TenantOption } from '../../models/project'
 import {
   createOfficeAgent,
   deleteOfficeAgent,
@@ -11,7 +11,14 @@ import {
 } from '../../services/agent_api'
 import { clearAccessToken, getAccessToken } from '../../services/auth_api'
 import { ApiError, describeError } from '../../services/http'
-import { getStoredTenant, listTenants, storeTenant } from '../../services/project_api'
+import {
+  getStoredOfficeProject,
+  getStoredTenant,
+  listProjects,
+  listTenants,
+  storeOfficeProject,
+  storeTenant,
+} from '../../services/project_api'
 import { roleLabel } from '../../utils/format'
 import { clearLoginReturn, getLoginReturn, setLoginReturn } from '../../utils/login_return'
 import './index.scss'
@@ -148,6 +155,10 @@ export default function OfficePage() {
   const [tenant, setTenant] = useState('')
   const [orgOpen, setOrgOpen] = useState(false)
 
+  const [projects, setProjects] = useState<ProjectSummary[]>([])
+  const [project, setProject] = useState('')
+  const [projectOpen, setProjectOpen] = useState(false)
+
   const [agentId, setAgentId] = useState('')
   const [agentPreparing, setAgentPreparing] = useState(false)
   const [agentError, setAgentError] = useState('')
@@ -163,6 +174,8 @@ export default function OfficePage() {
   statusRef.current = status
   const tenantRef = useRef(tenant)
   tenantRef.current = tenant
+  const projectRef = useRef(project)
+  projectRef.current = project
   const agentIdRef = useRef(agentId)
   agentIdRef.current = agentId
   const messagesRef = useRef(messages)
@@ -195,6 +208,10 @@ export default function OfficePage() {
     setTenants([])
     setTenant('')
     setOrgOpen(false)
+    setProjects([])
+    projectRef.current = ''
+    setProject('')
+    setProjectOpen(false)
     setAgentId('')
     setMessages([])
     setInput('')
@@ -259,6 +276,46 @@ export default function OfficePage() {
     setMessages(cached)
   }
 
+  const loadProjectsFor = async (targetTenant: string, preferred?: string) => {
+    if (tenantRef.current !== targetTenant) {
+      return
+    }
+    setProjectOpen(false)
+    const stored = preferred !== undefined ? preferred : getStoredOfficeProject(targetTenant)
+    try {
+      const list = await listProjects(targetTenant)
+      if (tenantRef.current !== targetTenant) {
+        return
+      }
+      setProjects(list)
+      const next = stored && list.some(item => item.name === stored) ? stored : ''
+      projectRef.current = next
+      setProject(next)
+      if (next !== stored) {
+        storeOfficeProject(targetTenant, next)
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        resetToGuest('登录已过期，请重新登录。')
+        return
+      }
+      if (tenantRef.current !== targetTenant) {
+        return
+      }
+      setProjects([])
+      projectRef.current = ''
+      setProject('')
+    }
+  }
+
+  const selectProject = (name: string) => {
+    projectRef.current = name
+    setProject(name)
+    setProjectOpen(false)
+    storeOfficeProject(tenantRef.current, name)
+    setSendError('')
+  }
+
   const selectTenant = (name: string) => {
     if (name === tenantRef.current) {
       setOrgOpen(false)
@@ -268,6 +325,10 @@ export default function OfficePage() {
     setTenant(name)
     storeTenant(name)
     setOrgOpen(false)
+    setProjects([])
+    projectRef.current = ''
+    setProject('')
+    setProjectOpen(false)
     setAgentId('')
     agentIdRef.current = ''
     setAgentError('')
@@ -275,6 +336,7 @@ export default function OfficePage() {
     setSendError('')
     setInput('')
     loadMessagesFor(name)
+    void loadProjectsFor(name)
     void ensureAgent(name)
   }
 
@@ -312,11 +374,16 @@ export default function OfficePage() {
       tenantRef.current = selected
       setTenant(selected)
       storeTenant(selected)
+      setProjects([])
+      projectRef.current = ''
+      setProject('')
+      setProjectOpen(false)
       loadMessagesFor(selected)
       setStatus('ready')
       if (target) {
         clearLoginReturn()
       }
+      void loadProjectsFor(selected)
       await ensureAgent(selected)
     } catch (err) {
       const message = handleError(err, '加载组织失败')
@@ -358,6 +425,11 @@ export default function OfficePage() {
       const current = tenantRef.current
       if (stored && stored !== current && tenants.some(item => item.name === stored)) {
         selectTenant(stored)
+        return
+      }
+      const storedProject = getStoredOfficeProject(current)
+      if (storedProject !== projectRef.current) {
+        void loadProjectsFor(current, storedProject)
       }
     }
   }
@@ -425,6 +497,7 @@ export default function OfficePage() {
     updateMessages(prev => [...prev, userMessage, assistantMessage])
 
     const currentTenantSnapshot = currentTenant
+    const currentProject = projectRef.current
     const onEvent = (event: AgentStreamEvent) => {
       if (event.event === 'token') {
         const chunk = tokenText(event.data)
@@ -486,7 +559,7 @@ export default function OfficePage() {
     }
 
     try {
-      await streamOfficeMessage(currentTenantSnapshot, activeAgent, text, onEvent)
+      await streamOfficeMessage(currentTenantSnapshot, activeAgent, text, currentProject || undefined, onEvent)
       updateMessages(prev =>
         appendAssistant(prev, assistantId, message =>
           message.streaming ? { ...message, streaming: false, statusLine: undefined } : message,
@@ -495,6 +568,23 @@ export default function OfficePage() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         resetToGuest('登录已过期，请重新登录。')
+        return
+      }
+      if (err instanceof ApiError && err.status === 404 && err.message.indexOf('项目') >= 0) {
+        const message = '所选项目不存在或已被删除，请重新选择项目资料。'
+        setSendError(message)
+        projectRef.current = ''
+        setProject('')
+        storeOfficeProject(currentTenantSnapshot, '')
+        void loadProjectsFor(currentTenantSnapshot)
+        updateMessages(prev =>
+          appendAssistant(prev, assistantId, item => ({
+            ...item,
+            streaming: false,
+            statusLine: undefined,
+            error: message,
+          })),
+        )
         return
       }
       if (err instanceof ApiError && err.status === 404) {
@@ -600,6 +690,72 @@ export default function OfficePage() {
     )
   }
 
+  const renderProjectSelector = () => {
+    if (!tenant) {
+      return null
+    }
+    const currentProject = projects.find(item => item.name === project)
+    const currentProjectName = currentProject ? currentProject.title || currentProject.name : '不附加项目资料'
+    return (
+      <View className='workspaceSection'>
+        <Text className='workspaceLabel'>项目资料</Text>
+        {projects.length > 0 ? (
+          <View className={projectOpen ? 'workspaceCard workspaceCardOpen' : 'workspaceCard'}>
+            <View
+              className='workspaceSelector'
+              hoverClass='tap-hover'
+              onClick={() => setProjectOpen(open => !open)}
+            >
+              <Text className='workspaceName'>{currentProjectName}</Text>
+              <Text className='workspaceChevron'>{projectOpen ? '▲' : '▼'}</Text>
+            </View>
+            {projectOpen ? (
+              <View className='workspaceOptions'>
+                <View
+                  className={!project ? 'workspaceOption workspaceOptionActive' : 'workspaceOption'}
+                  hoverClass='tap-hover'
+                  onClick={() => selectProject('')}
+                >
+                  <View className='workspaceOptionText'>
+                    <Text className='workspaceOptionName'>不附加项目资料</Text>
+                  </View>
+                  {!project ? (
+                    <Text className='workspaceOptionRole workspaceOptionRoleActive'>✓</Text>
+                  ) : null}
+                </View>
+                {projects.map(item => {
+                  const active = item.name === project
+                  return (
+                    <View
+                      key={item.name}
+                      className={active ? 'workspaceOption workspaceOptionActive' : 'workspaceOption'}
+                      hoverClass='tap-hover'
+                      onClick={() => selectProject(item.name)}
+                    >
+                      <View className='workspaceOptionText'>
+                        <Text className='workspaceOptionName'>{item.title || item.name}</Text>
+                        {item.title ? (
+                          <Text className='workspaceOptionSub'>{item.name}</Text>
+                        ) : null}
+                      </View>
+                      {active ? (
+                        <Text className='workspaceOptionRole workspaceOptionRoleActive'>✓</Text>
+                      ) : null}
+                    </View>
+                  )
+                })}
+              </View>
+            ) : null}
+          </View>
+        ) : (
+          <View className='workspaceSelector workspaceSelectorStatic'>
+            <Text className='workspaceName'>不附加项目资料</Text>
+          </View>
+        )}
+      </View>
+    )
+  }
+
   const renderChat = () => {
     if (agentError) {
       return (
@@ -637,7 +793,9 @@ export default function OfficePage() {
         {messages.length === 0 ? (
           <View className='qt-card qt-state'>
             <Text className='qt-state-title'>还没有消息</Text>
-            <Text className='qt-state-text'>输入问题，开始和这个组织的 Agent 对话。</Text>
+            <Text className='qt-state-text'>
+              输入问题，开始和这个组织的 Agent 对话。选择项目资料后，Agent 可以读取该项目的资源。
+            </Text>
           </View>
         ) : (
           <View className='messageList'>
@@ -744,6 +902,7 @@ export default function OfficePage() {
           ) : (
             <>
               {renderOrgSelector()}
+              {renderProjectSelector()}
               {tenant ? renderChat() : null}
             </>
           )}

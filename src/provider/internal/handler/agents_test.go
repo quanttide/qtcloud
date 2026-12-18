@@ -155,6 +155,36 @@ func TestAgentEndpointsProxyPi(t *testing.T) {
 	}
 	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":""}`), http.StatusBadRequest, "invalid_request")
 
+	// 项目有资源后自动注入项目资料上下文；资源未变化时不重复注入
+	putResource := serveWith(t, mux, http.MethodPut, "/projects/demo/categories/journal/resources/note.md", testAdminToken, h, "# 入口\n\n这是项目入口文档。")
+	if putResource.Code != http.StatusOK {
+		t.Fatalf("PUT resource = %d %s", putResource.Code, putResource.Body.String())
+	}
+	ctxRec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":"资源里有什么"}`)
+	if ctxRec.Code != http.StatusOK {
+		t.Fatalf("POST messages with context = %d %q", ctxRec.Code, ctxRec.Body.String())
+	}
+	if len(messages) != 2 || !strings.Contains(messages[1], "note.md") || !strings.Contains(messages[1], "这是项目入口文档") || !strings.Contains(messages[1], "资源里有什么") {
+		t.Fatalf("injected messages = %#v", messages)
+	}
+	repeatRec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":"再问一次"}`)
+	if repeatRec.Code != http.StatusOK {
+		t.Fatalf("POST messages repeat = %d %q", repeatRec.Code, repeatRec.Body.String())
+	}
+	if len(messages) != 3 || messages[2] != "再问一次" {
+		t.Fatalf("messages after repeat = %#v", messages)
+	}
+	if rec := serveWith(t, mux, http.MethodPut, "/projects/demo/categories/journal/resources/note.md", testAdminToken, h, "更新后的内容"); rec.Code != http.StatusOK {
+		t.Fatalf("PUT resource update = %d %s", rec.Code, rec.Body.String())
+	}
+	updatedRec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":"现在呢"}`)
+	if updatedRec.Code != http.StatusOK {
+		t.Fatalf("POST messages updated = %d %q", updatedRec.Code, updatedRec.Body.String())
+	}
+	if len(messages) != 4 || !strings.Contains(messages[3], "更新后的内容") {
+		t.Fatalf("messages after update = %#v", messages)
+	}
+
 	// 文件写入/读取/删除
 	putFile := serveWith(t, mux, http.MethodPut, "/projects/demo/agents/"+created.ID+"/files?path=docs/notes.md", testAdminToken, h, "hello pi")
 	if putFile.Code != http.StatusNoContent {
@@ -204,6 +234,17 @@ func TestAgentEndpointsProxyPi(t *testing.T) {
 	if tenantMsg.Code != http.StatusOK || !strings.Contains(tenantMsg.Body.String(), "event: token") {
 		t.Fatalf("POST /agents/{id}/messages = %d %q", tenantMsg.Code, tenantMsg.Body.String())
 	}
+	if len(messages) != 5 || messages[4] != "办公" {
+		t.Fatalf("tenant plain message = %#v", messages)
+	}
+	tenantCtxMsg := serveWith(t, mux, http.MethodPost, "/agents/"+tenantCreated.ID+"/messages", testAdminToken, h, `{"message":"看看项目","project":"demo"}`)
+	if tenantCtxMsg.Code != http.StatusOK {
+		t.Fatalf("POST /agents/{id}/messages with project = %d %q", tenantCtxMsg.Code, tenantCtxMsg.Body.String())
+	}
+	if len(messages) != 6 || !strings.Contains(messages[5], "note.md") || !strings.Contains(messages[5], "看看项目") {
+		t.Fatalf("tenant context message = %#v", messages)
+	}
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents/"+tenantCreated.ID+"/messages", testAdminToken, h, `{"message":"看看缺失项目","project":"missing"}`), http.StatusNotFound, "not_found")
 	if rec := serveWith(t, mux, http.MethodPut, "/agents/"+tenantCreated.ID+"/files?path=notes/a.md", testAdminToken, h, "office"); rec.Code != http.StatusNoContent {
 		t.Fatalf("PUT tenant file = %d %s", rec.Code, rec.Body.String())
 	}

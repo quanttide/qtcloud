@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/quanttide/qtcloud-provider/internal/agentcontext"
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
@@ -31,30 +32,34 @@ var agentIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 // agentRecord 是落桶的 Agent 归属记录；qtcloud-pi 的 Agent 记录仅存在服务进程内存，
 // provider 需要独立保存租户、项目与创建者，才能在多实例 FC 上做越权校验。
 type agentRecord struct {
-	ID        string `json:"id"`
-	Tenant    string `json:"tenant"`
-	Project   string `json:"project,omitempty"`
-	CreatedBy string `json:"createdBy,omitempty"`
-	CreatedAt string `json:"createdAt"`
+	ID             string `json:"id"`
+	Tenant         string `json:"tenant"`
+	Project        string `json:"project,omitempty"`
+	CreatedBy      string `json:"createdBy,omitempty"`
+	CreatedAt      string `json:"createdAt"`
+	ContextProject string `json:"contextProject,omitempty"`
+	ContextDigest  string `json:"contextDigest,omitempty"`
 }
 
 // AgentsHandler 处理项目级 Pi Agent 端点。
 type AgentsHandler struct {
-	st    store.Store
-	auth  *Auth
-	audit *auth.AuditLogger
-	pi    *pi.Client
-	now   func() time.Time
+	st       store.Store
+	auth     *Auth
+	audit    *auth.AuditLogger
+	pi       *pi.Client
+	contexts contextSource
+	now      func() time.Time
 }
 
 // NewAgents 构造 Agent 处理器；piClient 为 nil 时表示未配置 qtcloud-pi。
 func NewAgents(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piClient *pi.Client) *AgentsHandler {
 	return &AgentsHandler{
-		st:    st,
-		auth:  authenticator,
-		audit: audit,
-		pi:    piClient,
-		now:   time.Now,
+		st:       st,
+		auth:     authenticator,
+		audit:    audit,
+		pi:       piClient,
+		contexts: &storeContextSource{st: st},
+		now:      time.Now,
 	}
 }
 
@@ -259,7 +264,8 @@ func (h *AgentsHandler) tenantAgentMessages(w http.ResponseWriter, r *http.Reque
 
 func (h *AgentsHandler) agentMessagesFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID := r.PathValue("agentId")
-	if _, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID); !ok {
+	rec, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID)
+	if !ok {
 		writeError(w, r, status, code, msg)
 		return
 	}
@@ -275,6 +281,7 @@ func (h *AgentsHandler) agentMessagesFor(w http.ResponseWriter, r *http.Request,
 	}
 	var req struct {
 		Message string `json:"message"`
+		Project string `json:"project"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 JSON")
@@ -285,10 +292,45 @@ func (h *AgentsHandler) agentMessagesFor(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	upstream, err := h.pi.Chat(r.Context(), agentID, req.Message)
+	contextProject := strings.TrimSpace(req.Project)
+	if projectName != "" {
+		if contextProject != "" && contextProject != projectName {
+			writeError(w, r, http.StatusBadRequest, "invalid_request", "project 与路径不一致")
+			return
+		}
+		contextProject = projectName
+	}
+
+	message := req.Message
+	injected := false
+	if contextProject != "" {
+		snapshot, snapshotErr := h.contexts.Snapshot(r.Context(), p.Tenant, contextProject)
+		if snapshotErr != nil {
+			if errors.Is(snapshotErr, store.ErrNotFound) {
+				writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
+				return
+			}
+			writeError(w, r, http.StatusInternalServerError, "internal_error", "读取项目资料失败: "+snapshotErr.Error())
+			return
+		}
+		if len(snapshot.Resources) > 0 || len(snapshot.Omitted) > 0 {
+			digest := snapshot.Digest()
+			if rec.ContextProject != contextProject || rec.ContextDigest != digest {
+				message = agentcontext.Compose(snapshot, req.Message)
+				injected = true
+				rec.ContextProject = contextProject
+				rec.ContextDigest = digest
+			}
+		}
+	}
+
+	upstream, err := h.pi.Chat(r.Context(), agentID, message)
 	if err != nil {
 		h.mapPiError(w, r, p, projectName, agentID, err)
 		return
+	}
+	if injected {
+		_ = h.saveAgentRecord(*rec)
 	}
 	defer upstream.Body.Close()
 

@@ -13,13 +13,13 @@ import type {
 import { clearAccessToken, getAccessToken } from '../../services/auth_api'
 import { ApiError, describeError } from '../../services/http'
 import {
-  getProject,
   getResource,
   getStoredTenant,
   listCategories,
   listProjects,
   listResources,
   listTenants,
+  storeOfficeProject,
   storeTenant,
 } from '../../services/project_api'
 import { formatShortDate, formatSize, roleLabel } from '../../utils/format'
@@ -485,9 +485,12 @@ export default function ProjectsPage() {
     void Taro.switchTab({ url: '/pages/mine/index' })
   }
 
-  const goOffice = () => {
+  const goOffice = (projectName?: string) => {
     if (tenant) {
       storeTenant(tenant)
+      if (projectName) {
+        storeOfficeProject(tenant, projectName)
+      }
     }
     void Taro.switchTab({ url: '/pages/office/index' })
   }
@@ -634,7 +637,10 @@ export default function ProjectsPage() {
               ) : null}
             </View>
             <View className='projectActions'>
-              <Button className='qt-secondary-button smallButton' onClick={goOffice}>
+              <Button
+                className='qt-secondary-button smallButton'
+                onClick={() => { goOffice(projectDetail.name) }}
+              >
                 与 Agent 对话
               </Button>
             </View>
