@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Changed
+
+- `GET /gitea/health` 鉴权由管理口令改为任意有效 qtcloud 凭据（生产未配置 `QTCLOUD_ADMIN_TOKEN`，身份云 JWT 或项目 `agent` 凭据可直接调用）
+
 ## [0.1.1-alpha.6] - 2026-12-18
 
 ### Added

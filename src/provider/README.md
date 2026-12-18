@@ -47,7 +47,7 @@ go run ./cmd/server
 | 方法 | 路径 | 权限 | 行为 |
 |:-----|:-----|:-----|:-----|
 | GET | `/healthz` | 公开 | 健康检查，回带当前存储驱动：`{"status":"ok","driver":"file"}` |
-| GET | `/gitea/health` | 管理口令 | Gitea 集成诊断：返回 Gitea 版本与机器账号；未配置回 `503 service_unavailable`，上游失败回 `502 upstream_unavailable` |
+| GET | `/gitea/health` | 任意凭据 | Gitea 集成诊断：返回 Gitea 版本与机器账号；未配置回 `503 service_unavailable`，上游失败回 `502 upstream_unavailable` |
 | GET | `/tenants` | 任意凭据 | 列出当前凭据可用租户与角色 |
 | GET / POST | `/projects` | 读：租户成员；写：admin/owner/管理口令 | 列出（`withCounts=1`）或创建项目 |
 | GET / PATCH / DELETE | `/projects/{project}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、修改或删除项目（非空需 `force=1`） |

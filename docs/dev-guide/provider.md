@@ -148,7 +148,7 @@ provider 只做会话编排与记录，不自己完成推理或项目文件处�
 
 ### 决定
 
-provider 通过 `QTCLOUD_GITEA_BASE_URL`（Gitea FC 内网触发器地址）与 `QTCLOUD_GITEA_TOKEN`（Gitea 本地机器账号 `qtcloud` 的 PAT）访问 Gitea API，不接 `qtcloud-auth` OIDC；`internal/gitea` 封装只读 HTTP 客户端，`GET /gitea/health` 使用管理口令鉴权，返回 Gitea 版本与令牌对应的用户名，用于内网连通性与凭据验收。
+provider 通过 `QTCLOUD_GITEA_BASE_URL`（Gitea FC 内网触发器地址）与 `QTCLOUD_GITEA_TOKEN`（Gitea 本地机器账号 `qtcloud` 的 PAT）访问 Gitea API，不接 `qtcloud-auth` OIDC；`internal/gitea` 封装只读 HTTP 客户端，`GET /gitea/health` 使用任意有效 qtcloud 凭据鉴权，返回 Gitea 版本与令牌对应的用户名，用于内网连通性与凭据验收。
 
 ### 理由
 

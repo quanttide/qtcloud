@@ -40,7 +40,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 资源读写删（`GET/PUT/DELETE .../resources*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | Agent 创建、对话、文件与删除（`/projects/{project}/agents*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | 对话、消息与工作区（`/chat*`） | 允许 | 允许 | 允许 | 403 |
-| Gitea 集成诊断（`GET /gitea/health`） | 允许 | 403 | 403 | 403 |
+| Gitea 集成诊断（`GET /gitea/health`） | 允许 | 允许 | 允许 | 允许 |
 
 租户选择使用请求头 `X-Qtcloud-Tenant: <租户名>`：
 
@@ -983,7 +983,7 @@ Agent 对工作区中项目资源文件的修改、新增与删除会与项目�
 
 `GET /gitea/health`
 
-权限：管理口令。
+权限：任意有效凭据（管理口令、身份云 JWT、`agent` 凭据）。
 
 响应 `200`：
 

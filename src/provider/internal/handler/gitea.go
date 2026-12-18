@@ -29,7 +29,7 @@ func (h *GiteaHandler) Register(mux *http.ServeMux) {
 }
 
 func (h *GiteaHandler) health(w http.ResponseWriter, r *http.Request) {
-	if _, status, code, msg := h.auth.AuthenticateAdmin(r); status != 0 {
+	if _, status, code, msg := h.auth.AuthenticateAny(r); status != 0 {
 		writeError(w, r, status, code, msg)
 		return
 	}
