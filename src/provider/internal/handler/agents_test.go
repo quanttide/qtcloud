@@ -1,0 +1,191 @@
+package handler
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/quanttide/qtcloud-provider/internal/auth"
+	"github.com/quanttide/qtcloud-provider/internal/pi"
+	"github.com/quanttide/qtcloud-provider/internal/store"
+)
+
+func newAgentsTestEnv(t *testing.T, piServer *httptest.Server) (*http.ServeMux, store.Store) {
+	t.Helper()
+	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
+	if err != nil {
+		t.Fatalf("store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	tenants := auth.NewTenants(st)
+	tokens := auth.NewTokens(st)
+	audit := auth.NewAuditLogger(st)
+	authenticator := NewAuth(testAdminToken, nil, tenants, tokens)
+
+	var piClient *pi.Client
+	if piServer != nil {
+		piClient = pi.NewClient(pi.Config{BaseURL: piServer.URL, RequestTimeout: 5 * time.Second})
+	}
+	mux := http.NewServeMux()
+	NewMetadata(st, "qtcloud-provider", authenticator, audit).Register(mux)
+	NewProjects(st, authenticator, audit).Register(mux)
+	NewAgents(st, authenticator, audit, piClient).Register(mux)
+	return mux, st
+}
+
+func TestAgentEndpointsProxyPi(t *testing.T) {
+	var (
+		mu       sync.Mutex
+		agents   = map[string]map[string]string{}
+		messages []string
+		nextID   = 1
+	)
+	piServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		path := r.URL.Path
+		switch {
+		case path == "/health":
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+		case path == "/agents" && r.Method == http.MethodPost:
+			id := "sbx-1"
+			if nextID > 1 {
+				id = "sbx-2"
+			}
+			nextID++
+			agents[id] = map[string]string{}
+			w.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(w).Encode(map[string]string{"id": id})
+		case strings.HasSuffix(path, "/messages") && r.Method == http.MethodPost:
+			id := strings.TrimSuffix(strings.TrimPrefix(path, "/agents/"), "/messages")
+			if _, ok := agents[id]; !ok {
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
+			var body struct {
+				Message string `json:"message"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			messages = append(messages, body.Message)
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte("event: token\ndata: {\"text\":\"ok\"}\n\nevent: done\ndata: {}\n\n"))
+		case strings.HasSuffix(path, "/files"):
+			id := strings.TrimSuffix(strings.TrimPrefix(path, "/agents/"), "/files")
+			files, ok := agents[id]
+			if !ok {
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
+			filePath := r.URL.Query().Get("path")
+			switch r.Method {
+			case http.MethodPut:
+				var body struct {
+					Path    string `json:"path"`
+					Content string `json:"content"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				files[body.Path] = body.Content
+				w.WriteHeader(http.StatusNoContent)
+			case http.MethodGet:
+				content, ok := files[filePath]
+				if !ok {
+					http.Error(w, "not found", http.StatusNotFound)
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]string{"path": filePath, "content": content})
+			case http.MethodDelete:
+				delete(files, filePath)
+				w.WriteHeader(http.StatusNoContent)
+			}
+		case strings.HasPrefix(path, "/agents/") && r.Method == http.MethodDelete:
+			id := strings.TrimPrefix(path, "/agents/")
+			if _, ok := agents[id]; !ok {
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
+			delete(agents, id)
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer piServer.Close()
+
+	mux, _ := newAgentsTestEnv(t, piServer)
+	seedManifest(t, mux)
+	h := map[string]string{"X-Qtcloud-Tenant": "example-tenant"}
+	if rec := serveWith(t, mux, http.MethodPost, "/projects", testAdminToken, h, `{"name":"demo","categories":["journal"]}`); rec.Code != http.StatusCreated {
+		t.Fatalf("seed project = %d, body=%s", rec.Code, rec.Body.String())
+	}
+
+	// 未配置/未授权场景由另一测试覆盖；这里走完整业务闭环。
+	createRec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents", testAdminToken, h, "")
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST agents = %d, body=%s", createRec.Code, createRec.Body.String())
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(createRec.Body.Bytes(), &created)
+	if created.ID != "sbx-1" {
+		t.Fatalf("created = %+v", created)
+	}
+
+	// 越项目访问回 403；未登录回 401
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/projects/demo/agents", "", h, ""), http.StatusUnauthorized, "unauthorized")
+	if rec := serveWith(t, mux, http.MethodPost, "/projects/other/agents", testAdminToken, h, ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("missing project = %d", rec.Code)
+	}
+
+	// SSE 消息透传
+	msgRec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":"你好"}`)
+	if msgRec.Code != http.StatusOK || !strings.Contains(msgRec.Body.String(), "event: token") {
+		t.Fatalf("POST messages = %d %q", msgRec.Code, msgRec.Body.String())
+	}
+	if ct := msgRec.Header().Get("Content-Type"); !strings.Contains(ct, "text/event-stream") {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+	if len(messages) != 1 || messages[0] != "你好" {
+		t.Fatalf("messages = %#v", messages)
+	}
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":""}`), http.StatusBadRequest, "invalid_request")
+
+	// 文件写入/读取/删除
+	putFile := serveWith(t, mux, http.MethodPut, "/projects/demo/agents/"+created.ID+"/files/docs/notes.md", testAdminToken, h, "hello pi")
+	if putFile.Code != http.StatusNoContent {
+		t.Fatalf("PUT file = %d %s", putFile.Code, putFile.Body.String())
+	}
+	getFile := serveWith(t, mux, http.MethodGet, "/projects/demo/agents/"+created.ID+"/files/docs/notes.md", testAdminToken, h, "")
+	if getFile.Code != http.StatusOK || getFile.Body.String() != "hello pi" {
+		t.Fatalf("GET file = %d %q", getFile.Code, getFile.Body.String())
+	}
+	if rec := serveWith(t, mux, http.MethodDelete, "/projects/demo/agents/"+created.ID+"/files/docs/notes.md", testAdminToken, h, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE file = %d", rec.Code)
+	}
+
+	// 删除 Agent 后再访问回 404
+	if rec := serveWith(t, mux, http.MethodDelete, "/projects/demo/agents/"+created.ID, testAdminToken, h, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("DELETE agent = %d %s", rec.Code, rec.Body.String())
+	}
+	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":"hi"}`), http.StatusNotFound, "not_found")
+}
+
+func TestAgentsUnavailableWithoutPiConfig(t *testing.T) {
+	mux, _ := newAgentsTestEnv(t, nil)
+	seedManifest(t, mux)
+	h := map[string]string{"X-Qtcloud-Tenant": "example-tenant"}
+	_ = serveWith(t, mux, http.MethodPost, "/projects", testAdminToken, h, `{"name":"demo","categories":["journal"]}`)
+	rec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents", testAdminToken, h, "")
+	assertErrorCode(t, rec, http.StatusServiceUnavailable, "service_unavailable")
+
+	// 路径校验
+	if validWorkspacePath("../escape") || validWorkspacePath("/abs") || validWorkspacePath("a//b") {
+		t.Error("validWorkspacePath 应拒绝越界与空段")
+	}
+
+}

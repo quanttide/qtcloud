@@ -2,7 +2,7 @@
 
 ## 1. 概述
 
-桶内路径为 `<租户>/<项目>/<类别>/<资源>`。接口分为租户、项目、类别、资源、结构清单与产品入口六组，另提供健康检查端点。
+桶内路径为 `<租户>/<项目>/<类别>/<资源>`。接口分为租户、项目、类别、资源、结构清单、产品入口与 Pi Agent 七组，另提供健康检查端点。
 
 ## 2. 基础信息
 
@@ -11,6 +11,7 @@
 - 路径约定：根级资源路径，不带版本前缀；
 - 响应格式：默认 `application/json; charset=utf-8`，资源正文支持 `text/markdown; charset=utf-8`；
 - 健康检查：`GET /healthz` 返回 `{"status":"ok","driver":"file|oss"}`；
+- Pi Agent：由 `QTCLOUD_PI_BASE_URL` 配置的 qtcloud-pi 服务代理，未配置时 Agent 接口回 `503 service_unavailable`；
 - CORS：读接口回写白名单来源并处理 `OPTIONS` 预检。
 
 CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quanttide.com` 与 `https://studio.cloud.quanttide.com`。
@@ -36,6 +37,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 项目凭据管理（`/projects/{project}/tokens*`） | 允许 | 允许 | 403 | 403 |
 | 读项目与类别（`GET /projects*`、`GET .../categories*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | 资源读写删（`GET/PUT/DELETE .../resources*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
+| Agent 创建、对话、文件与删除（`/projects/{project}/agents*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 
 租户选择使用请求头 `X-Qtcloud-Tenant: <租户名>`：
 
@@ -71,6 +73,8 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 413 | `payload_too_large` | 资源正文超过 1 MiB 且以 JSON 形态请求 |
 | 500 | `internal_error` | 服务端或存储层错误 |
 | 502 | `auth_upstream_unavailable` | JWKS 上游身份服务不可用 |
+| 502 | `upstream_unavailable` | qtcloud-pi 上游调用失败 |
+| 503 | `service_unavailable` | 未配置 `QTCLOUD_PI_BASE_URL`，Agent 能力未启用 |
 
 ## 5. 租户
 
@@ -584,7 +588,71 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 错误：`400 invalid_request`；`404 not_found`。
 
-## 11. 数据模型
+## 11. Agent
+
+Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目鉴权、Agent 归属记录、SSE 透传与审计。Agent 记录在 qtcloud-pi 进程内存与服务沙箱中，服务重启或沙箱过期后会丢失。
+
+### 11.1 创建 Agent
+
+`POST /projects/{project}/agents`
+
+权限：`member`、`admin`、`owner`、绑定该项目的 `agent` 凭据。
+
+请求体可为空。响应 `201`：
+
+```json
+{
+  "id": "sbx-xxxx"
+}
+```
+
+失败状态：`502 upstream_unavailable`（qtcloud-pi 创建失败）、`503 service_unavailable`（未配置）。
+
+### 11.2 发送消息（SSE）
+
+`POST /projects/{project}/agents/{agentId}/messages`
+
+请求体：
+
+```json
+{
+  "message": "你好"
+}
+```
+
+成功返回 `200`，`Content-Type: text/event-stream`。事件与 qtcloud-pi 一致，常用事件包括 `token`、`thinking`、`tool_start`、`tool_output`、`tool_end`、`done`、`error` 等。SSE 响应逐块透传，不等待完整响应。
+
+错误：消息为空或请求体非法回 `400 invalid_request`；Agent 不存在或已过期回 `404 not_found`；上游失败回 `502 upstream_unavailable`。
+
+### 11.3 删除 Agent
+
+`DELETE /projects/{project}/agents/{agentId}`
+
+释放 Agent 运行环境并删除归属记录。成功返回 `204`；Agent 不存在或上游已失联清理后回 `404 not_found`。
+
+### 11.4 写入文件
+
+`PUT /projects/{project}/agents/{agentId}/files/{path...}`
+
+请求体为该文件的 UTF-8 文本内容，最大 16 MiB。路径必须是工作区相对路径，不能以 `/` 开头，不能包含 `..`、空段或反斜杠。成功返回 `204`。
+
+### 11.5 读取文件
+
+`GET /projects/{project}/agents/{agentId}/files/{path...}`
+
+成功返回 `200`，响应体为文件原始文本；`Content-Type` 按扩展名推断，缺省 `text/plain; charset=utf-8`。
+
+### 11.6 删除文件
+
+`DELETE /projects/{project}/agents/{agentId}/files/{path...}`
+
+成功返回 `204`；文件不存在也返回 `204`。
+
+### 11.7 归属与生命周期
+
+provider 在 `agents/<租户>/<项目>/<agentId>.json` 保存 Agent 归属，用于多 FC 实例下的越权校验；Agent 消息与文件接口在确认归属后才转发到 qtcloud-pi。Agent 创建、消息、删除与文件写操作记录审计对象；审计记录不包含消息正文与文件内容。
+
+## 12. 数据模型
 
 ### Tenant
 
@@ -675,6 +743,16 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | `note` | string | 可选扩展字段，原样透传 |
 | `status` | string | 可选扩展字段，原样透传 |
 
+### Agent
+
+| **字段** | **类型** | **说明** |
+|:---------|:---------|:---------|
+| `id` | string | qtcloud-pi 返回的 Agent 标识，不透明字符串 |
+| `tenant` | string | 归属租户 |
+| `project` | string | 归属项目 |
+| `createdBy` | string | 创建者凭据标识 |
+| `createdAt` | string | 创建时间（ISO 8601） |
+
 ### Product
 
 | **字段** | **类型** | **说明** |
@@ -693,6 +771,6 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | `status` | string | 上线状态，`live` 或 `planned` |
 | `order` | number | 该端内展示顺序，正整数，升序 |
 
-## 12. 待确认
+## 13. 待确认
 
 - 基础信息：正式网关地址与路径前缀。

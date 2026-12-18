@@ -63,7 +63,20 @@ variable "fc_memory" {
 }
 
 variable "fc_timeout" {
-  description = "FC 函数超时（秒）"
+  description = "FC 函数超时（秒）；Agent 创建与 SSE 对话需要更长窗口"
   type        = number
-  default     = 60
+  default     = 300
+}
+
+variable "pi_base_url" {
+  description = "qtcloud-pi 服务私网基址（QTCLOUD_PI_BASE_URL），为空时 provider 不启用 Agent 能力"
+  type        = string
+  default     = ""
+}
+
+variable "pi_traffic_token" {
+  description = "qtcloud-pi 沙箱流量令牌（QTCLOUD_PI_TRAFFIC_TOKEN）；会进入 tfstate，按密钥管理"
+  type        = string
+  sensitive   = true
+  default     = ""
 }

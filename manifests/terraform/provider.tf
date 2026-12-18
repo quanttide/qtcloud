@@ -27,6 +27,18 @@ resource "alicloud_oss_bucket_acl" "provider" {
   acl    = "private"
 }
 
+# 系统级 VPC 与安全组由 quanttide-platform 管理；Provider 挂到同一 VPC 才能访问
+# qtcloud-pi 的 Agent Sandbox PrivateLink 终端节点。
+data "terraform_remote_state" "platform" {
+  backend = "oss"
+
+  config = {
+    bucket = "quanttide-terraform-state"
+    key    = "quanttide-platform/terraform.tfstate"
+    region = var.region
+  }
+}
+
 # FC 3.0 函数、默认角色与 HTTP 触发器由 aliyun-fc-service 模块管理。
 module "provider" {
   source = "git::https://github.com/quanttide/quanttide-terraform-toolkit.git//modules/aliyun-fc-service?ref=aliyun-fc-service/v0.2.1"
@@ -42,6 +54,10 @@ module "provider" {
   project     = var.project
   environment = var.environment
 
+  vpc_id            = data.terraform_remote_state.platform.outputs.vpc_id
+  vswitch_ids       = [data.terraform_remote_state.platform.outputs.vswitch_id]
+  security_group_id = data.terraform_remote_state.platform.outputs.security_group_id
+
   environment_variables = {
     LISTEN_ADDR                   = ":8080"
     QTCLOUD_STORE_DRIVER          = "oss"
@@ -50,5 +66,7 @@ module "provider" {
     QTCLOUD_OSS_ACCESS_KEY_ID     = var.oss_access_key_id
     QTCLOUD_OSS_ACCESS_KEY_SECRET = var.oss_access_key_secret
     QTCLOUD_AUTH_PUBLIC_KEY       = var.auth_public_key
+    QTCLOUD_PI_BASE_URL           = var.pi_base_url
+    QTCLOUD_PI_TRAFFIC_TOKEN      = var.pi_traffic_token
   }
 }

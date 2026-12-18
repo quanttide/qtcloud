@@ -7,6 +7,7 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/config"
 	"github.com/quanttide/qtcloud-provider/internal/handler"
+	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
 )
 
@@ -56,9 +57,17 @@ func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
 		w.Write([]byte(`{"status":"ok","driver":"` + cfg.Store.Driver + `"}` + "\n"))
 	})
 
+	piClient := pi.NewClient(pi.Config{
+		BaseURL:        cfg.PiBaseURL,
+		TrafficToken:   cfg.PiTrafficToken,
+		CreateTimeout:  cfg.PiCreateTimeout,
+		RequestTimeout: cfg.PiRequestTimeout,
+	})
+
 	handler.NewProducts(st, authenticator).Register(mux)
 	handler.NewMetadata(st, cfg.BucketName(), authenticator, audit).Register(mux)
 	handler.NewProjects(st, authenticator, audit).Register(mux)
+	handler.NewAgents(st, authenticator, audit, piClient).Register(mux)
 
 	return mux, nil
 }

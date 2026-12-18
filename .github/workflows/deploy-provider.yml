@@ -99,6 +99,9 @@ jobs:
       # provider 运行时访问持久化桶的 AK/SK（注入 FC 环境变量）
       TF_VAR_oss_access_key_id: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
       TF_VAR_oss_access_key_secret: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
+      # qtcloud-pi 私网入口与沙箱流量令牌（Agent 能力）
+      TF_VAR_pi_base_url: ${{ vars.QTCLOUD_PI_BASE_URL }}
+      TF_VAR_pi_traffic_token: ${{ secrets.QTCLOUD_PI_TRAFFIC_TOKEN }}
 
     steps:
       - name: Checkout

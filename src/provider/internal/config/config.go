@@ -3,21 +3,27 @@ package config
 
 import (
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/quanttide/qtcloud-provider/internal/store"
 )
 
 // Config 是服务端全部配置。
 type Config struct {
-	Addr              string       // 监听地址，默认 ":8080"
-	AdminToken        string       // 平台级管理口令（QTCLOUD_ADMIN_TOKEN），未配时管理口令鉴权一律 401
-	AuthPublicKeyPath string       // 身份云 RSA 公钥 PEM 文件路径（QTCLOUD_AUTH_PUBLIC_KEY_PATH）
-	AuthPublicKey     string       // 身份云 RSA 公钥 PEM 内容（QTCLOUD_AUTH_PUBLIC_KEY）
-	AuthJWKSURL       string       // 身份云 JWKS 地址（QTCLOUD_AUTH_JWKS_URL）
-	AuthIssuer        string       // 可选 JWT iss 校验（QTCLOUD_AUTH_ISSUER）
-	AuthAudience      string       // 可选 JWT aud 校验（QTCLOUD_AUTH_AUDIENCE）
-	Store             store.Config // 持久层：file 驱动本地目录，oss 驱动对象存储
+	Addr              string        // 监听地址，默认 ":8080"
+	AdminToken        string        // 平台级管理口令（QTCLOUD_ADMIN_TOKEN），未配时管理口令鉴权一律 401
+	AuthPublicKeyPath string        // 身份云 RSA 公钥 PEM 文件路径（QTCLOUD_AUTH_PUBLIC_KEY_PATH）
+	AuthPublicKey     string        // 身份云 RSA 公钥 PEM 内容（QTCLOUD_AUTH_PUBLIC_KEY）
+	AuthJWKSURL       string        // 身份云 JWKS 地址（QTCLOUD_AUTH_JWKS_URL）
+	AuthIssuer        string        // 可选 JWT iss 校验（QTCLOUD_AUTH_ISSUER）
+	AuthAudience      string        // 可选 JWT aud 校验（QTCLOUD_AUTH_AUDIENCE）
+	PiBaseURL         string        // qtcloud-pi 服务基址（QTCLOUD_PI_BASE_URL），为空时不启用 Agent 能力
+	PiTrafficToken    string        // qtcloud-pi 沙箱流量令牌（QTCLOUD_PI_TRAFFIC_TOKEN，可选）
+	PiCreateTimeout   time.Duration // 创建 Agent 超时（QTCLOUD_PI_CREATE_TIMEOUT_SECONDS，默认 120s）
+	PiRequestTimeout  time.Duration // 普通 Pi 请求超时（QTCLOUD_PI_REQUEST_TIMEOUT_SECONDS，默认 30s）
+	Store             store.Config  // 持久层：file 驱动本地目录，oss 驱动对象存储
 }
 
 // Load 从环境变量加载配置，缺失时使用默认值（开发态：本地 file 驱动）。
@@ -31,6 +37,10 @@ func Load() *Config {
 		AuthJWKSURL:       getEnv("QTCLOUD_AUTH_JWKS_URL", ""),
 		AuthIssuer:        getEnv("QTCLOUD_AUTH_ISSUER", ""),
 		AuthAudience:      getEnv("QTCLOUD_AUTH_AUDIENCE", ""),
+		PiBaseURL:         strings.TrimRight(getEnv("QTCLOUD_PI_BASE_URL", ""), "/"),
+		PiTrafficToken:    getEnv("QTCLOUD_PI_TRAFFIC_TOKEN", ""),
+		PiCreateTimeout:   getEnvDuration("QTCLOUD_PI_CREATE_TIMEOUT_SECONDS", 120*time.Second),
+		PiRequestTimeout:  getEnvDuration("QTCLOUD_PI_REQUEST_TIMEOUT_SECONDS", 30*time.Second),
 		Store: store.Config{
 			Driver:          driver,
 			Path:            getEnv("QTCLOUD_STORE_PATH", defaultStorePath(driver)),
@@ -64,4 +74,16 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	seconds, err := strconv.Atoi(v)
+	if err != nil || seconds <= 0 {
+		return fallback
+	}
+	return time.Duration(seconds) * time.Second
 }

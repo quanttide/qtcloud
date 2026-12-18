@@ -1,6 +1,6 @@
 # qtcloud-provider
 
-量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单与产品入口六组接口，支持管理口令、身份云本地 RS256 JWT 验签与项目级 `agent` 凭据。
+量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单、产品入口与 Pi Agent 七组接口，支持管理口令、身份云本地 RS256 JWT 验签与项目级 `agent` 凭据。
 
 ## 运行
 
@@ -35,6 +35,10 @@ go run ./cmd/server
 | `QTCLOUD_AUTH_PUBLIC_KEY_PATH` / `QTCLOUD_AUTH_PUBLIC_KEY` | 无 | 身份云 RSA 公钥 PEM 路径或内容，支持 base64(PEM) 单行（对应 `qtcloud-auth` 的 `JWT_PRIVATE_KEY`） |
 | `QTCLOUD_AUTH_JWKS_URL` | 无 | 可选身份云 JWKS 地址，冷启动或遇未知 `kid` 时拉取并缓存 |
 | `QTCLOUD_AUTH_ISSUER` / `QTCLOUD_AUTH_AUDIENCE` | 无 | 可选 JWT `iss` / `aud` 声明校验 |
+| `QTCLOUD_PI_BASE_URL` | 无 | qtcloud-pi 服务私网基址；为空时不启用 Agent 能力，接口回 `503 service_unavailable` |
+| `QTCLOUD_PI_TRAFFIC_TOKEN` | 无 | 可选 qtcloud-pi 沙箱流量令牌，请求时放在 `e2b-traffic-access-token` 头 |
+| `QTCLOUD_PI_CREATE_TIMEOUT_SECONDS` | `120` | 创建 Agent 超时（秒） |
+| `QTCLOUD_PI_REQUEST_TIMEOUT_SECONDS` | `30` | 普通 Pi 请求超时（秒），SSE 消息不受此限制 |
 
 ## 接口
 
@@ -54,6 +58,7 @@ go run ./cmd/server
 | GET | `/metadata/check` | 管理口令 | 清单与桶内实际前缀的比对报告 |
 | POST | `/metadata/apply` | 管理口令 | 按清单补齐缺失目录对象（只增不删、幂等） |
 | GET | `/products?surface={端}` | 公开 | 该端产品入口清单（`lite` / `studio` / `site`） |
+| POST / GET / PUT / DELETE | `/projects/{project}/agents*` | 租户成员 / 绑定项目的 agent 凭据 | 创建 Agent、SSE 对话、删除 Agent 与读写 Agent 工作区文件（代理 qtcloud-pi） |
 | GET / PUT | `/products/{product}` | 读：公开；写：管理口令 | 读取（含种子回退）或创建/更新产品记录 |
 | PUT / DELETE | `/products/{product}/surfaces/{surface}` | 管理口令 | 更新或下架单端入口 |
 
@@ -74,6 +79,7 @@ go run ./cmd/server
 - `projects/<租户>/<项目>.json` 与 `projects/<租户>/<项目>.tokens.json`：项目元数据与项目级 `agent` 凭据哈希；
 - `tenants/<租户>.json`：租户成员与角色归属表；
 - `audit/<YYYY-MM-DD>/<ulid>.json`：跨租户写、管理口令写、agent 写与令牌写的审计对象；
+- `agents/<租户>/<项目>/<agentId>.json`：Pi Agent 归属记录（租户、项目、创建者）；qtcloud-pi 自身只在内存保存 Agent 映射；
 - `<租户>/<项目>/<类别>/<资源>`：租户内容对象；
 - `products/<id>.json`：产品入口清单（store 为空时读接口回退编译内嵌种子）。
 

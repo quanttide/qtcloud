@@ -10,20 +10,20 @@
 | 工作台（Studio） | Flutter Web（`src/studio`，`flutter build web --release`） | CoWork 形态客户端，落在 `studio.cloud.quanttide.com`（对齐各云惯例 `studio.<云>.quanttide.com`） |
 | 发布分发 | 阿里云 OSS 桶 `qtcloud-site` / `qtcloud-studio` | 均静态网站托管（index.html 默认页）+ 公共读 |
 | CDN | 阿里云 CDN `cloud.quanttide.com`（回源 qtcloud-site）、`studio.cloud.quanttide.com`（回源 qtcloud-studio，已配置） | 主域用泛域名证书 `*.quanttide.com`；studio 子域是三级域名，用 acme.sh DNS-01 单域名证书（ZeroSSL ECC） |
-| 服务端（provider） | FC 3.0 容器函数 `qtcloud-prod` + 桶 `qtcloud-provider` | Go 单二进制，`src/provider`；数据落对象存储（store 驱动 oss），不进镜像 |
+| 服务端（provider） | FC 3.0 容器函数 `qtcloud-prod` + 桶 `qtcloud-provider` | Go 单二进制，`src/provider`；挂载平台 VPC，数据落对象存储（store 驱动 oss），不进镜像；Agent 能力经 PrivateLink 调用 qtcloud-pi |
 
 ## 本 IaC 范围
 
 - **应用级**（`qtcloud-<env>` 命名）：
   - `sites.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-static-site` 模块（桶 `qtcloud-site`、`qtcloud-studio`、`qtcloud-lite` 及对应 CDN、DNS）
-  - `provider.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-fc-service` 模块（FC 函数、角色、HTTP 触发器）+ 私有桶 `qtcloud-provider`
+  - `provider.tf`：调用 `quanttide-terraform-toolkit` 的 `aliyun-fc-service` 模块（FC 函数、角色、HTTP 触发器）+ 私有桶 `qtcloud-provider`；通过平台远程状态挂载系统级 VPC，供 Agent PrivateLink 私网访问
 - **不含** 数据库、API 网关挂载与证书内容；证书由 acme.sh 与脚本绑定，不进 tfstate
 
 ## provider 发布
 
 - 基础设施：`terraform apply`（`provider.tf`，状态 key `qtcloud/provider.tfstate`，与站点状态分开；FC 函数调用 `aliyun-fc-service` 模块）
 - 构建上传：`.github/workflows/deploy-provider.yml`（推送 tag `provider/*` 触发 → go vet/test → 构建镜像推 ACR → terraform apply -target → 回读 `/healthz`）
-- 环境变量：`QTCLOUD_STORE_DRIVER=oss`、`QTCLOUD_STORE_PATH=qtcloud-provider`、`QTCLOUD_OSS_*`（AK/SK 由 workflow 从 org secrets 注入，明文落 tfstate）
+- 环境变量：`QTCLOUD_STORE_DRIVER=oss`、`QTCLOUD_STORE_PATH=qtcloud-provider`、`QTCLOUD_OSS_*`（AK/SK 由 workflow 从 org secrets 注入，明文落 tfstate）、`QTCLOUD_PI_BASE_URL`（仓库变量）、`QTCLOUD_PI_TRAFFIC_TOKEN`（密钥，可选）
 - 数据维护：桶内对象键 `<集合>/<id>.json`，改数据不发版、不重启
 
 ## site 门户发布
