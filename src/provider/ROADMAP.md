@@ -1,6 +1,6 @@
 # provider ROADMAP
 
-qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.1-alpha.9`：对齐云 API 2.0——全量数据面、身份云本地 RS256 JWT 校验、租户角色、项目级 `agent` 凭据、租户级 `/chat` 对话与审计落对象；对话支持接入 qtcloud-work 工作区上下文。
+qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.1-beta.1`：对齐云 API 2.0——全量数据面、身份云本地 RS256 JWT 校验、租户角色、项目级 `agent` 凭据、租户级 `/chat` 对话与审计落对象；对话支持接入 qtcloud-work 工作区上下文。
 接口面与数据模型以 [云 API](../../docs/api-references/provider.md)（v2.0）为准，决策以 [provider 决策](../../docs/dev-guide/provider.md) 为准。
 
 ## v0.2.0：删除已弃用的过渡接口

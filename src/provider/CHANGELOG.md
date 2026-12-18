@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.1-beta.1] - 2026-12-18
+
+### Changed
+
+- 将 `0.1.1-alpha.9` 提升为 `0.1.1-beta.1`：应用入口（`/apps*`）、租户级 `/chat` 对话、qtcloud-work 工作区接口（`/workspaces/{workspace}/categories/{category}/artifacts*`）与 provider 存储边界重划纳入 beta 基线；项目与旧 `/products*` 接口保留兼容到 v0.2.0
+
 ## [0.1.1-alpha.9] - 2026-12-18
 
 ### Changed
