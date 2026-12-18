@@ -17,7 +17,6 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
-	"github.com/quanttide/qtcloud-provider/internal/workcontext"
 )
 
 const (
@@ -32,11 +31,16 @@ var agentIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 // agentRecord 是落桶的 Agent 归属记录；qtcloud-pi 的 Agent 记录仅存在服务进程内存，
 // provider 需要独立保存租户、项目与创建者，才能在多实例 FC 上做越权校验。
 type agentRecord struct {
-	ID             string `json:"id"`
-	Tenant         string `json:"tenant"`
-	Project        string `json:"project,omitempty"`
-	CreatedBy      string `json:"createdBy,omitempty"`
-	CreatedAt      string `json:"createdAt"`
+	ID        string `json:"id"`
+	Tenant    string `json:"tenant"`
+	Project   string `json:"project,omitempty"`
+	CreatedBy string `json:"createdBy,omitempty"`
+	CreatedAt string `json:"createdAt"`
+	agentState
+}
+
+// agentState 是 Agent 与对话共用的项目上下文与工作区同步状态。
+type agentState struct {
 	ContextProject string `json:"contextProject,omitempty"`
 	ContextDigest  string `json:"contextDigest,omitempty"`
 	// Workspace* 记录最近一次同步到 qtcloud-pi 工作区的项目与资源摘要。
@@ -45,21 +49,18 @@ type agentRecord struct {
 	WorkspaceFiles   []string `json:"workspaceFiles,omitempty"`
 }
 
-// AgentsHandler 处理项目级 Pi Agent 端点。
-type AgentsHandler struct {
+// agentSupport 是 Agent 与对话处理器共用的运行时依赖。
+type agentSupport struct {
 	st       store.Store
-	auth     *Auth
 	audit    *auth.AuditLogger
 	pi       *pi.Client
 	contexts contextSource
 	now      func() time.Time
 }
 
-// NewAgents 构造 Agent 处理器；piClient 为 nil 时表示未配置 qtcloud-pi。
-func NewAgents(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piClient *pi.Client) *AgentsHandler {
-	return &AgentsHandler{
+func newAgentSupport(st store.Store, audit *auth.AuditLogger, piClient *pi.Client) *agentSupport {
+	return &agentSupport{
 		st:       st,
-		auth:     authenticator,
 		audit:    audit,
 		pi:       piClient,
 		contexts: &storeContextSource{st: st},
@@ -67,27 +68,22 @@ func NewAgents(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piC
 	}
 }
 
-// Register 挂载项目级与租户级 Agent 及文件路由。
+// AgentsHandler 处理项目级 Pi Agent 端点。
+type AgentsHandler struct {
+	*agentSupport
+	auth *Auth
+}
+
+// NewAgents 构造 Agent 处理器；piClient 为 nil 时表示未配置 qtcloud-pi。
+func NewAgents(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piClient *pi.Client) *AgentsHandler {
+	return &AgentsHandler{
+		agentSupport: newAgentSupport(st, audit, piClient),
+		auth:         authenticator,
+	}
+}
+
+// Register 挂载项目级 Agent 及文件路由；租户级对话入口见 ChatHandler 的 /chat。
 func (h *AgentsHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /agents", h.createTenantAgent)
-	mux.HandleFunc("OPTIONS /agents", preflight)
-
-	mux.HandleFunc("POST /agents/{agentId}/messages", h.tenantAgentMessages)
-	mux.HandleFunc("OPTIONS /agents/{agentId}/messages", preflight)
-
-	mux.HandleFunc("DELETE /agents/{agentId}", h.deleteTenantAgent)
-	mux.HandleFunc("OPTIONS /agents/{agentId}", preflight)
-
-	mux.HandleFunc("PUT /agents/{agentId}/files", h.putTenantAgentFile)
-	mux.HandleFunc("GET /agents/{agentId}/files", h.getTenantAgentFile)
-	mux.HandleFunc("DELETE /agents/{agentId}/files", h.deleteTenantAgentFile)
-	mux.HandleFunc("OPTIONS /agents/{agentId}/files", preflight)
-
-	mux.HandleFunc("GET /agents/{agentId}/workspace/changes", h.tenantWorkspaceChanges)
-	mux.HandleFunc("POST /agents/{agentId}/workspace/apply", h.tenantWorkspaceApply)
-	mux.HandleFunc("OPTIONS /agents/{agentId}/workspace/changes", preflight)
-	mux.HandleFunc("OPTIONS /agents/{agentId}/workspace/apply", preflight)
-
 	mux.HandleFunc("POST /projects/{project}/agents", h.createAgent)
 	mux.HandleFunc("OPTIONS /projects/{project}/agents", preflight)
 
@@ -108,25 +104,12 @@ func (h *AgentsHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/workspace/apply", preflight)
 }
 
-func (h *AgentsHandler) piReady(w http.ResponseWriter, r *http.Request) bool {
-	if h.pi == nil {
+func (s *agentSupport) piReady(w http.ResponseWriter, r *http.Request) bool {
+	if s.pi == nil {
 		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-pi 服务")
 		return false
 	}
 	return true
-}
-
-func (h *AgentsHandler) authorizeTenantAgent(w http.ResponseWriter, r *http.Request) (*auth.Principal, bool) {
-	p, status, code, msg := h.auth.AuthenticateTenant(r)
-	if status != 0 {
-		writeError(w, r, status, code, msg)
-		return nil, false
-	}
-	if p.IsAgent() {
-		writeError(w, r, http.StatusForbidden, "forbidden", "项目级 agent 凭据无权访问租户级 Agent")
-		return nil, false
-	}
-	return p, true
 }
 
 func (h *AgentsHandler) authorizeProject(w http.ResponseWriter, r *http.Request) (*auth.Principal, string, bool) {
@@ -212,18 +195,6 @@ func (h *AgentsHandler) createAgent(w http.ResponseWriter, r *http.Request) {
 	h.createAgentFor(w, r, p, projectName)
 }
 
-func (h *AgentsHandler) createTenantAgent(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	if !h.piReady(w, r) {
-		return
-	}
-	p, ok := h.authorizeTenantAgent(w, r)
-	if !ok {
-		return
-	}
-	h.createAgentFor(w, r, p, "")
-}
-
 func (h *AgentsHandler) createAgentFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID, err := h.pi.CreateAgent(r.Context())
 	if err != nil {
@@ -262,18 +233,6 @@ func (h *AgentsHandler) agentMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.agentMessagesFor(w, r, p, projectName)
-}
-
-func (h *AgentsHandler) tenantAgentMessages(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	if !h.piReady(w, r) {
-		return
-	}
-	p, ok := h.authorizeTenantAgent(w, r)
-	if !ok {
-		return
-	}
-	h.agentMessagesFor(w, r, p, "")
 }
 
 func (h *AgentsHandler) agentMessagesFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
@@ -315,33 +274,16 @@ func (h *AgentsHandler) agentMessagesFor(w http.ResponseWriter, r *http.Request,
 		contextProject = projectName
 	}
 
-	message := req.Message
-	injected := false
-	if contextProject != "" {
-		snapshot, snapshotErr := h.contexts.Snapshot(r.Context(), p.Tenant, contextProject)
-		if snapshotErr != nil {
-			if errors.Is(snapshotErr, store.ErrNotFound) {
-				writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
-				return
-			}
-			writeError(w, r, http.StatusInternalServerError, "internal_error", "读取项目资料失败: "+snapshotErr.Error())
+	message, injected, contextErr := h.prepareMessageContext(r.Context(), p.Tenant, agentID, &rec.agentState, func() error {
+		return h.saveAgentRecord(*rec)
+	}, contextProject, req.Message)
+	if contextErr != nil {
+		if errors.Is(contextErr, store.ErrNotFound) {
+			writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
 			return
 		}
-		if len(snapshot.SyncResources()) > 0 {
-			if err := h.syncWorkspace(r.Context(), agentID, rec, contextProject, snapshot); err != nil {
-				h.mapPiError(w, r, p, projectName, agentID, err)
-				return
-			}
-		}
-		if len(snapshot.Resources) > 0 || len(snapshot.Omitted) > 0 {
-			digest := snapshot.Digest()
-			if rec.ContextProject != contextProject || rec.ContextDigest != digest {
-				message = workcontext.Compose(snapshot, req.Message)
-				injected = true
-				rec.ContextProject = contextProject
-				rec.ContextDigest = digest
-			}
-		}
+		h.mapPiError(w, r, p, projectName, agentID, contextErr)
+		return
 	}
 
 	upstream, err := h.pi.Chat(r.Context(), agentID, message)
@@ -400,18 +342,6 @@ func (h *AgentsHandler) deleteAgent(w http.ResponseWriter, r *http.Request) {
 	h.deleteAgentFor(w, r, p, projectName)
 }
 
-func (h *AgentsHandler) deleteTenantAgent(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	if !h.piReady(w, r) {
-		return
-	}
-	p, ok := h.authorizeTenantAgent(w, r)
-	if !ok {
-		return
-	}
-	h.deleteAgentFor(w, r, p, "")
-}
-
 func (h *AgentsHandler) deleteAgentFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID := r.PathValue("agentId")
 	if _, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID); !ok {
@@ -443,18 +373,6 @@ func (h *AgentsHandler) putAgentFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.putAgentFileFor(w, r, p, projectName)
-}
-
-func (h *AgentsHandler) putTenantAgentFile(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	if !h.piReady(w, r) {
-		return
-	}
-	p, ok := h.authorizeTenantAgent(w, r)
-	if !ok {
-		return
-	}
-	h.putAgentFileFor(w, r, p, "")
 }
 
 func (h *AgentsHandler) putAgentFileFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
@@ -503,18 +421,6 @@ func (h *AgentsHandler) getAgentFile(w http.ResponseWriter, r *http.Request) {
 	h.getAgentFileFor(w, r, p, projectName)
 }
 
-func (h *AgentsHandler) getTenantAgentFile(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	if !h.piReady(w, r) {
-		return
-	}
-	p, ok := h.authorizeTenantAgent(w, r)
-	if !ok {
-		return
-	}
-	h.getAgentFileFor(w, r, p, "")
-}
-
 func (h *AgentsHandler) getAgentFileFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {
 	agentID := r.PathValue("agentId")
 	if _, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID); !ok {
@@ -548,18 +454,6 @@ func (h *AgentsHandler) deleteAgentFile(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.deleteAgentFileFor(w, r, p, projectName)
-}
-
-func (h *AgentsHandler) deleteTenantAgentFile(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	if !h.piReady(w, r) {
-		return
-	}
-	p, ok := h.authorizeTenantAgent(w, r)
-	if !ok {
-		return
-	}
-	h.deleteAgentFileFor(w, r, p, "")
 }
 
 func (h *AgentsHandler) deleteAgentFileFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, projectName string) {

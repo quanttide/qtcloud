@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Added
+
+- 新增租户级对话接口 `/chat`：provider 维护会话记录与消息历史（创建/列出/获取/删除对话、列出消息、发送消息 SSE、列出与写回工作区变更），推理与项目文件处理交给 qtcloud-pi 的 Agent 执行；会话记录落桶 `chat/<租户>/<conversationId>.json`，消息落桶 `chat/<租户>/<conversationId>/messages/<messageId>.json`；上游 Agent 过期时自动重建并重试一次
+
+### Changed
+
+- 根目录 `/agents*` 下线：租户级 Agent 创建、对话、文件与删除路由移除，项目级 `/projects/{project}/agents*` 保留
+
 ## [0.1.1-alpha.4] - 2026-12-18
 
 ### Added

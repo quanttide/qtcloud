@@ -52,20 +52,20 @@ function extractErrorMessage(payload: unknown, status: number): ApiError {
 
 export async function createOfficeAgent(tenant: string): Promise<string> {
   const body = await request<{ id?: unknown }>({
-    url: apiUrl('/agents'),
+    url: apiUrl('/chat'),
     method: 'POST',
     header: authHeaders(tenant),
   })
   const id = body && typeof body.id === 'string' ? body.id : ''
   if (!id) {
-    throw new ApiError('创建 Agent 失败：响应缺少 id')
+  throw new ApiError('创建对话失败：响应缺少 id')
   }
   return id
 }
 
 export async function deleteOfficeAgent(tenant: string, agentId: string): Promise<void> {
   await request<void>({
-    url: apiUrl(`/agents/${encode(agentId)}`),
+    url: apiUrl(`/chat/${encode(agentId)}`),
     method: 'DELETE',
     header: authHeaders(tenant),
   })
@@ -161,7 +161,7 @@ async function streamViaFetch(
   project: string | undefined,
   onEvent: (event: AgentStreamEvent) => void,
 ): Promise<void> {
-  const response = await fetch(apiUrl(`/agents/${encode(agentId)}/messages`), {
+  const response = await fetch(apiUrl(`/chat/${encode(agentId)}/messages`), {
     method: 'POST',
     headers: {
       ...authHeaders(tenant),
@@ -207,7 +207,7 @@ function streamViaTaroRequest(
     const parser = createSSEParser(onEvent)
     let settled = false
     const task = Taro.request({
-      url: apiUrl(`/agents/${encode(agentId)}/messages`),
+      url: apiUrl(`/chat/${encode(agentId)}/messages`),
       method: 'POST',
       data: JSON.stringify(messageBody(message, project)),
       header: {
@@ -264,7 +264,7 @@ export async function getWorkspaceChanges(
   project: string,
 ): Promise<WorkspaceChange[]> {
   const body = await request<{ changes?: unknown }>({
-    url: apiUrl(`/agents/${encode(agentId)}/workspace/changes?project=${encode(project)}`),
+    url: apiUrl(`/chat/${encode(agentId)}/workspace/changes?project=${encode(project)}`),
     method: 'GET',
     header: authHeaders(tenant),
   })
@@ -287,7 +287,7 @@ export async function applyWorkspaceChanges(
   project: string,
 ): Promise<number> {
   const body = await request<{ applied?: unknown }>({
-    url: apiUrl(`/agents/${encode(agentId)}/workspace/apply`),
+    url: apiUrl(`/chat/${encode(agentId)}/workspace/apply`),
     method: 'POST',
     data: JSON.stringify({ project }),
     header: {

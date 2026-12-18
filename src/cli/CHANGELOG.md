@@ -7,6 +7,7 @@
 ### Changed
 
 - 文档与说明中的“办公 Agent”改为“助理”
+- `chat` 改为接入 provider 的 `/chat*` 对话接口：`--agent` 改为 `--conversation`（保留 `--agent` 别名），环境变量新增 `QTCLOUD_CONVERSATION_ID`（兼容 `QTCLOUD_AGENT_ID`），本地缓存文件改为 `chat-conversation-<租户>.json`
 
 ## [0.1.0-alpha.2] - 2026-12-18
 

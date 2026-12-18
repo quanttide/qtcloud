@@ -2,7 +2,7 @@
 
 ## 1. 概述
 
-桶内路径为 `<租户>/<项目>/<类别>/<资源>`。接口分为租户、项目、类别、资源、结构清单、产品入口与 Pi Agent 七组，另提供健康检查端点。
+桶内路径为 `<租户>/<项目>/<类别>/<资源>`。接口分为租户、项目、类别、资源、结构清单、产品入口、Pi Agent 与对话八组，另提供健康检查端点。
 
 ## 2. 基础信息
 
@@ -11,7 +11,7 @@
 - 路径约定：根级资源路径，不带版本前缀；
 - 响应格式：默认 `application/json; charset=utf-8`，资源正文支持 `text/markdown; charset=utf-8`；
 - 健康检查：`GET /healthz` 返回 `{"status":"ok","driver":"file|oss"}`；
-- Pi Agent：由 `QTCLOUD_PI_BASE_URL` 配置的 qtcloud-pi 服务代理，未配置时 Agent 接口回 `503 service_unavailable`；
+- Pi Agent 与对话：由 `QTCLOUD_PI_BASE_URL` 配置的 qtcloud-pi 服务提供执行能力，未配置时相关接口回 `503 service_unavailable`；
 - CORS：读接口回写白名单来源并处理 `OPTIONS` 预检。
 
 CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quanttide.com` 与 `https://studio.cloud.quanttide.com`。
@@ -38,7 +38,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 读项目与类别（`GET /projects*`、`GET .../categories*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | 资源读写删（`GET/PUT/DELETE .../resources*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | Agent 创建、对话、文件与删除（`/projects/{project}/agents*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
-| 租户级 Agent 创建、对话、文件与删除（`/agents*`） | 允许 | 允许 | 允许 | 403 |
+| 对话、消息与工作区（`/chat*`） | 允许 | 允许 | 允许 | 403 |
 
 租户选择使用请求头 `X-Qtcloud-Tenant: <租户名>`：
 
@@ -67,7 +67,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 401 | `unauthorized` | 缺少凭据、凭据无效、签名错误或管理口令未配置 |
 | 401 | `token_expired` | 身份云 JWT 或项目级 `agent` 凭据已过期 |
 | 403 | `forbidden` | 凭据有效但无对应操作权限、越租户、agent 越项目或非白名单 CORS 预检 |
-| 404 | `not_found` | 路径不存在，或项目、类别、资源、产品不存在（含 `surface` 取值非法） |
+| 404 | `not_found` | 路径不存在，或项目、类别、资源、产品、对话不存在（含 `surface` 取值非法） |
 | 409 | `conflict` | 资源状态冲突（项目已存在、删除非空项目未带 `force=1`、停用非空类别） |
 | 409 | `etag_mismatch` | 写入资源时 `If-Match` 与当前对象 ETag 不符 |
 | 412 | `metadata_missing` | 结构清单不存在（应用清单或依赖清单的写接口） |
@@ -75,7 +75,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 500 | `internal_error` | 服务端或存储层错误 |
 | 502 | `auth_upstream_unavailable` | JWKS 上游身份服务不可用 |
 | 502 | `upstream_unavailable` | qtcloud-pi 上游调用失败 |
-| 503 | `service_unavailable` | 未配置 `QTCLOUD_PI_BASE_URL`，Agent 能力未启用 |
+| 503 | `service_unavailable` | 未配置 `QTCLOUD_PI_BASE_URL`，Agent 与对话能力未启用 |
 
 ## 5. 租户
 
@@ -591,7 +591,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 ## 11. Agent
 
-Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目鉴权、Agent 归属记录、SSE 透传与审计。Agent 分两组：项目级 `/projects/{project}/agents*` 绑定项目；租户级 `/agents*` 不绑定项目，由当前租户共享。Agent 记录在 qtcloud-pi 进程内存与服务沙箱中，服务重启或沙箱过期后会丢失。
+Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目鉴权、Agent 归属记录、SSE 透传与审计。项目级 Agent `/projects/{project}/agents*` 绑定项目。租户级的对话能力由 provider 的 `/chat*` 提供：provider 维护会话与消息历史，内部调用 qtcloud-pi 的 Agent 执行，不向客户端暴露 Agent 概念，见 11.10。Agent 自身记录在 qtcloud-pi 进程内存与服务沙箱中，服务重启或沙箱过期后会丢失。
 
 ### 11.1 创建 Agent
 
@@ -622,13 +622,13 @@ Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目�
 }
 ```
 
-`project` 可选。项目级路径始终使用路径里的项目，`project` 省略或与路径一致；租户级路径 `/agents/{agentId}/messages` 可指定项目，指定后 provider 读取该项目资源，把资源正文同步到 Agent 工作区，并在消息中注入项目资料清单（项目名称、说明、类别与工作区文件路径、更新时间）。清单不包含资源正文，Agent 需要内容时读取工作区文件；未指定项目或项目下没有资源时按原文发送。上下文按项目与资源摘要记录在 Agent 归属中，同一项目且资源未变化时不重复注入，资源新增、更新、删除或切换项目后重新注入。
+`project` 可选。项目级路径始终使用路径里的项目，`project` 省略或与路径一致。指定项目后 provider 读取该项目资源，把资源正文同步到 Agent 工作区，并在消息中注入项目资料清单（项目名称、说明、类别与工作区文件路径、更新时间）。清单不包含资源正文，Agent 需要内容时读取工作区文件；未指定项目或项目下没有资源时按原文发送。上下文按项目与资源摘要记录在 Agent 归属中，同一项目且资源未变化时不重复注入，资源新增、更新、删除或切换项目后重新注入。
 
 项目有资源时，provider 在发送消息前把资源写入 Agent 工作区，路径为 `projects/{project}/categories/{category}/resources/{resource}`。同项目且完整资源内容未变化时不重复写入；资源更新或删除时同步更新、删除已同步的工作区文件。工作区由 qtcloud-pi 提供，文件接口与 Agent 工作目录同为该工作区根目录。
 
 成功返回 `200`，`Content-Type: text/event-stream`。事件与 qtcloud-pi 一致，常用事件包括 `token`、`thinking`、`tool_start`、`tool_output`、`tool_end`、`done`、`error` 等。SSE 响应逐块透传，不等待完整响应。
 
-错误：消息为空或请求体非法回 `400 invalid_request`；Agent 不存在或已过期、租户级指定项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。
+错误：消息为空或请求体非法回 `400 invalid_request`；Agent 不存在或已过期、指定项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。
 
 ### 11.3 删除 Agent
 
@@ -656,15 +656,13 @@ Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目�
 
 ### 11.7 归属与生命周期
 
-provider 在 `agents/<租户>/<项目>/<agentId>.json` 保存项目级 Agent 归属，在 `agents/<租户>/_/<agentId>.json` 保存租户级 Agent 归属（`_` 不在项目名合法字符内，不会与项目目录冲突），用于多 FC 实例下的越权校验；Agent 消息与文件接口在确认归属后才转发到 qtcloud-pi。Agent 创建、消息、删除与文件写操作记录审计对象；审计记录不包含消息正文与文件内容。
+provider 在 `agents/<租户>/<项目>/<agentId>.json` 保存项目级 Agent 归属，用于多 FC 实例下的越权校验；Agent 消息与文件接口在确认归属后才转发到 qtcloud-pi。对话的记录位置与生命周期见 11.10。Agent 创建、消息、删除与文件写操作记录审计对象；审计记录不包含消息正文与文件内容。
 
 ### 11.8 工作区变更
 
 Agent 对工作区中项目资源文件的修改、新增与删除会与项目当前资源比较，形成待确认变更。
 
-`GET /agents/{agentId}/workspace/changes?project={project}`
-
-项目级路径：`GET /projects/{project}/agents/{agentId}/workspace/changes`。
+`GET /projects/{project}/agents/{agentId}/workspace/changes`
 
 权限与所属 Agent 一致。响应 `200`：
 
@@ -685,23 +683,13 @@ Agent 对工作区中项目资源文件的修改、新增与删除会与项目�
 
 `action` 取 `create`、`update`、`delete`；只比较项目已启用类别下 `projects/{project}/categories/{category}/resources/{resource}` 形式的工作区文件。`delete` 仅针对最近一次同步到工作区的资源文件在工作区中缺失的情况。无变更时 `changes` 为空数组。
 
-错误：缺少 `project` 或与路径不一致回 `400 invalid_request`；项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。
+错误：`project` 与路径不一致回 `400 invalid_request`；项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。
 
 ### 11.9 写回项目资源
 
-`POST /agents/{agentId}/workspace/apply`
+`POST /projects/{project}/agents/{agentId}/workspace/apply`
 
-项目级路径：`POST /projects/{project}/agents/{agentId}/workspace/apply`。
-
-请求体：
-
-```json
-{
-  "project": "identity"
-}
-```
-
-项目级路径可省略 `project`。按当前工作区差异依次写回：`create` 与 `update` 写入资源对象，`delete` 删除资源对象，每条记录 `resource.put` 或 `resource.delete` 审计。写入完成后清空该 Agent 的上下文与工作区同步记录，下次发送消息时重新同步。单个资源正文超过 16 MiB 回 `413 payload_too_large`。
+请求体可省略或为 `{}`；携带 `project` 时必须与路径一致。按当前工作区差异依次写回：`create` 与 `update` 写入资源对象，`delete` 删除资源对象，每条记录 `resource.put` 或 `resource.delete` 审计。写入完成后清空该 Agent 的上下文与工作区同步记录，下次发送消息时重新同步。单个资源正文超过 16 MiB 回 `413 payload_too_large`。
 
 响应 `200`：
 
@@ -723,22 +711,131 @@ Agent 对工作区中项目资源文件的修改、新增与删除会与项目�
 
 错误约定同 11.8。
 
-### 11.10 租户级 Agent
+### 11.10 对话
 
-租户级 Agent 不绑定项目，供助理页等不依赖项目的对话场景使用。鉴权与其他租户级接口一致，按 `X-Qtcloud-Tenant` 解析租户；项目级 `agent` 凭据访问租户级 Agent 返回 `403 forbidden`。
+对话是租户级的会话入口，不绑定项目，供助理页、CLI 等场景使用。provider 自己维护会话与消息历史：会话记录落桶 `chat/<租户>/<conversationId>.json`，消息落桶 `chat/<租户>/<conversationId>/messages/<messageId>.json`；每个会话在 qtcloud-pi 侧对应一个 Agent，客户端只看到 provider 生成的对话标识。provider 负责会话记录、项目资料上下文与消息持久化，推理和项目文件处理由 qtcloud-pi 完成。
+
+鉴权与其他租户级接口一致，按 `X-Qtcloud-Tenant` 解析租户；项目级 `agent` 凭据访问对话接口返回 `403 forbidden`。
 
 | **方法** | **路径** | **说明** |
 |:---------|:---------|:---------|
-| `POST` | `/agents` | 创建租户级 Agent，响应 `201 {"id":"sbx-xxxx"}` |
-| `POST` | `/agents/{agentId}/messages` | 发送消息，请求体与 SSE 约定同 11.2；可带可选 `project` 注入该项目资源上下文 |
-| `DELETE` | `/agents/{agentId}` | 删除租户级 Agent，成功返回 `204` |
-| `PUT` | `/agents/{agentId}/files?path={path}` | 写入工作区文件，约定同 11.4 |
-| `GET` | `/agents/{agentId}/files?path={path}` | 读取工作区文件，约定同 11.5 |
-| `DELETE` | `/agents/{agentId}/files?path={path}` | 删除工作区文件，约定同 11.6 |
-| `GET` | `/agents/{agentId}/workspace/changes?project={project}` | 列出工作区待确认变更，约定同 11.8 |
-| `POST` | `/agents/{agentId}/workspace/apply` | 将工作区变更写回项目资源，约定同 11.9 |
+| `POST` | `/chat` | 创建对话 |
+| `GET` | `/chat` | 列出当前租户的对话 |
+| `GET` | `/chat/{conversationId}` | 获取对话信息 |
+| `DELETE` | `/chat/{conversationId}` | 删除对话与消息历史 |
+| `GET` | `/chat/{conversationId}/messages` | 列出消息历史 |
+| `POST` | `/chat/{conversationId}/messages` | 发送消息（SSE） |
+| `GET` | `/chat/{conversationId}/workspace/changes?project={project}` | 列出工作区待确认变更 |
+| `POST` | `/chat/{conversationId}/workspace/apply` | 将工作区变更写回项目资源 |
 
-错误：未配置或上游不可用回 `503 service_unavailable` / `502 upstream_unavailable`；Agent 不存在或已过期回 `404 not_found`；项目级 `agent` 凭据访问回 `403 forbidden`。
+#### 11.10.1 创建对话
+
+`POST /chat`
+
+请求体可为空，或使用 `{"title":"整理资料"}` 指定标题。`title` 最多 200 个字符；不指定时首条消息自动生成标题。响应 `201`：
+
+```json
+{
+  "id": "01J...",
+  "title": "整理资料",
+  "createdAt": "2026-12-18T10:00:00+08:00",
+  "updatedAt": "2026-12-18T10:00:00+08:00"
+}
+```
+
+失败状态：`502 upstream_unavailable`（qtcloud-pi 创建失败）、`503 service_unavailable`（未配置）。
+
+#### 11.10.2 列出对话
+
+`GET /chat`
+
+响应 `200`：
+
+```json
+{
+  "conversations": [
+    {
+      "id": "01J...",
+      "title": "整理资料",
+      "createdAt": "2026-12-18T10:00:00+08:00",
+      "updatedAt": "2026-12-18T10:01:00+08:00"
+    }
+  ]
+}
+```
+
+按 `updatedAt` 倒序排列；没有对话时 `conversations` 为空数组。
+
+#### 11.10.3 获取对话
+
+`GET /chat/{conversationId}`
+
+成功返回 `200` 对话对象；不存在回 `404 not_found`。
+
+#### 11.10.4 删除对话
+
+`DELETE /chat/{conversationId}`
+
+释放 qtcloud-pi 侧 Agent，删除对话记录与全部消息。成功返回 `204`；对话不存在回 `404 not_found`。上游 Agent 已不存在时仍按成功删除处理。
+
+#### 11.10.5 列出消息历史
+
+`GET /chat/{conversationId}/messages`
+
+响应 `200`，消息按时间正序排列：
+
+```json
+{
+  "messages": [
+    {
+      "id": "01J...",
+      "role": "user",
+      "content": "你好",
+      "project": "identity",
+      "createdAt": "2026-12-18T10:00:10+08:00"
+    },
+    {
+      "id": "01J...",
+      "role": "assistant",
+      "content": "你好，需要我处理什么？",
+      "createdAt": "2026-12-18T10:00:12+08:00"
+    }
+  ]
+}
+```
+
+`role` 取 `user` 或 `assistant`；`project` 仅出现在附带项目资料的用户消息上。没有消息时 `messages` 为空数组。
+
+#### 11.10.6 发送消息（SSE）
+
+`POST /chat/{conversationId}/messages`
+
+请求体：
+
+```json
+{
+  "message": "看看项目",
+  "project": "identity"
+}
+```
+
+`project` 可选；指定后按 11.2 的方式读取项目资源、同步到 Agent 工作区并注入项目资料清单。provider 把用户消息与流式返回的 `token` 事件文本保存到消息历史；成功后流式响应结束，`GET .../messages` 可读取完整对话。
+
+成功返回 `200`，`Content-Type: text/event-stream`，事件与 qtcloud-pi 一致（常用 `token`、`thinking`、`tool_start`、`tool_output`、`tool_end`、`done`、`error`），逐块透传。
+
+错误：消息为空或请求体非法回 `400 invalid_request`；对话不存在、指定项目不存在回 `404 not_found`；上游失败回 `502 upstream_unavailable`。上游 Agent 过期（`404`）时 provider 自动重建 Agent 并重试一次。
+
+#### 11.10.7 工作区变更
+
+`GET /chat/{conversationId}/workspace/changes?project={project}`
+
+`project` 必填。响应与错误约定同 11.8；变更针对该对话当前关联的 Agent 工作区。
+
+#### 11.10.8 写回项目资源
+
+`POST /chat/{conversationId}/workspace/apply`
+
+请求体 `{"project":"identity"}`。响应与错误约定同 11.9。
 
 ## 12. 数据模型
 
@@ -837,8 +934,27 @@ Agent 对工作区中项目资源文件的修改、新增与删除会与项目�
 |:---------|:---------|:---------|
 | `id` | string | qtcloud-pi 返回的 Agent 标识，不透明字符串 |
 | `tenant` | string | 归属租户 |
-| `project` | string | 归属项目；租户级 Agent 为空
+| `project` | string | 归属项目 |
 | `createdBy` | string | 创建者凭据标识 |
+| `createdAt` | string | 创建时间（ISO 8601） |
+
+### Conversation
+
+| **字段** | **类型** | **说明** |
+|:---------|:---------|:---------|
+| `id` | string | provider 生成的对话标识 |
+| `title` | string | 对话标题；创建时未指定则由首条消息生成 |
+| `createdAt` | string | 创建时间（ISO 8601） |
+| `updatedAt` | string | 最近更新时间（ISO 8601） |
+
+### ChatMessage
+
+| **字段** | **类型** | **说明** |
+|:---------|:---------|:---------|
+| `id` | string | 消息标识 |
+| `role` | string | 消息角色，`user` 或 `assistant` |
+| `content` | string | 消息正文 |
+| `project` | string | 附带项目资料的用户消息所指定的项目；其他消息不返回 |
 | `createdAt` | string | 创建时间（ISO 8601） |
 
 ### Product

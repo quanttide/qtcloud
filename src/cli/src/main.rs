@@ -14,7 +14,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// 与量潮云 Agent 对话（调试对话入口）
+    /// 与量潮云对话（调试对话入口）
     Chat {
         /// 要发送的消息；省略时进入交互模式
         message: Vec<String>,
@@ -24,10 +24,10 @@ enum Commands {
         /// 附加项目资料；缺省读 QTCLOUD_PROJECT
         #[arg(long)]
         project: Option<String>,
-        /// 复用指定 Agent；缺省复用本地缓存的 Agent，过期时自动重建
-        #[arg(long)]
-        agent: Option<String>,
-        /// 强制创建新 Agent
+        /// 复用指定对话；缺省复用本地缓存的对话，过期时自动重建
+        #[arg(long, alias = "agent")]
+        conversation: Option<String>,
+        /// 强制创建新对话
         #[arg(long)]
         new: bool,
         /// API 基址；缺省读 QTCLOUD_API_BASE 或 https://api.quanttide.com/qtcloud
@@ -42,7 +42,7 @@ enum Commands {
         /// 回复后把工作区变更写回项目资源
         #[arg(long)]
         apply: bool,
-        /// 清除本地缓存的 Agent 后重新开始
+        /// 清除本地缓存的对话后重新开始
         #[arg(long)]
         reset: bool,
     },
@@ -111,7 +111,7 @@ fn main() {
             message,
             tenant,
             project,
-            agent,
+            conversation,
             new,
             api_base,
             token,
@@ -122,8 +122,8 @@ fn main() {
             message,
             tenant,
             project,
-            agent,
-            new_agent: new,
+            conversation,
+            new_conversation: new,
             api_base,
             token,
             raw,

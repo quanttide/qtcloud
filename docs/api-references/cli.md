@@ -6,7 +6,7 @@
 
 | 命令 | 做什么 | 对应端点 | 状态 |
 |:-----|:-----|:-----|:-----|
-| `qtcloud chat` | 与租户级 Agent 对话并查看工作区变更 | `/agents*`、`/agents/{id}/workspace*` | 已接入 |
+| `qtcloud chat` | 与租户级对话交互并查看工作区变更 | `/chat*`、`/chat/{id}/workspace*` | 已接入 |
 | `qtcloud metadata show` | 打印桶内结构清单（期望状态） | `GET /metadata` | 后续 |
 | `qtcloud metadata check` | 清单与桶里实际前缀逐层比对，回差异 | `GET /metadata/check` | 后续 |
 | `qtcloud metadata apply` | 按清单补齐缺失的目录对象（只增不删） | `POST /metadata/apply` | 后续 |
@@ -18,7 +18,7 @@
 
 ## 对话
 
-`qtcloud chat` 通过 provider 的租户级 Agent 接口调试助理，不直接连接 qtcloud-pi。
+`qtcloud chat` 通过 provider 的对话接口调试助理，不直接连接 qtcloud-pi。
 
 ```bash
 QTCLOUD_API_BASE=http://127.0.0.1:8080 \
@@ -38,9 +38,9 @@ qtcloud chat --project identity
 | `[MESSAGE]...` | 要发送的消息；省略时逐行从标准输入读取，进入交互模式 |
 | `--tenant <name>` | 租户标识；缺省读 `QTCLOUD_TENANT` |
 | `--project <name>` | 附加项目资料；缺省读 `QTCLOUD_PROJECT` |
-| `--agent <id>` | 复用指定 Agent；缺省复用本地缓存的 Agent |
-| `--new` | 强制创建新 Agent |
-| `--reset` | 清除本地缓存的 Agent 后重新开始 |
+| `--conversation <id>` | 复用指定对话；缺省复用本地缓存的对话；`--agent` 仍作为别名接受 |
+| `--new` | 强制创建新对话 |
+| `--reset` | 清除本地缓存的对话后重新开始 |
 | `--api-base <url>` | API 基址；缺省读 `QTCLOUD_API_BASE`，再缺省 `https://api.quanttide.com/qtcloud` |
 | `--token <token>` | 访问令牌；缺省读 `QTCLOUD_TOKEN` 或 `QTCLOUD_ADMIN_TOKEN` |
 | `--raw` | 打印原始 SSE 事件，便于排查上游事件 |
@@ -48,10 +48,10 @@ qtcloud chat --project identity
 
 行为约定：
 
-- 首次运行时创建租户级 Agent（`POST /agents`），Agent 标识按租户缓存在 `$XDG_CACHE_HOME/qtcloud/` 或 `~/.cache/qtcloud/`；缓存中的 Agent 过期回 `404` 时自动重建并重试一次；
+- 首次运行时创建对话（`POST /chat`），对话标识按租户缓存在 `$XDG_CACHE_HOME/qtcloud/` 或 `~/.cache/qtcloud/`；缓存中的对话过期回 `404` 时自动重建并重试一次（环境变量 `QTCLOUD_CONVERSATION_ID`，仍兼容 `QTCLOUD_AGENT_ID`）；
 - 消息流式输出 `token` 事件文本；`error` 事件按错误返回；`--raw` 时原样打印每个事件块；
-- 指定 `--project` 时，回复结束读取 `GET /agents/{agentId}/workspace/changes?project=...`，列出待确认的新增、更新、删除项；只有显式传 `--apply` 才调用 `POST /agents/{agentId}/workspace/apply` 写回；
-- 错误按退出码契约返回：参数、鉴权、连接或上游错误退 `2`，Agent 或项目等对象不存在退 `3`。
+- 指定 `--project` 时，回复结束读取 `GET /chat/{conversationId}/workspace/changes?project=...`，列出待确认的新增、更新、删除项；只有显式传 `--apply` 才调用 `POST /chat/{conversationId}/workspace/apply` 写回；
+- 错误按退出码契约返回：参数、鉴权、连接或上游错误退 `2`，对话或项目等对象不存在退 `3`。
 
 ## 形态：读写分离
 

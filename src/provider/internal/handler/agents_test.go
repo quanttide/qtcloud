@@ -36,6 +36,7 @@ func newAgentsTestEnv(t *testing.T, piServer *httptest.Server) (*http.ServeMux, 
 	NewMetadata(st, "qtcloud-provider", authenticator, audit).Register(mux)
 	NewProjects(st, authenticator, audit).Register(mux)
 	NewAgents(st, authenticator, audit, piClient).Register(mux)
+	NewChat(st, authenticator, audit, piClient).Register(mux)
 	return mux, st
 }
 
@@ -224,57 +225,10 @@ func TestAgentEndpointsProxyPi(t *testing.T) {
 	}
 	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+created.ID+"/messages", testAdminToken, h, `{"message":"hi"}`), http.StatusNotFound, "not_found")
 
-	// 租户级 Agent：不绑定项目，按租户鉴权
-	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents", "", h, ""), http.StatusUnauthorized, "unauthorized")
-	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents", testAdminToken, nil, ""), http.StatusBadRequest, "tenant_required")
-	tenantRec := serveWith(t, mux, http.MethodPost, "/agents", testAdminToken, h, "")
-	if tenantRec.Code != http.StatusCreated {
-		t.Fatalf("POST /agents = %d, body=%s", tenantRec.Code, tenantRec.Body.String())
+	// 根目录 /agents 已下线，租户级对话改走 /chat
+	if rec := serveWith(t, mux, http.MethodPost, "/agents", testAdminToken, h, ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("POST /agents = %d, want 404", rec.Code)
 	}
-	var tenantCreated struct {
-		ID string `json:"id"`
-	}
-	_ = json.Unmarshal(tenantRec.Body.Bytes(), &tenantCreated)
-	if tenantCreated.ID == "" {
-		t.Fatalf("tenant agent id empty: %s", tenantRec.Body.String())
-	}
-
-	// 项目级 agent 凭据不能访问租户级 Agent
-	tokenRec := serveWith(t, mux, http.MethodPost, "/projects/demo/tokens", testAdminToken, h, "")
-	if tokenRec.Code != http.StatusCreated {
-		t.Fatalf("POST tokens = %d, body=%s", tokenRec.Code, tokenRec.Body.String())
-	}
-	var issued struct {
-		Token string `json:"token"`
-	}
-	_ = json.Unmarshal(tokenRec.Body.Bytes(), &issued)
-	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents", issued.Token, h, ""), http.StatusForbidden, "forbidden")
-
-	tenantMsg := serveWith(t, mux, http.MethodPost, "/agents/"+tenantCreated.ID+"/messages", testAdminToken, h, `{"message":"办公"}`)
-	if tenantMsg.Code != http.StatusOK || !strings.Contains(tenantMsg.Body.String(), "event: token") {
-		t.Fatalf("POST /agents/{id}/messages = %d %q", tenantMsg.Code, tenantMsg.Body.String())
-	}
-	if len(messages) != 5 || messages[4] != "办公" {
-		t.Fatalf("tenant plain message = %#v", messages)
-	}
-	tenantCtxMsg := serveWith(t, mux, http.MethodPost, "/agents/"+tenantCreated.ID+"/messages", testAdminToken, h, `{"message":"看看项目","project":"demo"}`)
-	if tenantCtxMsg.Code != http.StatusOK {
-		t.Fatalf("POST /agents/{id}/messages with project = %d %q", tenantCtxMsg.Code, tenantCtxMsg.Body.String())
-	}
-	if len(messages) != 6 || !strings.Contains(messages[5], "note.md") || !strings.Contains(messages[5], "看看项目") {
-		t.Fatalf("tenant context message = %#v", messages)
-	}
-	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents/"+tenantCreated.ID+"/messages", testAdminToken, h, `{"message":"看看缺失项目","project":"missing"}`), http.StatusNotFound, "not_found")
-	if rec := serveWith(t, mux, http.MethodPut, "/agents/"+tenantCreated.ID+"/files?path=notes/a.md", testAdminToken, h, "office"); rec.Code != http.StatusNoContent {
-		t.Fatalf("PUT tenant file = %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := serveWith(t, mux, http.MethodGet, "/agents/"+tenantCreated.ID+"/files?path=notes/a.md", testAdminToken, h, ""); rec.Code != http.StatusOK || rec.Body.String() != "office" {
-		t.Fatalf("GET tenant file = %d %q", rec.Code, rec.Body.String())
-	}
-	if rec := serveWith(t, mux, http.MethodDelete, "/agents/"+tenantCreated.ID, testAdminToken, h, ""); rec.Code != http.StatusNoContent {
-		t.Fatalf("DELETE tenant agent = %d %s", rec.Code, rec.Body.String())
-	}
-	assertErrorCode(t, serveWith(t, mux, http.MethodPost, "/agents/"+tenantCreated.ID+"/messages", testAdminToken, h, `{"message":"hi"}`), http.StatusNotFound, "not_found")
 }
 
 func TestAgentsUnavailableWithoutPiConfig(t *testing.T) {
@@ -370,9 +324,9 @@ func TestAgentWorkspaceChangesAndApply(t *testing.T) {
 			t.Fatalf("PUT resource %s = %d %s", name, rec.Code, rec.Body.String())
 		}
 	}
-	createRec := serveWith(t, mux, http.MethodPost, "/agents", testAdminToken, h, "")
+	createRec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents", testAdminToken, h, "")
 	if createRec.Code != http.StatusCreated {
-		t.Fatalf("POST /agents = %d, body=%s", createRec.Code, createRec.Body.String())
+		t.Fatalf("POST projects/demo/agents = %d, body=%s", createRec.Code, createRec.Body.String())
 	}
 	var created struct {
 		ID string `json:"id"`
@@ -384,7 +338,7 @@ func TestAgentWorkspaceChangesAndApply(t *testing.T) {
 	}
 
 	// 发送带项目的消息后，项目资源被同步到 Agent 工作区
-	msgRec := serveWith(t, mux, http.MethodPost, "/agents/"+agentID+"/messages", testAdminToken, h, `{"message":"整理项目资料","project":"demo"}`)
+	msgRec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+agentID+"/messages", testAdminToken, h, `{"message":"整理项目资料"}`)
 	if msgRec.Code != http.StatusOK {
 		t.Fatalf("POST message = %d %q", msgRec.Code, msgRec.Body.String())
 	}
@@ -396,17 +350,17 @@ func TestAgentWorkspaceChangesAndApply(t *testing.T) {
 	}
 
 	// 模拟 Agent 在工作区修改、新增与删除资源文件
-	if rec := serveWith(t, mux, http.MethodPut, "/agents/"+agentID+"/files?path=projects/demo/categories/journal/resources/note.md", testAdminToken, h, "改过的内容"); rec.Code != http.StatusNoContent {
+	if rec := serveWith(t, mux, http.MethodPut, "/projects/demo/agents/"+agentID+"/files?path=projects/demo/categories/journal/resources/note.md", testAdminToken, h, "改过的内容"); rec.Code != http.StatusNoContent {
 		t.Fatalf("PUT workspace note = %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := serveWith(t, mux, http.MethodPut, "/agents/"+agentID+"/files?path=projects/demo/categories/journal/resources/new.md", testAdminToken, h, "新增内容"); rec.Code != http.StatusNoContent {
+	if rec := serveWith(t, mux, http.MethodPut, "/projects/demo/agents/"+agentID+"/files?path=projects/demo/categories/journal/resources/new.md", testAdminToken, h, "新增内容"); rec.Code != http.StatusNoContent {
 		t.Fatalf("PUT workspace new = %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := serveWith(t, mux, http.MethodDelete, "/agents/"+agentID+"/files?path=projects/demo/categories/journal/resources/old.md", testAdminToken, h, ""); rec.Code != http.StatusNoContent {
+	if rec := serveWith(t, mux, http.MethodDelete, "/projects/demo/agents/"+agentID+"/files?path=projects/demo/categories/journal/resources/old.md", testAdminToken, h, ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("DELETE workspace old = %d %s", rec.Code, rec.Body.String())
 	}
 
-	changesRec := serveWith(t, mux, http.MethodGet, "/agents/"+agentID+"/workspace/changes?project=demo", testAdminToken, h, "")
+	changesRec := serveWith(t, mux, http.MethodGet, "/projects/demo/agents/"+agentID+"/workspace/changes", testAdminToken, h, "")
 	if changesRec.Code != http.StatusOK {
 		t.Fatalf("GET changes = %d %s", changesRec.Code, changesRec.Body.String())
 	}
@@ -428,7 +382,7 @@ func TestAgentWorkspaceChangesAndApply(t *testing.T) {
 		t.Fatalf("actions = %#v", actions)
 	}
 
-	applyRec := serveWith(t, mux, http.MethodPost, "/agents/"+agentID+"/workspace/apply", testAdminToken, h, `{"project":"demo"}`)
+	applyRec := serveWith(t, mux, http.MethodPost, "/projects/demo/agents/"+agentID+"/workspace/apply", testAdminToken, h, `{}`)
 	if applyRec.Code != http.StatusOK {
 		t.Fatalf("POST apply = %d %s", applyRec.Code, applyRec.Body.String())
 	}
@@ -440,7 +394,7 @@ func TestAgentWorkspaceChangesAndApply(t *testing.T) {
 	}
 	assertErrorCode(t, serveWith(t, mux, http.MethodGet, "/projects/demo/categories/journal/resources/old.md?raw=1", testAdminToken, h, ""), http.StatusNotFound, "not_found")
 
-	afterRec := serveWith(t, mux, http.MethodGet, "/agents/"+agentID+"/workspace/changes?project=demo", testAdminToken, h, "")
+	afterRec := serveWith(t, mux, http.MethodGet, "/projects/demo/agents/"+agentID+"/workspace/changes", testAdminToken, h, "")
 	if afterRec.Code != http.StatusOK {
 		t.Fatalf("GET changes after apply = %d %s", afterRec.Code, afterRec.Body.String())
 	}

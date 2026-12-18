@@ -31,18 +31,19 @@ Lite 不写入项目与资源，不提供产品入口管理，也不实现密码
 
 ### 2.3 助理
 
-助理页按当前组织使用租户级 Agent（不绑定项目），请求携带 `Authorization: Bearer <access_token>` 与 `X-Qtcloud-Tenant: <组织标识>`：
+助理页按当前组织使用租户级对话（不绑定项目），请求携带 `Authorization: Bearer <access_token>` 与 `X-Qtcloud-Tenant: <组织标识>`：
 
-- `POST /agents`：创建租户级 Agent，返回 `{"id":"..."}`；
-- `POST /agents/{agentId}/messages`：发送 `{"message":"...","project":"..."}`，`project` 可选，选中项目资料时携带，响应为 SSE 事件流；
-- `DELETE /agents/{agentId}`：删除租户级 Agent；
-- `PUT/GET/DELETE /agents/{agentId}/files?path=...`：读写 Agent 工作区文件（Lite 页面暂不直接使用）；
-- `GET /agents/{agentId}/workspace/changes?project=...`：读取 Agent 工作区相对项目资源的待确认变更；
-- `POST /agents/{agentId}/workspace/apply`：请求体 `{"project":"..."}`，把工作区变更写回项目资源。
+- `POST /chat`：创建对话，返回 `{"id":"..."}`；
+- `POST /chat/{conversationId}/messages`：发送 `{"message":"...","project":"..."}`，`project` 可选，选中项目资料时携带，响应为 SSE 事件流；
+- `DELETE /chat/{conversationId}`：删除对话与消息历史；
+- `GET /chat/{conversationId}/workspace/changes?project=...`：读取对话工作区相对项目资源的待确认变更；
+- `POST /chat/{conversationId}/workspace/apply`：请求体 `{"project":"..."}`，把工作区变更写回项目资源。
+
+对话会话与消息历史由 provider 保存，推理与项目文件处理由 qtcloud-pi 的 Agent 完成；Lite 不直接接触 Agent 标识，也不调用工作区文件读写接口。
 
 助理页在组织下方提供项目资料选择器，默认“不附加项目资料”，按组织缓存已选项目；从项目详情“与助理对话”进入时写入该项目。发送消息携带选中项目后，Provider 把项目资源同步到 Agent 工作区并注入项目资料清单（不含资源正文），项目无资源时不注入。选中项目时每轮回复结束后读取工作区变更并在助理页展示待确认卡片，用户点击“保存到项目”才调用写回接口；未确认前不改动项目资源。
 
-项目级 `agent` 凭据不能访问 `/agents*`；接口细节见 [云 API 参考](../api-references/provider.md)。
+项目级 `agent` 凭据不能访问 `/chat*`；接口细节见 [云 API 参考](../api-references/provider.md)。
 
 ### 2.4 身份云账号
 
@@ -101,7 +102,7 @@ src/lite/src/
 ├── services/http.ts            # Taro.request 封装、错误解析与提示
 ├── services/product_api.ts     # 请求 /products?surface=lite
 ├── services/project_api.ts     # 请求组织、项目、类别与资源
-├── services/agent_api.ts       # 请求租户级 /agents 创建、SSE 对话与删除
+├── services/agent_api.ts       # 请求 /chat 创建对话、SSE 消息、工作区变更与删除
 ├── services/auth_api.ts        # 登录、注册、验证码与账号信息
 ├── utils/markdown.ts           # Markdown 解析为块、行内片段与图片
 ├── utils/login_return.ts       # 登录后返回项目页与恢复目标

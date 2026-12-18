@@ -12,8 +12,8 @@ pub struct ChatOptions {
     pub message: Vec<String>,
     pub tenant: Option<String>,
     pub project: Option<String>,
-    pub agent: Option<String>,
-    pub new_agent: bool,
+    pub conversation: Option<String>,
+    pub new_conversation: bool,
     pub api_base: Option<String>,
     pub token: Option<String>,
     pub raw: bool,
@@ -113,7 +113,7 @@ impl Client {
 
     fn send_message(
         &self,
-        agent_id: &str,
+        conversation_id: &str,
         message: &str,
         project: Option<&str>,
         raw: bool,
@@ -122,7 +122,7 @@ impl Client {
         if let Some(project) = project {
             body["project"] = Value::String(project.to_string());
         }
-        let path = format!("/agents/{}/messages", encode_path(agent_id));
+        let path = format!("/chat/{}/messages", encode_path(conversation_id));
         let resp = self
             .request("POST", &path)
             .set("Accept", "text/event-stream")
@@ -162,12 +162,12 @@ impl Client {
 
     fn fetch_changes(
         &self,
-        agent_id: &str,
+        conversation_id: &str,
         project: &str,
     ) -> Result<Vec<WorkspaceChange>, HttpFailure> {
         let path = format!(
-            "/agents/{}/workspace/changes?project={}",
-            encode_path(agent_id),
+            "/chat/{}/workspace/changes?project={}",
+            encode_path(conversation_id),
             encode_query(project)
         );
         let value = self.json_call("GET", &path, None)?;
@@ -188,8 +188,8 @@ impl Client {
             .collect())
     }
 
-    fn apply_changes(&self, agent_id: &str, project: &str) -> Result<usize, HttpFailure> {
-        let path = format!("/agents/{}/workspace/apply", encode_path(agent_id));
+    fn apply_changes(&self, conversation_id: &str, project: &str) -> Result<usize, HttpFailure> {
+        let path = format!("/chat/{}/workspace/apply", encode_path(conversation_id));
         let value = self.json_call("POST", &path, Some(&json!({ "project": project })))?;
         Ok(value.get("applied").and_then(Value::as_u64).unwrap_or(0) as usize)
     }
@@ -366,7 +366,7 @@ fn cache_path(tenant: &str) -> Option<PathBuf> {
         .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache")))?;
     Some(
         root.join("qtcloud")
-            .join(format!("chat-agent-{}.json", sanitize(tenant))),
+            .join(format!("chat-conversation-{}.json", sanitize(tenant))),
     )
 }
 
@@ -376,7 +376,7 @@ fn load_cached(tenant: &str, base: &str) -> Option<String> {
     let value: Value = serde_json::from_str(&raw).ok()?;
     if value.get("base").and_then(Value::as_str) == Some(base) {
         value
-            .get("agent")
+            .get("conversation")
             .and_then(Value::as_str)
             .map(str::to_string)
     } else {
@@ -384,14 +384,14 @@ fn load_cached(tenant: &str, base: &str) -> Option<String> {
     }
 }
 
-fn save_cached(tenant: &str, base: &str, agent_id: &str) {
+fn save_cached(tenant: &str, base: &str, conversation_id: &str) {
     let Some(path) = cache_path(tenant) else {
         return;
     };
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    let body = json!({ "base": base, "agent": agent_id });
+    let body = json!({ "base": base, "conversation": conversation_id });
     let _ = fs::write(path, body.to_string());
 }
 
@@ -401,8 +401,8 @@ fn clear_cached(tenant: &str) {
     }
 }
 
-fn create_agent(client: &Client) -> Result<String, HttpFailure> {
-    let value = client.json_call("POST", "/agents", None)?;
+fn create_conversation(client: &Client) -> Result<String, HttpFailure> {
+    let value = client.json_call("POST", "/chat", None)?;
     value
         .get("id")
         .and_then(Value::as_str)
@@ -410,7 +410,7 @@ fn create_agent(client: &Client) -> Result<String, HttpFailure> {
         .map(str::to_string)
         .ok_or_else(|| HttpFailure {
             status: None,
-            message: "创建 Agent 失败：响应缺少 id".to_string(),
+            message: "创建对话失败：响应缺少 id".to_string(),
         })
 }
 
@@ -425,7 +425,7 @@ fn action_label(action: &str) -> &str {
 
 struct Session<'a> {
     client: &'a Client,
-    agent_id: String,
+    conversation_id: String,
     tenant: &'a str,
     base: &'a str,
     project: Option<&'a str>,
@@ -438,28 +438,28 @@ impl Session<'_> {
     fn chat_round(&mut self, text: &str) -> Result<(), CmdError> {
         let client = self.client;
         let project = self.project;
-        let result = match client.send_message(&self.agent_id, text, project, self.raw) {
+        let result = match client.send_message(&self.conversation_id, text, project, self.raw) {
             Ok(()) => Ok(()),
             Err(failure)
                 if self.auto_recreate
                     && failure.status == Some(404)
-                    && failure.message.contains("Agent") =>
+                    && (failure.message.contains("对话") || failure.message.contains("Agent")) =>
             {
-                eprintln!("Agent 已过期，重新创建…");
+                eprintln!("对话已过期，重新创建…");
                 clear_cached(self.tenant);
-                let id = create_agent(client).map_err(HttpFailure::into_cmd)?;
+                let id = create_conversation(client).map_err(HttpFailure::into_cmd)?;
                 save_cached(self.tenant, self.base, &id);
-                eprintln!("Agent: {id}");
-                self.agent_id = id;
+                eprintln!("对话: {id}");
+                self.conversation_id = id;
                 client
-                    .send_message(&self.agent_id, text, project, self.raw)
+                    .send_message(&self.conversation_id, text, project, self.raw)
                     .map_err(HttpFailure::into_cmd)
             }
             Err(failure) => Err(failure.into_cmd()),
         };
         result?;
         if let Some(project) = project {
-            match client.fetch_changes(&self.agent_id, project) {
+            match client.fetch_changes(&self.conversation_id, project) {
                 Ok(changes) => {
                     if !changes.is_empty() {
                         println!("待确认变更：");
@@ -472,7 +472,7 @@ impl Session<'_> {
                             );
                         }
                         if self.apply {
-                            match client.apply_changes(&self.agent_id, project) {
+                            match client.apply_changes(&self.conversation_id, project) {
                                 Ok(count) => println!("已写回 {count} 项变更。"),
                                 Err(failure) => eprintln!("写回失败: {}", failure.message),
                             }
@@ -517,8 +517,9 @@ pub fn run(options: ChatOptions) -> Result<(), CmdError> {
         .or_else(|| env::var("QTCLOUD_PROJECT").ok())
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
-    let explicit_agent = options
-        .agent
+    let explicit_conversation = options
+        .conversation
+        .or_else(|| env::var("QTCLOUD_CONVERSATION_ID").ok())
         .or_else(|| env::var("QTCLOUD_AGENT_ID").ok())
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
@@ -527,30 +528,30 @@ pub fn run(options: ChatOptions) -> Result<(), CmdError> {
     if options.reset {
         clear_cached(&tenant);
     }
-    let cached = if explicit_agent.is_none() && !options.new_agent && !options.reset {
+    let cached = if explicit_conversation.is_none() && !options.new_conversation && !options.reset {
         load_cached(&tenant, &base)
     } else {
         None
     };
-    let auto_recreate = explicit_agent.is_none();
-    let (agent_id, created) = if let Some(id) = explicit_agent {
+    let auto_recreate = explicit_conversation.is_none();
+    let (conversation_id, created) = if let Some(id) = explicit_conversation {
         (id, false)
     } else if let Some(id) = cached {
         (id, false)
     } else {
-        let id = create_agent(&client).map_err(HttpFailure::into_cmd)?;
+        let id = create_conversation(&client).map_err(HttpFailure::into_cmd)?;
         save_cached(&tenant, &base, &id);
         (id, true)
     };
     if created {
-        eprintln!("Agent: {agent_id}");
+        eprintln!("对话: {conversation_id}");
     } else {
-        eprintln!("使用 Agent: {agent_id}");
+        eprintln!("使用对话: {conversation_id}");
     }
 
     let mut session = Session {
         client: &client,
-        agent_id,
+        conversation_id,
         tenant: &tenant,
         base: &base,
         project: project.as_deref(),

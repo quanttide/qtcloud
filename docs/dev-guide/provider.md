@@ -59,14 +59,14 @@ provider 通过桶根的 `metadata.json` 管理 OSS 的数据。这份清单是�
 
 ## 接入 qtcloud-pi（2026-12-18）
 
-provider 增加项目级与租户级 Agent 能力，通过私网调用 `qtcloud-pi` 适配服务，把创建 Agent、SSE 对话与工作区文件读写代理给 Go API 的调用方。项目级路由为 `/projects/{project}/agents*`，绑定项目；租户级路由为 `/agents*`，不绑定项目，由当前租户共享。
+provider 增加项目级 Agent 与租户级对话能力，通过私网调用 `qtcloud-pi` 适配服务。项目级路由为 `/projects/{project}/agents*`，绑定项目；租户级路由为 `/chat*`，不绑定项目，由 provider 维护会话与消息历史，内部调用 qtcloud-pi 的 Agent 执行。
 
 ### 约定
 
 - `qtcloud-pi` 只开内网访问，provider FC 挂在 `quanttide-platform` 的系统级 VPC；PrivateLink 终端节点由 `qtcloud-pi/manifests/terraform/` 管理，入口服务名为 `com.aliyuncs.privatelink.cn-hangzhou.sandbox`；
 - provider 通过 `QTCLOUD_PI_BASE_URL` 读取 qtcloud-pi 服务沙箱的私网地址（`https://3000-<sandbox-id>.cn-hangzhou-vpc.sandbox.aliyuncs.com`）；如沙箱需要流量令牌，用 `QTCLOUD_PI_TRAFFIC_TOKEN` 注入 `e2b-traffic-access-token` 请求头；
-- provider 是唯一对外的鉴权入口。项目级 Agent 路由按项目鉴权，复用 `AuthenticateTenant`，项目级 `agent` 凭据只能访问绑定项目的 Agent；租户级 `/agents*` 只接受租户级凭据（管理口令、身份云 JWT），项目级 `agent` 凭据回 `403 forbidden`；
-- Agent 归属记录落桶：项目级 `agents/<租户>/<项目>/<agentId>.json`，租户级 `agents/<租户>/_/<agentId>.json`（`_` 不在项目名合法字符内，避免与项目目录冲突）。`qtcloud-pi` 的 Agent 映射仅存在服务进程内存，provider 需要独立记录归属，才能在多实例 FC 上判断越权并处理上游重启后的 404；
+- provider 是唯一对外的鉴权入口。项目级 Agent 路由按项目鉴权，复用 `AuthenticateTenant`，项目级 `agent` 凭据只能访问绑定项目的 Agent；对话 `/chat*` 只接受租户级凭据（管理口令、身份云 JWT），项目级 `agent` 凭据回 `403 forbidden`；
+- Agent 归属记录落桶：项目级 `agents/<租户>/<项目>/<agentId>.json`；对话记录落桶：`chat/<租户>/<conversationId>.json` 与 `chat/<租户>/<conversationId>/messages/<messageId>.json`。`qtcloud-pi` 的 Agent 映射仅存在服务进程内存，provider 需要独立记录归属与 Agent 映射，才能在多实例 FC 上判断越权并处理上游重启后的 404；
 - 对话接口透传 SSE，设置 `Cache-Control: no-cache` 与 `X-Accel-Buffering: no`，客户端断开时取消上游请求；
 - 文件接口限定在 Agent 沙箱工作区 `/tmp/qtcloud-workspace` 内，拒绝绝对路径与 `..`；文本上限 16 MiB。
 
@@ -84,7 +84,7 @@ provider 增加项目级与租户级 Agent 能力，通过私网调用 `qtcloud-
 
 ### 决定
 
-采用“工作区文件 + 资料清单注入”的方案：资源正文写入 Agent 工作区，消息里只注入项目资料清单（项目、类别、工作区文件路径与更新时间，不含正文），需要内容时由 Agent 读取工作区文件。清单的模型与渲染集中在 `internal/workcontext`（纯逻辑，不依赖存储与 qtcloud-pi；quanttide-work-toolkit 的 Go 包目前仍是空壳，就绪后可迁入领域层），对象存储读数由 `contextSource` 端口实现；provider 在 `POST .../messages` 时按项目读取资源，写入工作区，并把清单与用户消息拼成一条消息交给 `qtcloud-pi`。项目级路径默认使用路径项目；租户级路径 `/agents*` 通过请求体可选 `project` 指定项目。
+采用“工作区文件 + 资料清单注入”的方案：资源正文写入 Agent 工作区，消息里只注入项目资料清单（项目、类别、工作区文件路径与更新时间，不含正文），需要内容时由 Agent 读取工作区文件。清单的模型与渲染集中在 `internal/workcontext`（纯逻辑，不依赖存储与 qtcloud-pi；quanttide-work-toolkit 的 Go 包目前仍是空壳，就绪后可迁入领域层），对象存储读数由 `contextSource` 端口实现；provider 在 `POST .../messages` 时按项目读取资源，写入工作区，并把清单与用户消息拼成一条消息交给 `qtcloud-pi`。项目级路径默认使用路径项目；对话路径 `/chat/{conversationId}/messages` 通过请求体可选 `project` 指定项目。
 
 上下文按项目与资源摘要记在 Agent 归属记录里：同项目且资源未变化时不重复注入，资源更新或切换项目后重新注入；项目没有资源时不注入。
 
@@ -94,7 +94,7 @@ provider 增加项目级与租户级 Agent 能力，通过私网调用 `qtcloud-
 
 ### 边界与后果
 
-上下文按项目与快照摘要注入；资源变化下次发送才重新注入，旧消息里的上下文仍留在会话历史里。项目资料选择必须显式指定，租户级 Agent 不自动拼接全租户资源。资源规模超过上下文预算时只保留前部分资源正文，其余列路径；点击项目详情“与助理对话”会把项目写入助理页选择器。
+上下文按项目与快照摘要注入；资源变化下次发送才重新注入，旧消息里的上下文仍留在会话历史里。项目资料选择必须显式指定，对话不自动拼接全租户资源。资源规模超过上下文预算时只保留前部分资源正文，其余列路径；点击项目详情“与助理对话”会把项目写入助理页选择器。
 
 ## Agent 工作区同步与写回（2026-12-18）
 
@@ -117,3 +117,25 @@ provider 读取并同步工作区、写回对象存储，qtcloud-pi 只提供通
 ### 边界与后果
 
 工作区差异按文件内容比较，没有三路合并：资源被外部修改时，`update` 以工作区内容覆盖当前资源，确认前用户能看到待变更列表。工作区文件超过资源上传上限（16 MiB）时拒绝写回。Agent 工作区随 qtcloud-pi 沙箱生命周期存在，沙箱重建后需重新同步；旧版本 `workspaceFiles` 缺失时不做 `delete` 推断。
+
+## 对话由 provider 维护（2026-12-18）
+
+### 背景
+
+根目录 `/agents*` 直接把 qtcloud-pi 的 Agent 概念暴露给客户端，会话历史只存在 qtcloud-pi 进程内存里，客户端还要自己保存 Agent 标识；沙箱过期后 Agent 丢失，对话与历史也随之断掉。
+
+### 决定
+
+根目录 `/agents*` 下线，改由 provider 提供 `/chat*` 对话接口。provider 自己维护会话记录（`chat/<租户>/<conversationId>.json`）与消息历史（`chat/<租户>/<conversationId>/messages/<messageId>.json`），会话标识由 provider 生成；每个会话在 qtcloud-pi 侧对应一个 Agent，映射记在会话记录里。provider 负责创建/列出/获取/删除会话、保存用户与助手消息、Agent 过期时重建并重试一次；SSE 逐块透传的同时从 `token` 事件累积助手回复并落桶。
+
+provider 只做会话编排与记录，不自己完成推理或项目文件处理：推理、工具调用与工作区操作全部由 qtcloud-pi 执行；provider 调用其 Agent 接口，并在需要时同步项目资源与读取工作区差异。
+
+项目级 `/projects/{project}/agents*` 保留，产品概念仍是项目绑定 Agent。
+
+### 理由
+
+对话是应用层的业务对象，Agent 是基础设施层的执行实例。把会话与消息留在 provider，客户端只需关心对话标识与消息历史；qtcloud-pi 沙箱过期或重建后，会话记录与历史仍在，下一次发送时 provider 可重建 Agent 继续。对话接口不再要求客户端理解或缓存上游 Agent 标识。
+
+### 边界与后果
+
+消息历史只记录用户原文与助手 `token` 拼接文本，不保存工具事件与上下文注入文本；`GET /chat/{conversationId}/messages` 按 ULID 正序返回。Agent 过期重建时新沙箱没有旧会话上下文，provider 会重新注入当前项目资料上下文并重新同步工作区，但此前对话轮次不会重放给新 Agent。删除会话时同时删除消息前缀与 qtcloud-pi 侧 Agent。对话接口不对外暴露工作区文件读写端点，项目文件处理仍通过工作区变更与写回接口完成。

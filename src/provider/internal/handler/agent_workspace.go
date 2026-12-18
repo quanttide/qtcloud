@@ -27,7 +27,41 @@ type WorkspaceChange struct {
 	Size     int    `json:"size,omitempty"`
 }
 
-func (h *AgentsHandler) syncWorkspace(ctx context.Context, agentID string, rec *agentRecord, project string, snapshot *workcontext.Snapshot) error {
+// workspaceRequestError 是工作区写回过程中带回 HTTP 语义的错误。
+type workspaceRequestError struct {
+	status  int
+	code    string
+	message string
+}
+
+func (e *workspaceRequestError) Error() string { return e.message }
+
+// prepareMessageContext 读取项目资源快照，把资源同步到 Agent 工作区，并在需要时注入资料清单。
+func (s *agentSupport) prepareMessageContext(ctx context.Context, tenant, agentID string, state *agentState, save func() error, project, message string) (string, bool, error) {
+	if project == "" {
+		return message, false, nil
+	}
+	snapshot, err := s.contexts.Snapshot(ctx, tenant, project)
+	if err != nil {
+		return "", false, err
+	}
+	if len(snapshot.SyncResources()) > 0 {
+		if err := s.syncWorkspace(ctx, agentID, state, save, project, snapshot); err != nil {
+			return "", false, err
+		}
+	}
+	if len(snapshot.Resources) > 0 || len(snapshot.Omitted) > 0 {
+		digest := snapshot.Digest()
+		if state.ContextProject != project || state.ContextDigest != digest {
+			state.ContextProject = project
+			state.ContextDigest = digest
+			return workcontext.Compose(snapshot, message), true, nil
+		}
+	}
+	return message, false, nil
+}
+
+func (s *agentSupport) syncWorkspace(ctx context.Context, agentID string, state *agentState, save func() error, project string, snapshot *workcontext.Snapshot) error {
 	syncResources := snapshot.SyncResources()
 	desired := make(map[string]string, len(syncResources))
 	files := make([]string, 0, len(syncResources))
@@ -41,28 +75,28 @@ func (h *AgentsHandler) syncWorkspace(ctx context.Context, agentID string, rec *
 	}
 	sort.Strings(files)
 	digest := snapshot.WorkspaceDigest()
-	if rec.WorkspaceProject == project && rec.WorkspaceDigest == digest {
+	if state.WorkspaceProject == project && state.WorkspaceDigest == digest {
 		return nil
 	}
-	if rec.WorkspaceProject == project {
-		for _, old := range rec.WorkspaceFiles {
+	if state.WorkspaceProject == project {
+		for _, old := range state.WorkspaceFiles {
 			if _, ok := desired[old]; ok {
 				continue
 			}
-			if err := h.pi.DeleteFile(ctx, agentID, old); err != nil && !pi.IsNotFound(err) {
+			if err := s.pi.DeleteFile(ctx, agentID, old); err != nil && !pi.IsNotFound(err) {
 				return err
 			}
 		}
 	}
 	for _, path := range files {
-		if err := h.pi.PutFile(ctx, agentID, path, desired[path]); err != nil {
+		if err := s.pi.PutFile(ctx, agentID, path, desired[path]); err != nil {
 			return err
 		}
 	}
-	rec.WorkspaceProject = project
-	rec.WorkspaceDigest = digest
-	rec.WorkspaceFiles = files
-	return h.saveAgentRecord(*rec)
+	state.WorkspaceProject = project
+	state.WorkspaceDigest = digest
+	state.WorkspaceFiles = files
+	return save()
 }
 
 func parseWorkspaceResourcePath(project, path string) (string, string, bool) {
@@ -82,8 +116,8 @@ func parseWorkspaceResourcePath(project, path string) (string, string, bool) {
 	return category, resource, true
 }
 
-func (h *AgentsHandler) workspaceChanges(ctx context.Context, p *auth.Principal, rec *agentRecord, project string) ([]WorkspaceChange, error) {
-	projectRec, err := loadProjectRecord(h.st, p.Tenant, project)
+func (s *agentSupport) workspaceChanges(ctx context.Context, tenant, agentID string, state *agentState, project string) ([]WorkspaceChange, error) {
+	projectRec, err := loadProjectRecord(s.st, tenant, project)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +125,7 @@ func (h *AgentsHandler) workspaceChanges(ctx context.Context, p *auth.Principal,
 	for _, category := range projectRec.Categories {
 		enabled[category] = true
 	}
-	files, err := h.pi.ListFiles(ctx, rec.ID, workcontext.WorkspaceRoot(project)+"/")
+	files, err := s.pi.ListFiles(ctx, agentID, workcontext.WorkspaceRoot(project)+"/")
 	if err != nil {
 		return nil, err
 	}
@@ -106,12 +140,12 @@ func (h *AgentsHandler) workspaceChanges(ctx context.Context, p *auth.Principal,
 			continue
 		}
 		present[path] = true
-		content, err := h.pi.GetFile(ctx, rec.ID, path)
+		content, err := s.pi.GetFile(ctx, agentID, path)
 		if err != nil {
 			return nil, err
 		}
-		key := fmt.Sprintf("%s/%s/%s/%s", p.Tenant, project, category, resource)
-		existing, err := h.st.GetObject(key)
+		key := fmt.Sprintf("%s/%s/%s/%s", tenant, project, category, resource)
+		existing, err := s.st.GetObject(key)
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				changes = append(changes, WorkspaceChange{Action: "create", Category: category, Resource: resource, Path: path, Size: len(content)})
@@ -123,8 +157,8 @@ func (h *AgentsHandler) workspaceChanges(ctx context.Context, p *auth.Principal,
 			changes = append(changes, WorkspaceChange{Action: "update", Category: category, Resource: resource, Path: path, Size: len(content)})
 		}
 	}
-	if rec.WorkspaceProject == project {
-		for _, old := range rec.WorkspaceFiles {
+	if state.WorkspaceProject == project {
+		for _, old := range state.WorkspaceFiles {
 			if present[old] {
 				continue
 			}
@@ -132,8 +166,8 @@ func (h *AgentsHandler) workspaceChanges(ctx context.Context, p *auth.Principal,
 			if !ok || !enabled[category] {
 				continue
 			}
-			key := fmt.Sprintf("%s/%s/%s/%s", p.Tenant, project, category, resource)
-			if _, err := h.st.StatObject(key); err != nil {
+			key := fmt.Sprintf("%s/%s/%s/%s", tenant, project, category, resource)
+			if _, err := s.st.StatObject(key); err != nil {
 				if errors.Is(err, store.ErrNotFound) {
 					continue
 				}
@@ -190,31 +224,17 @@ func readWorkspaceApplyProject(r *http.Request, pathProject string) (string, boo
 
 func writeWorkspaceFailure(w http.ResponseWriter, r *http.Request, err error) {
 	var piErr *pi.Error
+	var reqErr *workspaceRequestError
 	switch {
+	case errors.As(err, &reqErr):
+		writeError(w, r, reqErr.status, reqErr.code, reqErr.message)
 	case errors.As(err, &piErr):
 		writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-pi 调用失败: "+err.Error())
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, r, http.StatusNotFound, "not_found", "项目不存在")
 	default:
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "读取工作区变更失败: "+err.Error())
+		writeError(w, r, http.StatusInternalServerError, "internal_error", "工作区操作失败: "+err.Error())
 	}
-}
-
-func (h *AgentsHandler) tenantWorkspaceChanges(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	if !h.piReady(w, r) {
-		return
-	}
-	p, ok := h.authorizeTenantAgent(w, r)
-	if !ok {
-		return
-	}
-	project, ok := resolveWorkspaceProject(r, "")
-	if !ok {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "project 不能为空")
-		return
-	}
-	h.workspaceChangesFor(w, r, p, "", project)
 }
 
 func (h *AgentsHandler) projectWorkspaceChanges(w http.ResponseWriter, r *http.Request) {
@@ -231,17 +251,13 @@ func (h *AgentsHandler) projectWorkspaceChanges(w http.ResponseWriter, r *http.R
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "project 与路径不一致")
 		return
 	}
-	h.workspaceChangesFor(w, r, p, projectName, project)
-}
-
-func (h *AgentsHandler) workspaceChangesFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, pathProject, project string) {
 	agentID := r.PathValue("agentId")
-	rec, ok, status, code, msg := h.loadAgentRecord(p, pathProject, agentID)
+	rec, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID)
 	if !ok {
 		writeError(w, r, status, code, msg)
 		return
 	}
-	changes, err := h.workspaceChanges(r.Context(), p, rec, project)
+	changes, err := h.workspaceChanges(r.Context(), p.Tenant, rec.ID, &rec.agentState, project)
 	if err != nil {
 		writeWorkspaceFailure(w, r, err)
 		return
@@ -250,23 +266,6 @@ func (h *AgentsHandler) workspaceChangesFor(w http.ResponseWriter, r *http.Reque
 		"project": project,
 		"changes": changes,
 	})
-}
-
-func (h *AgentsHandler) tenantWorkspaceApply(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "private, no-store")
-	if !h.piReady(w, r) {
-		return
-	}
-	p, ok := h.authorizeTenantAgent(w, r)
-	if !ok {
-		return
-	}
-	project, ok := readWorkspaceApplyProject(r, "")
-	if !ok {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "project 不能为空")
-		return
-	}
-	h.workspaceApplyFor(w, r, p, "", project)
 }
 
 func (h *AgentsHandler) projectWorkspaceApply(w http.ResponseWriter, r *http.Request) {
@@ -283,7 +282,24 @@ func (h *AgentsHandler) projectWorkspaceApply(w http.ResponseWriter, r *http.Req
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "project 与路径不一致")
 		return
 	}
-	h.workspaceApplyFor(w, r, p, projectName, project)
+	agentID := r.PathValue("agentId")
+	rec, ok, status, code, msg := h.loadAgentRecord(p, projectName, agentID)
+	if !ok {
+		writeError(w, r, status, code, msg)
+		return
+	}
+	changes, applied, err := h.applyWorkspace(r.Context(), p, rec.ID, &rec.agentState, func() error {
+		return h.saveAgentRecord(*rec)
+	}, project)
+	if err != nil {
+		writeWorkspaceFailure(w, r, err)
+		return
+	}
+	writeJSON(w, r, http.StatusOK, map[string]any{
+		"project": project,
+		"applied": applied,
+		"changes": changes,
+	})
 }
 
 type preparedWorkspaceChange struct {
@@ -291,17 +307,10 @@ type preparedWorkspaceChange struct {
 	content []byte
 }
 
-func (h *AgentsHandler) workspaceApplyFor(w http.ResponseWriter, r *http.Request, p *auth.Principal, pathProject, project string) {
-	agentID := r.PathValue("agentId")
-	rec, ok, status, code, msg := h.loadAgentRecord(p, pathProject, agentID)
-	if !ok {
-		writeError(w, r, status, code, msg)
-		return
-	}
-	changes, err := h.workspaceChanges(r.Context(), p, rec, project)
+func (s *agentSupport) applyWorkspace(ctx context.Context, p *auth.Principal, agentID string, state *agentState, save func() error, project string) ([]WorkspaceChange, int, error) {
+	changes, err := s.workspaceChanges(ctx, p.Tenant, agentID, state, project)
 	if err != nil {
-		writeWorkspaceFailure(w, r, err)
-		return
+		return nil, 0, err
 	}
 	items := make([]preparedWorkspaceChange, 0, len(changes))
 	for _, change := range changes {
@@ -309,14 +318,16 @@ func (h *AgentsHandler) workspaceApplyFor(w http.ResponseWriter, r *http.Request
 			items = append(items, preparedWorkspaceChange{change: change})
 			continue
 		}
-		content, err := h.pi.GetFile(r.Context(), agentID, change.Path)
+		content, err := s.pi.GetFile(ctx, agentID, change.Path)
 		if err != nil {
-			writeWorkspaceFailure(w, r, err)
-			return
+			return nil, 0, err
 		}
 		if len(content) > maxResourceUploadBytes {
-			writeError(w, r, http.StatusRequestEntityTooLarge, "payload_too_large", "资源正文超过 16 MiB 上限: "+change.Path)
-			return
+			return nil, 0, &workspaceRequestError{
+				status:  http.StatusRequestEntityTooLarge,
+				code:    "payload_too_large",
+				message: "资源正文超过 16 MiB 上限: " + change.Path,
+			}
 		}
 		items = append(items, preparedWorkspaceChange{change: change, content: []byte(content)})
 	}
@@ -324,11 +335,10 @@ func (h *AgentsHandler) workspaceApplyFor(w http.ResponseWriter, r *http.Request
 		change := item.change
 		key := fmt.Sprintf("%s/%s/%s/%s", p.Tenant, project, change.Category, change.Resource)
 		if change.Action == "delete" {
-			if err := h.st.DeleteObject(key); err != nil {
-				writeError(w, r, http.StatusInternalServerError, "internal_error", "删除资源失败: "+err.Error())
-				return
+			if err := s.st.DeleteObject(key); err != nil {
+				return nil, 0, err
 			}
-			h.audit.Record(r.Context(), auth.AuditEntry{
+			s.audit.Record(ctx, auth.AuditEntry{
 				Actor:    p.Actor(),
 				Action:   "resource.delete",
 				Tenant:   p.Tenant,
@@ -339,11 +349,10 @@ func (h *AgentsHandler) workspaceApplyFor(w http.ResponseWriter, r *http.Request
 			})
 			continue
 		}
-		if _, err := h.st.PutObjectIfMatch(key, item.content, ""); err != nil {
-			writeError(w, r, http.StatusInternalServerError, "internal_error", "写入资源失败: "+err.Error())
-			return
+		if _, err := s.st.PutObjectIfMatch(key, item.content, ""); err != nil {
+			return nil, 0, err
 		}
-		h.audit.Record(r.Context(), auth.AuditEntry{
+		s.audit.Record(ctx, auth.AuditEntry{
 			Actor:    p.Actor(),
 			Action:   "resource.put",
 			Tenant:   p.Tenant,
@@ -353,18 +362,13 @@ func (h *AgentsHandler) workspaceApplyFor(w http.ResponseWriter, r *http.Request
 			Status:   http.StatusOK,
 		})
 	}
-	rec.ContextProject = ""
-	rec.ContextDigest = ""
-	rec.WorkspaceProject = ""
-	rec.WorkspaceDigest = ""
-	rec.WorkspaceFiles = nil
-	if err := h.saveAgentRecord(*rec); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存 Agent 归属失败: "+err.Error())
-		return
+	state.ContextProject = ""
+	state.ContextDigest = ""
+	state.WorkspaceProject = ""
+	state.WorkspaceDigest = ""
+	state.WorkspaceFiles = nil
+	if err := save(); err != nil {
+		return nil, 0, err
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
-		"project": project,
-		"applied": len(items),
-		"changes": changes,
-	})
+	return changes, len(items), nil
 }
