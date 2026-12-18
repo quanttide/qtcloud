@@ -581,7 +581,9 @@ pub fn run(options: ChatOptions) -> Result<(), CmdError> {
         if text == "/exit" || text == "exit" {
             break;
         }
-        let _ = session.chat_round(text);
+        if let Err(e) = session.chat_round(text) {
+            eprintln!("错误: {}", e.message);
+        }
     }
     Ok(())
 }
