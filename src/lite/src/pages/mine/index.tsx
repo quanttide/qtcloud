@@ -141,8 +141,11 @@ export default function MinePage() {
     if (message) {
       Taro.showToast({ title: message, icon: 'success' })
     }
-    if (getLoginReturn()) {
-      void Taro.switchTab({ url: '/pages/projects/index' })
+    const target = getLoginReturn()
+    if (target) {
+      void Taro.switchTab({
+        url: target.returnToOffice ? '/pages/office/index' : '/pages/projects/index',
+      })
     }
   }
 

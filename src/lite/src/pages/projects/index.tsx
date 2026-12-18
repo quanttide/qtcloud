@@ -485,6 +485,13 @@ export default function ProjectsPage() {
     void Taro.switchTab({ url: '/pages/mine/index' })
   }
 
+  const goOffice = () => {
+    if (tenant) {
+      storeTenant(tenant)
+    }
+    void Taro.switchTab({ url: '/pages/office/index' })
+  }
+
   const currentTenant = tenants.find(item => item.name === tenant)
   const currentTenantName = currentTenant
     ? currentTenant.title || currentTenant.name || tenant
@@ -625,6 +632,11 @@ export default function ProjectsPage() {
               {projectDetail.updatedAt ? (
                 <Text className='metaMuted'>更新于 {formatShortDate(projectDetail.updatedAt)}</Text>
               ) : null}
+            </View>
+            <View className='projectActions'>
+              <Button className='qt-secondary-button smallButton' onClick={goOffice}>
+                与 Agent 对话
+              </Button>
             </View>
           </View>
 
