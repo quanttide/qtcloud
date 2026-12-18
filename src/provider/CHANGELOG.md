@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.1-beta.4] - 2026-12-18
+
+### Changed
+
+- 重新部署以接入新版 qtcloud-pi 服务实例（`QTCLOUD_PI_BASE_URL` 变量更新）：修复文件列表带尾斜杠前缀的校验错误
+
 ## [0.1.1-beta.3] - 2026-12-18
 
 ### Added
