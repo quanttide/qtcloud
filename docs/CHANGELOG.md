@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- 对话发送消息支持可选 `workspace`（`workbench/workspace`）：provider 调 qtcloud-work provider 读取工作区与子资源摘要作为上下文；新增 `QTCLOUD_WORK_BASE_URL` 配置
+
 ### Changed
 
 - 云 API 参考：产品入口改为应用入口（`/apps*`，旧 `/products*` 兼容到 v0.2.0）；项目、类别、资源与项目级 Agent 标注为过渡接口，v0.2.0 下线

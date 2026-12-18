@@ -12,6 +12,8 @@
 
 # provider 的持久化桶（私有）：store 驱动 oss 的桶名来自这里。
 # 桶内对象键为 <集合>/<id>.json，内容由 qtcloud-content 一类的导入工具写入。
+# 2026-12-18 起运行时数据路径改由 provider_store_bucket 指向 qtcloud-work-provider，
+# 本资源保留以防旧桶被误删（旧桶只留 metadata.json）。
 resource "alicloud_oss_bucket" "provider" {
   bucket = var.oss_data_bucket
 

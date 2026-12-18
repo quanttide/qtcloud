@@ -175,3 +175,23 @@ qtcloud provider 的 `/projects*`、`/projects/{project}/agents*` 与 `/chat/{co
 ### 边界与后果
 
 过渡期内 provider 的桶仍按 `<租户>/<项目>/<类别>/<资源>` 与 `projects/` 集合存储，不自动迁移到 qtcloud-work provider 的数据目录；迁移脚本与 v0.2.0 的删除一起做。项目级 `agent` 凭据随项目一起退役；Studio 项目看板在 v0.2.0 前仍走旧接口，之后改接 qtcloud-work workspace。Lite 助理页暂时不再注入项目资料，等 qtcloud-work provider 接入后再按工作区提供上下文。
+
+## 对话接入 qtcloud-work 工作区（2026-12-18）
+
+### 背景
+
+项目下线后内容归 qtcloud-work 的 workspace；Lite 与 CLI 的对话不再选项目，需要让助理按工作区取到上下文。qtcloud 应用层不直接读领域层桶里的内容，经 qtcloud-work provider 的 API 取摘要。
+
+### 决定
+
+qtcloud provider 新增 `QTCLOUD_WORK_BASE_URL`（线上指向网关 `https://api.quanttide.com/qtcloud-work`）。`POST /chat/{conversationId}/messages` 请求体增加可选 `workspace`，格式 `workbench/workspace`：provider 调 qtcloud-work provider 的 `GET /workbenches/{workbench}/workspaces/{workspace}` 与 `materials`/`workflows`/`worktasks`/`artifacts` 列表，把工作区标题、说明与子资源名称摘要拼进用户消息，再交给 qtcloud-pi；消息历史记录 `workspace`。指定 `workspace` 时忽略已弃用的 `project`。
+
+数据桶迁移：qtcloud 的 OSS 桶（`qtcloud-provider`）除 `metadata.json` 外的文件夹整体搬入 qtcloud-work 的桶 `qtcloud-work-provider`（由 qtcloud-work 的 terraform 创建）；hermes 插件写日志改为直接写新桶。qtcloud provider 的 `QTCLOUD_STORE_PATH` 改由 terraform 变量 `provider_store_bucket` 指向新桶以保持兼容读取；旧桶只留 `metadata.json`。
+
+### 理由
+
+应用层只通过领域层 API 取数，不反向理解 workspace 内部存储；摘要注入延续项目资料上下文的最小暴露原则，不把大量正文塞进会话。桶迁移用共享桶过渡，避免 v0.2.0 之前项目接口失效；写入方（hermes）先切新桶，旧桶只作为迁移源。
+
+### 边界与后果
+
+工作区上下文只给工作区信息与子资源名称，不给材料/产物正文；正文读取后续按工作区文件接口补。qtcloud-work provider 现有接口暂无鉴权，网关只做转发；`qtcloud-work-provider` 桶与 qtcloud provider 的旧 collections 共用，迁移完成后新旧桶不再双写。
