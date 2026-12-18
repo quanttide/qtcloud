@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [Unreleased]
+## [0.2.0] - 2026-12-18
 
 - 新增项目级 Pi Agent 能力：`POST /projects/{project}/agents`、`POST .../agents/{agentId}/messages`（SSE）、`DELETE .../agents/{agentId}` 与 `PUT/GET/DELETE .../agents/{agentId}/files/{path...}`，通过 `QTCLOUD_PI_BASE_URL` 私网代理 qtcloud-pi
 - Agent 归属记录落桶 `agents/<租户>/<项目>/<agentId>.json`，创建/对话/删除/文件写操作接入现有审计
