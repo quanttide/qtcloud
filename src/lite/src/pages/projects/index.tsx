@@ -641,7 +641,7 @@ export default function ProjectsPage() {
                 className='qt-secondary-button smallButton'
                 onClick={() => { goOffice(projectDetail.name) }}
               >
-                与 Agent 对话
+                与助理对话
               </Button>
             </View>
           </View>

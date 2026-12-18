@@ -18,7 +18,7 @@
 
 ## 对话
 
-`qtcloud chat` 通过 provider 的租户级 Agent 接口调试办公 Agent，不直接连接 qtcloud-pi。
+`qtcloud chat` 通过 provider 的租户级 Agent 接口调试助理，不直接连接 qtcloud-pi。
 
 ```bash
 QTCLOUD_API_BASE=http://127.0.0.1:8080 \

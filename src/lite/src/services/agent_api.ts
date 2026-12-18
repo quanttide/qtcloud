@@ -30,10 +30,10 @@ function extractErrorMessage(payload: unknown, status: number): ApiError {
         ? nested.message.trim()
         : ''
       if (status === 502) {
-        return new ApiError('办公服务暂时不可用', status, code)
+        return new ApiError('助理服务暂时不可用', status, code)
       }
       if (status === 503) {
-        return new ApiError('办公服务暂未启用', status, code)
+        return new ApiError('助理服务暂未启用', status, code)
       }
       return new ApiError(message || `请求失败（HTTP ${status}）`, status, code)
     }
@@ -42,10 +42,10 @@ function extractErrorMessage(payload: unknown, status: number): ApiError {
     }
   }
   if (status === 502) {
-    return new ApiError('办公服务暂时不可用', status)
+    return new ApiError('助理服务暂时不可用', status)
   }
   if (status === 503) {
-    return new ApiError('办公服务暂未启用', status)
+    return new ApiError('助理服务暂未启用', status)
   }
   return new ApiError(`请求失败（HTTP ${status}）`, status)
 }
@@ -180,7 +180,7 @@ async function streamViaFetch(
     throw extractErrorMessage(payload, response.status)
   }
   if (!response.body) {
-    throw new ApiError('办公服务未返回消息流')
+    throw new ApiError('助理服务未返回消息流')
   }
   const parser = createSSEParser(onEvent)
   const reader = response.body.getReader()

@@ -20,7 +20,7 @@ export default defineAppConfig({
     list: [
       {
         pagePath: 'pages/office/index',
-        text: '办公',
+        text: '助理',
         iconPath: 'assets/tabbar/office.png',
         selectedIconPath: 'assets/tabbar/office-active.png'
       },

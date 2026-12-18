@@ -208,7 +208,7 @@ export default function OfficePage() {
     if (process.env.TARO_ENV === 'h5') {
       return
     }
-    Taro.setNavigationBarTitle({ title: '办公' })
+    Taro.setNavigationBarTitle({ title: '助理' })
   }, [])
 
   const updateMessages = (updater: (prev: OfficeMessage[]) => OfficeMessage[]) => {
@@ -252,10 +252,10 @@ export default function OfficePage() {
       return ''
     }
     if (err instanceof ApiError && err.status === 503) {
-      return '办公服务暂未启用'
+      return '助理服务暂未启用'
     }
     if (err instanceof ApiError && err.status === 502) {
-      return '办公服务暂时不可用'
+      return '助理服务暂时不可用'
     }
     return describeError(err, fallback)
   }
@@ -893,7 +893,7 @@ export default function OfficePage() {
           <View className='qt-card qt-state'>
             <Text className='qt-state-title'>还没有消息</Text>
             <Text className='qt-state-text'>
-              输入问题，开始和这个组织的 Agent 对话。选择项目资料后，Agent 可以读取该项目的资源。
+              输入消息，开始和这个组织的助理对话。选择项目资料后，助理可以读取该项目的资源。
             </Text>
           </View>
         ) : (
@@ -992,13 +992,13 @@ export default function OfficePage() {
       {status === 'guest' ? (
         <View>
           <View className='qt-header'>
-            <Text className='qt-title'>办公</Text>
-            <Text className='qt-subtitle'>与组织 Agent 对话。</Text>
+            <Text className='qt-title'>助理</Text>
+            <Text className='qt-subtitle'>与组织助理对话。</Text>
           </View>
           <View className='qt-card qt-state'>
-            <Text className='qt-state-title'>登录后与组织 Agent 对话</Text>
+            <Text className='qt-state-title'>登录后使用组织助理</Text>
             <Text className='qt-state-text'>
-              {guestMessage || '办公 Agent 按组织隔离，需要先登录量潮账号。'}
+              {guestMessage || '助理按组织隔离，需要先登录量潮账号。'}
             </Text>
             <Button className='qt-primary-button actionButton' onClick={goLogin}>
               去登录
@@ -1007,11 +1007,11 @@ export default function OfficePage() {
         </View>
       ) : status === 'loading' ? (
         <View className='qt-card qt-state'>
-          <Text className='qt-state-text'>正在加载办公页…</Text>
+          <Text className='qt-state-text'>正在加载助理页…</Text>
         </View>
       ) : status === 'error' ? (
         <View className='qt-card qt-state'>
-          <Text className='qt-state-title'>加载办公页失败</Text>
+          <Text className='qt-state-title'>加载助理页失败</Text>
           <Text className='qt-state-text'>{error}</Text>
           <Button className='qt-primary-button actionButton' onClick={() => { void load() }}>
             重试
@@ -1021,8 +1021,8 @@ export default function OfficePage() {
         <>
           <View className='officeHeader'>
             <View className='qt-header officeTitleBlock'>
-              <Text className='qt-title'>办公</Text>
-              <Text className='qt-subtitle'>与组织 Agent 对话。</Text>
+              <Text className='qt-title'>助理</Text>
+              <Text className='qt-subtitle'>与组织助理对话。</Text>
             </View>
             {tenant ? (
               <Text
@@ -1037,7 +1037,7 @@ export default function OfficePage() {
           {tenants.length === 0 ? (
             <View className='qt-card qt-state'>
               <Text className='qt-state-title'>当前账号还没有可访问的组织</Text>
-              <Text className='qt-state-text'>登录并加入组织后即可开始办公。</Text>
+              <Text className='qt-state-text'>登录并加入组织后即可开始使用助理。</Text>
             </View>
           ) : (
             <>

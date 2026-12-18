@@ -1,10 +1,10 @@
 # Lite 接口参考
 
-`qtcloud_lite`（`src/lite/`，Taro 4 + React + TypeScript）是量潮云的客户端，构建为微信小程序与 H5（`https://lite.cloud.quanttide.com`）。页面按微信底部标签栏组织为办公、项目、产品、我的四个入口；本页记录数据来源、交互与视觉约定、构建配置和代码模块，页面线框见 [Lite 页面参考](../api-references/lite.md)。
+`qtcloud_lite`（`src/lite/`，Taro 4 + React + TypeScript）是量潮云的客户端，构建为微信小程序与 H5（`https://lite.cloud.quanttide.com`）。页面按微信底部标签栏组织为助理、项目、产品、我的四个入口；本页记录数据来源、交互与视觉约定、构建配置和代码模块，页面线框见 [Lite 页面参考](../api-references/lite.md)。
 
 ## 1. 定位与边界
 
-Lite 面向手机端：办公页使用组织 Agent 对话，项目页只读浏览组织内的项目、类别与资源，产品页展示各产品的 Lite 入口，我的页承接身份云 Lite 的登录、注册与账号信息。需要桌面完成的管理工作留给 Studio。
+Lite 面向手机端：助理页使用组织助理对话，项目页只读浏览组织内的项目、类别与资源，产品页展示各产品的 Lite 入口，我的页承接身份云 Lite 的登录、注册与账号信息。需要桌面完成的管理工作留给 Studio。
 
 Lite 不写入项目与资源，不提供产品入口管理，也不实现密码修改与访问令牌管理；这些操作在身份云 Lite 与 Studio 完成。
 
@@ -29,9 +29,9 @@ Lite 不写入项目与资源，不提供产品入口管理，也不实现密码
 
 资源正文超过 1 MiB 时 JSON 形态返回 `413 payload_too_large`，Lite 直接展示错误提示，不在移动端继续拉取原文。
 
-### 2.3 办公 Agent
+### 2.3 助理
 
-办公页按当前组织使用租户级 Agent（不绑定项目），请求携带 `Authorization: Bearer <access_token>` 与 `X-Qtcloud-Tenant: <组织标识>`：
+助理页按当前组织使用租户级 Agent（不绑定项目），请求携带 `Authorization: Bearer <access_token>` 与 `X-Qtcloud-Tenant: <组织标识>`：
 
 - `POST /agents`：创建租户级 Agent，返回 `{"id":"..."}`；
 - `POST /agents/{agentId}/messages`：发送 `{"message":"...","project":"..."}`，`project` 可选，选中项目资料时携带，响应为 SSE 事件流；
@@ -40,7 +40,7 @@ Lite 不写入项目与资源，不提供产品入口管理，也不实现密码
 - `GET /agents/{agentId}/workspace/changes?project=...`：读取 Agent 工作区相对项目资源的待确认变更；
 - `POST /agents/{agentId}/workspace/apply`：请求体 `{"project":"..."}`，把工作区变更写回项目资源。
 
-办公页在组织下方提供项目资料选择器，默认“不附加项目资料”，按组织缓存已选项目；从项目详情“与 Agent 对话”进入时写入该项目。发送消息携带选中项目后，Provider 把项目资源同步到 Agent 工作区并注入项目资料清单（不含资源正文），项目无资源时不注入。选中项目时每轮回复结束后读取工作区变更并在办公页展示待确认卡片，用户点击“保存到项目”才调用写回接口；未确认前不改动项目资源。
+助理页在组织下方提供项目资料选择器，默认“不附加项目资料”，按组织缓存已选项目；从项目详情“与助理对话”进入时写入该项目。发送消息携带选中项目后，Provider 把项目资源同步到 Agent 工作区并注入项目资料清单（不含资源正文），项目无资源时不注入。选中项目时每轮回复结束后读取工作区变更并在助理页展示待确认卡片，用户点击“保存到项目”才调用写回接口；未确认前不改动项目资源。
 
 项目级 `agent` 凭据不能访问 `/agents*`；接口细节见 [云 API 参考](../api-references/provider.md)。
 
@@ -66,7 +66,7 @@ Lite 是工具型移动客户端，视觉保持简洁克制：浅灰页面背景
 卡片间距 24rpx      列表分隔线 #f0f0f0
 ```
 
-顶部使用原生导航栏：H5 的浏览器标题固定为“量潮云 Lite”；微信小程序一级页分别显示“办公”“项目”“产品”“我的”，项目详情显示项目名称，资源内容显示资源名称。返回层级固定为：办公页与项目列表无返回，项目详情返回项目列表，资源内容返回项目详情；两者都在项目页内切换并保留底部标签栏、组织、类别选择与列表滚动位置。
+顶部使用原生导航栏：H5 的浏览器标题固定为“量潮云 Lite”；微信小程序一级页分别显示“助理”“项目”“产品”“我的”，项目详情显示项目名称，资源内容显示资源名称。返回层级固定为：助理页与项目列表无返回，项目详情返回项目列表，资源内容返回项目详情；两者都在项目页内切换并保留底部标签栏、组织、类别选择与列表滚动位置。
 
 数据页面统一处理加载、失败与空数据：初次加载展示简洁提示，失败展示原因与重试，空数据展示引导，分页加载在列表底部提示并在没有下一页后隐藏按钮。错误按原因区分提示：登录失效引导重新登录，无权限提示没有访问权限，不存在提示内容已被移除，网络异常提示检查网络后重试。
 
@@ -76,11 +76,11 @@ Lite 是工具型移动客户端，视觉保持简洁克制：浅灰页面背景
 
 资源正文默认渲染 Markdown，另提供“查看源码”切换。阅读器支持标题层级、段落、列表、引用、分隔线、表格与图片；代码块与表格横向滚动，代码块提供复制，长链接折行，图片限制最大宽度。
 
-数据缓存与刷新：办公页按当前组织缓存 Agent 标识、会话消息与项目资料选择，项目页缓存当前组织；产品、项目列表在页面内缓存并支持下拉刷新；当前组织写入本地缓存，不在每次进入页面时重置；项目详情保留类别与资源列表状态，进入资源时记录滚动位置并在返回时恢复；我的页在回到页面时静默刷新账号信息，登录态由统一认证模块共享。
+数据缓存与刷新：助理页按当前组织缓存 Agent 标识、会话消息与项目资料选择，项目页缓存当前组织；产品、项目列表在页面内缓存并支持下拉刷新；当前组织写入本地缓存，不在每次进入页面时重置；项目详情保留类别与资源列表状态，进入资源时记录滚动位置并在返回时恢复；我的页在回到页面时静默刷新账号信息，登录态由统一认证模块共享。
 
 ## 4. 配置
 
-H5 使用浏览器路由（`router.mode` 为 `browser`），自定义路由为 `/pages/office/index` → `/work`、`/pages/projects/index` → `/projects`、`/pages/products/index` → `/products`、`/pages/mine/index` → `/mine`；根路径进入办公页。部署时在 OSS 桶根写入 `work`、`projects`、`products`、`mine` 四个 `index.html` 副本，使深链接直接返回 200；其余路径由 OSS 错误文档回退到 `index.html`。
+H5 使用浏览器路由（`router.mode` 为 `browser`），自定义路由为 `/pages/office/index` → `/work`、`/pages/projects/index` → `/projects`、`/pages/products/index` → `/products`、`/pages/mine/index` → `/mine`；根路径进入助理页。部署时在 OSS 桶根写入 `work`、`projects`、`products`、`mine` 四个 `index.html` 副本，使深链接直接返回 200；其余路径由 OSS 错误文档回退到 `index.html`。
 
 Provider 与身份云的基址由构建环境变量注入，代码中保留生产地址作为缺省值。
 
@@ -97,7 +97,7 @@ Provider 与身份云的基址由构建环境变量注入，代码中保留生�
 src/lite/src/
 ├── config/api.ts               # Provider 与身份云基址、接口地址
 ├── config/links.ts             # 身份云 Lite 网页地址
-├── models/                     # 产品、项目、账号与办公 Agent 类型
+├── models/                     # 产品、项目、账号与助理 类型
 ├── services/http.ts            # Taro.request 封装、错误解析与提示
 ├── services/product_api.ts     # 请求 /products?surface=lite
 ├── services/project_api.ts     # 请求组织、项目、类别与资源
@@ -111,7 +111,7 @@ src/lite/src/
 ├── components/ProductMark.tsx  # 产品标识与配色
 ├── components/MarkdownView.tsx # Markdown 渲染组件
 ├── assets/tabbar/              # 四标签栏图标
-└── pages/                      # 办公、项目（含详情与资源）、产品、我的
+└── pages/                      # 助理、项目（含详情与资源）、产品、我的
 ```
 
 ## 6. 不做什么

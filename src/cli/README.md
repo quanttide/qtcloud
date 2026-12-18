@@ -6,7 +6,7 @@
 
 ### chat
 
-通过 provider 的租户级 Agent 接口与办公 Agent 对话，用于直接调试对话入口。
+通过 provider 的租户级 Agent 接口与助理 对话，用于直接调试对话入口。
 
 ```bash
 QTCLOUD_TOKEN=<token> QTCLOUD_TENANT=<租户> qtcloud chat "你好"

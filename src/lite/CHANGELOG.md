@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Lite 一级入口与页面文案由“办公”改为“助理”，定位为组织内的初级 AI 助理
+
 ## [0.1.1-alpha.3] - 2026-12-18
 
 ### Added

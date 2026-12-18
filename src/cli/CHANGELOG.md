@@ -2,6 +2,12 @@
 
 本文件仅记录 **cli（量潮云 CLI，Rust）** 的版本变更。
 
+## [Unreleased]
+
+### Changed
+
+- 文档与说明中的“办公 Agent”改为“助理”
+
 ## [0.1.0-alpha.2] - 2026-12-18
 
 ### Added
