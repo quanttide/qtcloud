@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+## [0.1.1-alpha.1] - 2026-12-18
+
+### Added
+- API 参考新增 provider Agent 与 `/chat` 对话接口章节（会话、消息历史、工作区变更与写回、数据模型）
+- API 参考 Lite 增加助理页说明，CLI 参考增加 `chat` 命令与选项说明
+
+### Changed
+- provider 开发指南补充 qtcloud-pi 接入、Agent 项目资源上下文、工作区同步与写回、对话由 provider 维护的决策
+- Lite 页面参考与开发指南同步助理入口与 `/chat*` 对话接口
+
 ## [0.1.0] - 2026-12-18
 
 ### Added
