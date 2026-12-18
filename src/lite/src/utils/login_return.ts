@@ -3,13 +3,8 @@ import Taro from '@tarojs/taro'
 const RETURN_KEY = 'qtcloud-lite-return'
 
 export interface LoginReturnTarget {
-  returnToProjects?: boolean
   returnToOffice?: boolean
-  view?: 'project' | 'resource'
   tenant?: string
-  project?: string
-  category?: string
-  resource?: string
 }
 
 export function setLoginReturn(target: LoginReturnTarget) {
@@ -27,17 +22,12 @@ export function getLoginReturn(): LoginReturnTarget | null {
       return null
     }
     const parsed = JSON.parse(raw) as Partial<LoginReturnTarget>
-    if (!parsed || (parsed.returnToProjects !== true && parsed.returnToOffice !== true)) {
+    if (!parsed || parsed.returnToOffice !== true) {
       return null
     }
     return {
-      returnToProjects: parsed.returnToProjects === true,
-      returnToOffice: parsed.returnToOffice === true,
-      view: parsed.view === 'resource' ? 'resource' : parsed.view === 'project' ? 'project' : undefined,
+      returnToOffice: true,
       tenant: typeof parsed.tenant === 'string' ? parsed.tenant : undefined,
-      project: typeof parsed.project === 'string' ? parsed.project : undefined,
-      category: typeof parsed.category === 'string' ? parsed.category : undefined,
-      resource: typeof parsed.resource === 'string' ? parsed.resource : undefined,
     }
   } catch {
     return null

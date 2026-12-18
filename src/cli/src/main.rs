@@ -21,7 +21,7 @@ enum Commands {
         /// 租户标识；缺省读 QTCLOUD_TENANT
         #[arg(long)]
         tenant: Option<String>,
-        /// 附加项目资料；缺省读 QTCLOUD_PROJECT
+        /// 已弃用，v0.2.0 下线：附加项目资料；缺省读 QTCLOUD_PROJECT
         #[arg(long)]
         project: Option<String>,
         /// 复用指定对话；缺省复用本地缓存的对话，过期时自动重建
@@ -39,7 +39,7 @@ enum Commands {
         /// 打印原始 SSE 事件
         #[arg(long)]
         raw: bool,
-        /// 回复后把工作区变更写回项目资源
+        /// 已弃用，v0.2.0 下线：回复后把工作区变更写回项目资源
         #[arg(long)]
         apply: bool,
         /// 清除本地缓存的对话后重新开始

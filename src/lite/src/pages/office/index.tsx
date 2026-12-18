@@ -2,25 +2,20 @@ import { useEffect, useRef, useState } from 'react'
 import Taro, { useDidShow } from '@tarojs/taro'
 import { View, Text, Button, Input } from '@tarojs/components'
 
-import type { AgentStreamEvent, OfficeMessage, WorkspaceChange } from '../../models/agent'
-import type { ProjectSummary, TenantOption } from '../../models/project'
+import type { AgentStreamEvent, OfficeMessage } from '../../models/agent'
+import type { TenantOption } from '../../models/tenant'
 import {
-  applyWorkspaceChanges,
   createOfficeAgent,
   deleteOfficeAgent,
-  getWorkspaceChanges,
   streamOfficeMessage,
 } from '../../services/agent_api'
 import { clearAccessToken, getAccessToken } from '../../services/auth_api'
 import { ApiError, describeError } from '../../services/http'
 import {
-  getStoredOfficeProject,
   getStoredTenant,
-  listProjects,
   listTenants,
-  storeOfficeProject,
   storeTenant,
-} from '../../services/project_api'
+} from '../../services/tenant_api'
 import { roleLabel } from '../../utils/format'
 import { clearLoginReturn, getLoginReturn, setLoginReturn } from '../../utils/login_return'
 import './index.scss'
@@ -140,18 +135,6 @@ function toolStatus(event: string, data: unknown): string {
   return target ? `正在处理 ${target}` : '正在执行工具…'
 }
 
-function changeActionLabel(action: string): string {
-  switch (action) {
-    case 'create':
-      return '新增'
-    case 'update':
-      return '更新'
-    case 'delete':
-      return '删除'
-    default:
-      return action || '变更'
-  }
-}
 
 function appendAssistant(
   messages: OfficeMessage[],
@@ -170,10 +153,6 @@ export default function OfficePage() {
   const [tenant, setTenant] = useState('')
   const [orgOpen, setOrgOpen] = useState(false)
 
-  const [projects, setProjects] = useState<ProjectSummary[]>([])
-  const [project, setProject] = useState('')
-  const [projectOpen, setProjectOpen] = useState(false)
-
   const [agentId, setAgentId] = useState('')
   const [agentPreparing, setAgentPreparing] = useState(false)
   const [agentError, setAgentError] = useState('')
@@ -184,19 +163,11 @@ export default function OfficePage() {
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
 
-  const [changes, setChanges] = useState<WorkspaceChange[]>([])
-  const [changesLoading, setChangesLoading] = useState(false)
-  const [changesError, setChangesError] = useState('')
-  const [applying, setApplying] = useState(false)
-  const [applyMessage, setApplyMessage] = useState('')
-
   const initializedRef = useRef(false)
   const statusRef = useRef(status)
   statusRef.current = status
   const tenantRef = useRef(tenant)
   tenantRef.current = tenant
-  const projectRef = useRef(project)
-  projectRef.current = project
   const agentIdRef = useRef(agentId)
   agentIdRef.current = agentId
   const messagesRef = useRef(messages)
@@ -229,21 +200,12 @@ export default function OfficePage() {
     setTenants([])
     setTenant('')
     setOrgOpen(false)
-    setProjects([])
-    projectRef.current = ''
-    setProject('')
-    setProjectOpen(false)
     setAgentId('')
     setMessages([])
     setInput('')
     setAgentError('')
     setSessionError('')
     setSendError('')
-    setChanges([])
-    setChangesLoading(false)
-    setChangesError('')
-    setApplying(false)
-    setApplyMessage('')
   }
 
   const handleError = (err: unknown, fallback: string): string => {
@@ -258,62 +220,6 @@ export default function OfficePage() {
       return '助理服务暂时不可用'
     }
     return describeError(err, fallback)
-  }
-
-  const loadWorkspaceChanges = async (
-    targetTenant: string,
-    targetAgent: string,
-    targetProject: string,
-  ) => {
-    if (!targetProject) {
-      setChanges([])
-      setChangesError('')
-      return
-    }
-    setChangesLoading(true)
-    setChangesError('')
-    setApplyMessage('')
-    try {
-      const list = await getWorkspaceChanges(targetTenant, targetAgent, targetProject)
-      if (
-        tenantRef.current !== targetTenant ||
-        agentIdRef.current !== targetAgent ||
-        projectRef.current !== targetProject
-      ) {
-        return
-      }
-      setChanges(list)
-    } catch (err) {
-      const message = handleError(err, '读取项目资料变更失败')
-      if (message) {
-        setChangesError(message)
-      }
-    } finally {
-      setChangesLoading(false)
-    }
-  }
-
-  const applyProjectChanges = async () => {
-    const currentTenant = tenantRef.current
-    const currentAgent = agentIdRef.current
-    const currentProject = projectRef.current
-    if (applying || !currentTenant || !currentAgent || !currentProject) {
-      return
-    }
-    setApplying(true)
-    setChangesError('')
-    try {
-      await applyWorkspaceChanges(currentTenant, currentAgent, currentProject)
-      setChanges([])
-      setApplyMessage('已保存到项目资源。')
-    } catch (err) {
-      const message = handleError(err, '保存项目资料失败，请稍后重试')
-      if (message) {
-        setChangesError(message)
-      }
-    } finally {
-      setApplying(false)
-    }
   }
 
   const ensureAgent = async (targetTenant: string, forceNew = false): Promise<string> => {
@@ -358,49 +264,6 @@ export default function OfficePage() {
     setMessages(cached)
   }
 
-  const loadProjectsFor = async (targetTenant: string, preferred?: string) => {
-    if (tenantRef.current !== targetTenant) {
-      return
-    }
-    setProjectOpen(false)
-    const stored = preferred !== undefined ? preferred : getStoredOfficeProject(targetTenant)
-    try {
-      const list = await listProjects(targetTenant)
-      if (tenantRef.current !== targetTenant) {
-        return
-      }
-      setProjects(list)
-      const next = stored && list.some(item => item.name === stored) ? stored : ''
-      projectRef.current = next
-      setProject(next)
-      if (next !== stored) {
-        storeOfficeProject(targetTenant, next)
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        resetToGuest('登录已过期，请重新登录。')
-        return
-      }
-      if (tenantRef.current !== targetTenant) {
-        return
-      }
-      setProjects([])
-      projectRef.current = ''
-      setProject('')
-    }
-  }
-
-  const selectProject = (name: string) => {
-    projectRef.current = name
-    setProject(name)
-    setProjectOpen(false)
-    storeOfficeProject(tenantRef.current, name)
-    setSendError('')
-    setChanges([])
-    setChangesError('')
-    setApplyMessage('')
-  }
-
   const selectTenant = (name: string) => {
     if (name === tenantRef.current) {
       setOrgOpen(false)
@@ -410,23 +273,13 @@ export default function OfficePage() {
     setTenant(name)
     storeTenant(name)
     setOrgOpen(false)
-    setProjects([])
-    projectRef.current = ''
-    setProject('')
-    setProjectOpen(false)
     setAgentId('')
     agentIdRef.current = ''
     setAgentError('')
     setSessionError('')
     setSendError('')
     setInput('')
-    setChanges([])
-    setChangesLoading(false)
-    setChangesError('')
-    setApplying(false)
-    setApplyMessage('')
     loadMessagesFor(name)
-    void loadProjectsFor(name)
     void ensureAgent(name)
   }
 
@@ -464,16 +317,11 @@ export default function OfficePage() {
       tenantRef.current = selected
       setTenant(selected)
       storeTenant(selected)
-      setProjects([])
-      projectRef.current = ''
-      setProject('')
-      setProjectOpen(false)
       loadMessagesFor(selected)
       setStatus('ready')
       if (target) {
         clearLoginReturn()
       }
-      void loadProjectsFor(selected)
       await ensureAgent(selected)
     } catch (err) {
       const message = handleError(err, '加载组织失败')
@@ -515,11 +363,6 @@ export default function OfficePage() {
       const current = tenantRef.current
       if (stored && stored !== current && tenants.some(item => item.name === stored)) {
         selectTenant(stored)
-        return
-      }
-      const storedProject = getStoredOfficeProject(current)
-      if (storedProject !== projectRef.current) {
-        void loadProjectsFor(current, storedProject)
       }
     }
   }
@@ -552,9 +395,6 @@ export default function OfficePage() {
     messagesRef.current = []
     setMessages([])
     setInput('')
-    setChanges([])
-    setChangesError('')
-    setApplyMessage('')
     await ensureAgent(currentTenant, true)
   }
 
@@ -586,14 +426,10 @@ export default function OfficePage() {
     }
     setInput('')
     setSendError('')
-    setApplyMessage('')
-    setChangesError('')
-    setChanges([])
     setSending(true)
     updateMessages(prev => [...prev, userMessage, assistantMessage])
 
     const currentTenantSnapshot = currentTenant
-    const currentProject = projectRef.current
     const onEvent = (event: AgentStreamEvent) => {
       if (event.event === 'token') {
         const chunk = tokenText(event.data)
@@ -655,35 +491,15 @@ export default function OfficePage() {
     }
 
     try {
-      await streamOfficeMessage(currentTenantSnapshot, activeAgent, text, currentProject || undefined, onEvent)
+      await streamOfficeMessage(currentTenantSnapshot, activeAgent, text, onEvent)
       updateMessages(prev =>
         appendAssistant(prev, assistantId, message =>
           message.streaming ? { ...message, streaming: false, statusLine: undefined } : message,
         ),
       )
-      if (currentProject) {
-        void loadWorkspaceChanges(currentTenantSnapshot, activeAgent, currentProject)
-      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         resetToGuest('登录已过期，请重新登录。')
-        return
-      }
-      if (err instanceof ApiError && err.status === 404 && err.message.indexOf('项目') >= 0) {
-        const message = '所选项目不存在或已被删除，请重新选择项目资料。'
-        setSendError(message)
-        projectRef.current = ''
-        setProject('')
-        storeOfficeProject(currentTenantSnapshot, '')
-        void loadProjectsFor(currentTenantSnapshot)
-        updateMessages(prev =>
-          appendAssistant(prev, assistantId, item => ({
-            ...item,
-            streaming: false,
-            statusLine: undefined,
-            error: message,
-          })),
-        )
         return
       }
       if (err instanceof ApiError && err.status === 404) {
@@ -789,72 +605,6 @@ export default function OfficePage() {
     )
   }
 
-  const renderProjectSelector = () => {
-    if (!tenant) {
-      return null
-    }
-    const currentProject = projects.find(item => item.name === project)
-    const currentProjectName = currentProject ? currentProject.title || currentProject.name : '不附加项目资料'
-    return (
-      <View className='workspaceSection'>
-        <Text className='workspaceLabel'>项目资料</Text>
-        {projects.length > 0 ? (
-          <View className={projectOpen ? 'workspaceCard workspaceCardOpen' : 'workspaceCard'}>
-            <View
-              className='workspaceSelector'
-              hoverClass='tap-hover'
-              onClick={() => setProjectOpen(open => !open)}
-            >
-              <Text className='workspaceName'>{currentProjectName}</Text>
-              <Text className='workspaceChevron'>{projectOpen ? '▲' : '▼'}</Text>
-            </View>
-            {projectOpen ? (
-              <View className='workspaceOptions'>
-                <View
-                  className={!project ? 'workspaceOption workspaceOptionActive' : 'workspaceOption'}
-                  hoverClass='tap-hover'
-                  onClick={() => selectProject('')}
-                >
-                  <View className='workspaceOptionText'>
-                    <Text className='workspaceOptionName'>不附加项目资料</Text>
-                  </View>
-                  {!project ? (
-                    <Text className='workspaceOptionRole workspaceOptionRoleActive'>✓</Text>
-                  ) : null}
-                </View>
-                {projects.map(item => {
-                  const active = item.name === project
-                  return (
-                    <View
-                      key={item.name}
-                      className={active ? 'workspaceOption workspaceOptionActive' : 'workspaceOption'}
-                      hoverClass='tap-hover'
-                      onClick={() => selectProject(item.name)}
-                    >
-                      <View className='workspaceOptionText'>
-                        <Text className='workspaceOptionName'>{item.title || item.name}</Text>
-                        {item.title ? (
-                          <Text className='workspaceOptionSub'>{item.name}</Text>
-                        ) : null}
-                      </View>
-                      {active ? (
-                        <Text className='workspaceOptionRole workspaceOptionRoleActive'>✓</Text>
-                      ) : null}
-                    </View>
-                  )
-                })}
-              </View>
-            ) : null}
-          </View>
-        ) : (
-          <View className='workspaceSelector workspaceSelectorStatic'>
-            <Text className='workspaceName'>不附加项目资料</Text>
-          </View>
-        )}
-      </View>
-    )
-  }
-
   const renderChat = () => {
     if (agentError) {
       return (
@@ -893,7 +643,7 @@ export default function OfficePage() {
           <View className='qt-card qt-state'>
             <Text className='qt-state-title'>还没有消息</Text>
             <Text className='qt-state-text'>
-              输入消息，开始和这个组织的助理对话。选择项目资料后，助理可以读取该项目的资源。
+              输入消息，开始和这个组织的助理对话。
             </Text>
           </View>
         ) : (
@@ -920,47 +670,6 @@ export default function OfficePage() {
             ))}
           </View>
         )}
-
-        {changesLoading ? (
-          <Text className='changesLoading'>正在检查项目资料变更…</Text>
-        ) : null}
-
-        {changes.length > 0 ? (
-          <View className='qt-card changesCard'>
-            <Text className='changesTitle'>Agent 修改了项目资料</Text>
-            <Text className='changesHint'>确认后写回项目资源，未确认前不会改动项目。</Text>
-            {changes.map(change => (
-              <View className='changeRow' key={`${change.action}-${change.path}`}>
-                <Text className='changeAction'>{changeActionLabel(change.action)}</Text>
-                <Text className='changeName'>{change.category} / {change.resource}</Text>
-              </View>
-            ))}
-            <View className='changesActions'>
-              <Button
-                className='qt-secondary-button changesButton'
-                disabled={applying}
-                onClick={() => { setChanges([]); setChangesError('') }}
-              >
-                稍后处理
-              </Button>
-              <Button
-                className='qt-primary-button changesButton'
-                disabled={applying}
-                onClick={() => { void applyProjectChanges() }}
-              >
-                {applying ? '保存中…' : '保存到项目'}
-              </Button>
-            </View>
-          </View>
-        ) : null}
-
-        {applyMessage ? <Text className='changesSuccess'>{applyMessage}</Text> : null}
-
-        {changesError ? (
-          <View className='qt-card sendErrorCard'>
-            <Text className='errorText'>{changesError}</Text>
-          </View>
-        ) : null}
 
         {sendError && !sessionError ? (
           <View className='qt-card sendErrorCard'>
@@ -1042,7 +751,6 @@ export default function OfficePage() {
           ) : (
             <>
               {renderOrgSelector()}
-              {renderProjectSelector()}
               {tenant ? renderChat() : null}
             </>
           )}

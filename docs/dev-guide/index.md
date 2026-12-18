@@ -5,7 +5,7 @@
 ```
 src/cli/       – 命令行李生（发布、流水线相关命令）
 src/lite/      – 微信小程序（Taro 4 + React + TypeScript），产物进微信开发者工具
-src/provider/  – Go 服务端（标准库 net/http）：健康检查与产品入口清单读写
+src/provider/  – Go 服务端（标准库 net/http）：健康检查与应用入口清单读写
 src/site/      – 展示站（React + Vite）
 src/studio/    – 观测面（Flutter Web）
 manifests/     – 部署相关配置
@@ -29,7 +29,7 @@ docs/          – 文档站（本页所在）
 
 ## 当前状态
 
-- provider 提供 `/healthz`、产品入口清单读（`GET /products*`）与结构清单读（`/metadata*`）：`LISTEN_ADDR` 注入监听地址，持久层 `file` / `oss` 双驱动（`QTCLOUD_STORE_*`）；写接口随共享口令一起删了，桶内文件由人手改
+- provider 提供 `/healthz`、应用入口清单读写（`GET /apps*`，旧 `/products*` 兼容到 v0.2.0）与结构清单读写（`/metadata*`）：`LISTEN_ADDR` 注入监听地址，持久层 `file` / `oss` 双驱动（`QTCLOUD_STORE_*`）；项目相关接口保留兼容但已标弃用，v0.2.0 下线
 - lite 是小程序：`npm run build:weapp` 出 `dist/`，`project.config.json` 的 AppID 还是占位值，上架前要换成真实 AppID 并重跑构建
 - 展示站与观测面已接入各自域名
 

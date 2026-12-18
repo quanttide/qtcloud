@@ -1,7 +1,7 @@
 import Taro from '@tarojs/taro'
 
 import { apiUrl } from '../config/api'
-import type { AgentStreamEvent, WorkspaceChange } from '../models/agent'
+import type { AgentStreamEvent } from '../models/agent'
 import { getAccessToken } from './auth_api'
 import { ApiError, request } from './http'
 
@@ -147,10 +147,7 @@ function decodeUtf8(data: ArrayBuffer): string {
   }
 }
 
-function messageBody(message: string, project?: string) {
-  if (project) {
-    return { message, project }
-  }
+function messageBody(message: string) {
   return { message }
 }
 
@@ -158,7 +155,6 @@ async function streamViaFetch(
   tenant: string,
   agentId: string,
   message: string,
-  project: string | undefined,
   onEvent: (event: AgentStreamEvent) => void,
 ): Promise<void> {
   const response = await fetch(apiUrl(`/chat/${encode(agentId)}/messages`), {
@@ -168,7 +164,7 @@ async function streamViaFetch(
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify(messageBody(message, project)),
+    body: JSON.stringify(messageBody(message)),
   })
   if (!response.ok) {
     let payload: unknown = null
@@ -200,7 +196,6 @@ function streamViaTaroRequest(
   tenant: string,
   agentId: string,
   message: string,
-  project: string | undefined,
   onEvent: (event: AgentStreamEvent) => void,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -209,7 +204,7 @@ function streamViaTaroRequest(
     const task = Taro.request({
       url: apiUrl(`/chat/${encode(agentId)}/messages`),
       method: 'POST',
-      data: JSON.stringify(messageBody(message, project)),
+      data: JSON.stringify(messageBody(message)),
       header: {
         ...authHeaders(tenant),
         'Content-Type': 'application/json',
@@ -258,56 +253,15 @@ function streamViaTaroRequest(
   })
 }
 
-export async function getWorkspaceChanges(
-  tenant: string,
-  agentId: string,
-  project: string,
-): Promise<WorkspaceChange[]> {
-  const body = await request<{ changes?: unknown }>({
-    url: apiUrl(`/chat/${encode(agentId)}/workspace/changes?project=${encode(project)}`),
-    method: 'GET',
-    header: authHeaders(tenant),
-  })
-  const items = Array.isArray(body.changes) ? body.changes : []
-  return items
-    .filter((item): item is Record<string, any> => Boolean(item) && typeof item === 'object')
-    .map(item => ({
-      action: typeof item.action === 'string' ? item.action : '',
-      category: typeof item.category === 'string' ? item.category : '',
-      resource: typeof item.resource === 'string' ? item.resource : '',
-      path: typeof item.path === 'string' ? item.path : '',
-      size: typeof item.size === 'number' ? item.size : undefined,
-    }))
-    .filter(item => item.path.length > 0)
-}
-
-export async function applyWorkspaceChanges(
-  tenant: string,
-  agentId: string,
-  project: string,
-): Promise<number> {
-  const body = await request<{ applied?: unknown }>({
-    url: apiUrl(`/chat/${encode(agentId)}/workspace/apply`),
-    method: 'POST',
-    data: JSON.stringify({ project }),
-    header: {
-      ...authHeaders(tenant),
-      'Content-Type': 'application/json',
-    },
-  })
-  return typeof body.applied === 'number' ? body.applied : 0
-}
-
 export async function streamOfficeMessage(
   tenant: string,
   agentId: string,
   message: string,
-  project: string | undefined,
   onEvent: (event: AgentStreamEvent) => void,
 ): Promise<void> {
   if (process.env.TARO_ENV === 'h5') {
-    await streamViaFetch(tenant, agentId, message, project, onEvent)
+    await streamViaFetch(tenant, agentId, message, onEvent)
     return
   }
-  await streamViaTaroRequest(tenant, agentId, message, project, onEvent)
+  await streamViaTaroRequest(tenant, agentId, message, onEvent)
 }

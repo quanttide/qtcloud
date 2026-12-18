@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 云 API 参考：产品入口改为应用入口（`/apps*`，旧 `/products*` 兼容到 v0.2.0）；项目、类别、资源与项目级 Agent 标注为过渡接口，v0.2.0 下线
+- Lite 页面参考与接口参考按新导航重写：底部标签为助理、应用、我的，项目页与项目资料选择器下线，应用入口改为 `/apps`，H5 路由为 `/work`、`/apps`、`/mine`
+- provider 开发指南补“应用概念取代产品”与“项目下线，内容迁往 qtcloud-work workspace”两条决策；CLI 参考标注 `--project` / `--apply` 已弃用
+- 用户指南、根目录 README 与 Lite README 同步应用概念与 Lite 三标签
+
 ## [0.1.1-alpha.1] - 2026-12-18
 
 ### Added

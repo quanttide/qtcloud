@@ -2,7 +2,9 @@
 
 ## 1. 概述
 
-桶内路径为 `<租户>/<项目>/<类别>/<资源>`。接口分为租户、项目、类别、资源、结构清单、产品入口、Pi Agent 与对话八组，另提供健康检查端点。
+桶内路径为 `<租户>/<项目>/<类别>/<资源>`。接口分为租户、项目、类别、资源、结构清单、应用入口、Pi Agent 与对话八组，另提供健康检查端点。
+
+项目、类别与资源一组是过渡接口：内容迁往 qtcloud-work 的 workspace，相关端点继续兼容到 v0.2.0，响应回带 `Deprecation: true` 与 `X-Qtcloud-Deprecation` 头。应用入口以 `/apps` 为准，旧 `/products` 路径同样兼容到 v0.2.0。
 
 ## 2. 基础信息
 
@@ -13,7 +15,8 @@
 - 健康检查：`GET /healthz` 返回 `{"status":"ok","driver":"file|oss"}`；
 - Pi Agent 与对话：由 `QTCLOUD_PI_BASE_URL` 配置的 qtcloud-pi 服务提供执行能力，未配置时相关接口回 `503 service_unavailable`；
 - Gitea 集成：由 `QTCLOUD_GITEA_BASE_URL` 与 `QTCLOUD_GITEA_TOKEN` 配置同 VPC 内 Gitea FC 内网触发器；未配置时 `/gitea/health` 回 `503 service_unavailable`；
-- CORS：读接口回写白名单来源并处理 `OPTIONS` 预检。
+- CORS：读接口回写白名单来源并处理 `OPTIONS` 预检；
+- 弃用标记：过渡端点响应带 `Deprecation: true` 与 `X-Qtcloud-Deprecation: <替代路径或下线说明>`。
 
 CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quanttide.com` 与 `https://studio.cloud.quanttide.com`。
 
@@ -21,18 +24,18 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 请求头：`Authorization: Bearer <token>`。任何凭据均不接受 URL 查询参数传递。
 
-公开读接口（`GET /healthz`、`GET /products`、`GET /products/{product}` 及对应 `OPTIONS` 预检）无需鉴权。其余接口按凭据类型鉴权：
+公开读接口（`GET /healthz`、`GET /apps`、`GET /apps/{app}` 及对应 `OPTIONS` 预检，旧 `/products*` 同）无需鉴权。其余接口按凭据类型鉴权：
 
-- 管理口令（`QTCLOUD_ADMIN_TOKEN`）：平台级管理凭据，用于结构清单、产品入口写面、项目与类别管理及跨租户操作；租户级接口必须携带 `X-Qtcloud-Tenant`；
+- 管理口令（`QTCLOUD_ADMIN_TOKEN`）：平台级管理凭据，用于结构清单、应用入口写面、项目与类别管理及跨租户操作；租户级接口必须携带 `X-Qtcloud-Tenant`；
 - 身份云 JWT（`qtcloud-auth` 签发的 RS256 JWT）：在 provider 进程内本地验签，取 `sub` 查桶内 `tenants/<租户>.json` 判定角色；
 - 本地验签仅校验签名、`exp`/`nbf` 及可选 `iss`/`aud`，不调 `/userinfo`，不认不透明令牌；
-- 项目级 `agent` 凭据（`qtpt_*`）：绑定到单个项目，仅可读写该项目下的类别与资源，越项目或访问管理面、结构清单、产品写面一律返回 `403`。
+- 项目级 `agent` 凭据（`qtpt_*`）：绑定到单个项目，仅可读写该项目下的类别与资源，越项目或访问管理面、结构清单、应用写面一律返回 `403`。
 
 角色权限矩阵：
 
 | **操作** | **管理口令** | **admin / owner** | **member** | **agent** |
 |:---------|:-------------|:------------------|:-----------|:----------|
-| 结构清单（`/metadata*`）与产品写面（`PUT/DELETE /products*`） | 允许 | 403 | 403 | 403 |
+| 结构清单（`/metadata*`）与应用写面（`PUT/DELETE /apps*`，旧 `/products*` 同） | 允许 | 403 | 403 | 403 |
 | 列出租户（`GET /tenants`） | 全部租户 | 所属租户 | 所属租户 | 绑定租户 |
 | 项目与类别管理（`POST/PATCH/DELETE /projects*`、`PUT/DELETE .../categories/*`） | 允许 | 允许 | 403 | 403 |
 | 项目凭据管理（`/projects/{project}/tokens*`） | 允许 | 允许 | 403 | 403 |
@@ -41,6 +44,8 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | Agent 创建、对话、文件与删除（`/projects/{project}/agents*`） | 允许 | 允许 | 允许 | 仅绑定项目 |
 | 对话、消息与工作区（`/chat*`） | 允许 | 允许 | 允许 | 403 |
 | Gitea 集成诊断（`GET /gitea/health`） | 允许 | 允许 | 允许 | 允许 |
+
+项目、类别、资源与项目级 Agent 相关行是过渡权限，v0.2.0 随项目一起下线。
 
 租户选择使用请求头 `X-Qtcloud-Tenant: <租户名>`：
 
@@ -69,7 +74,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 | 401 | `unauthorized` | 缺少凭据、凭据无效、签名错误或管理口令未配置 |
 | 401 | `token_expired` | 身份云 JWT 或项目级 `agent` 凭据已过期 |
 | 403 | `forbidden` | 凭据有效但无对应操作权限、越租户、agent 越项目或非白名单 CORS 预检 |
-| 404 | `not_found` | 路径不存在，或项目、类别、资源、产品、对话不存在（含 `surface` 取值非法） |
+| 404 | `not_found` | 路径不存在，或项目、类别、资源、应用、对话不存在（含 `surface` 取值非法） |
 | 409 | `conflict` | 资源状态冲突（项目已存在、删除非空项目未带 `force=1`、停用非空类别） |
 | 409 | `etag_mismatch` | 写入资源时 `If-Match` 与当前对象 ETag 不符 |
 | 412 | `metadata_missing` | 结构清单不存在（应用清单或依赖清单的写接口） |
@@ -99,9 +104,9 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 管理口令返回桶内 `tenants/` 已登记的全部租户（角色为 `admin`）；身份云 JWT 返回当前 `sub` 所属的租户与角色；`agent` 凭据返回绑定租户（角色为 `agent`）。
 
-## 6. 项目
+## 6. 项目（过渡，v0.2.0 下线）
 
-项目元数据落桶键为 `projects/<租户>/<项目>.json`。
+项目元数据落桶键为 `projects/<租户>/<项目>.json`。整组接口在 v0.2.0 下线，内容迁往 qtcloud-work 的 workspace；过渡期内响应回带弃用头。
 
 ### 6.1 列出项目
 
@@ -196,7 +201,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 错误：`404 not_found`；`409 conflict`。
 
-## 7. 类别
+## 7. 类别（过渡，v0.2.0 下线）
 
 类别名必须来自结构清单的词表（见第 9 节）。在某个项目里启用后，才能向该类别写入资源。
 
@@ -290,7 +295,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 错误：`404 not_found`；`409 conflict`。
 
-## 8. 资源
+## 8. 资源（过渡，v0.2.0 下线）
 
 所有响应头：`Cache-Control: private, no-store`。
 
@@ -431,7 +436,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
     { "name": "roadmap", "title": "路线", "description": "规划与路线图" }
   ],
   "collections": [
-    { "name": "products", "keys": "products/<id>.json", "tenant": null },
+    { "name": "apps", "keys": "apps/<id>.json", "tenant": null },
     { "name": "projects", "keys": "projects/<租户>/<项目>.json", "tenant": null },
     { "name": "tenants", "keys": "tenants/<租户>.json", "tenant": null },
     { "name": "audit", "keys": "audit/<YYYY-MM-DD>/<ulid>.json", "tenant": null }
@@ -496,13 +501,15 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 错误：`412 metadata_missing` 结构清单不存在。
 
-## 10. 产品入口
+## 10. 应用入口
 
 读接口响应头：`Cache-Control: public, max-age=60`。
 
-### 10.1 列出产品
+应用即原来的产品：`/apps` 为现行路径，旧 `/products` 路径保留到 v0.2.0，响应回带 `Deprecation: true` 与 `X-Qtcloud-Deprecation`。应用记录写 `apps` 集合；读接口在 `apps` 集合为空时回退旧 `products` 集合与内嵌种子。
 
-`GET /products`
+### 10.1 列出应用
+
+`GET /apps`
 
 查询参数：`surface`，取 `lite`、`studio` 或 `site`（省略或取值非法均返回 `404 not_found`）。
 
@@ -524,19 +531,19 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 错误：`404 not_found` `surface` 缺失或取值非法。
 
-### 10.2 获取产品
+### 10.2 获取应用
 
-`GET /products/{product}`
+`GET /apps/{app}`
 
-说明：store 无记录时回退内嵌种子清单；store 报错时返回 `500`。
+说明：store 无记录时回退旧 `products` 集合与内嵌种子清单；store 报错时返回 `500`。
 
-响应 `200`：`Product` 对象。
+响应 `200`：`App` 对象。
 
 错误：`404 not_found`。
 
-### 10.3 创建或更新产品
+### 10.3 创建或更新应用
 
-`PUT /products/{product}`
+`PUT /apps/{app}`
 
 权限：管理口令。
 
@@ -567,23 +574,23 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 - `status` 为 `live` 时，`url` 必填且必须为 `https`；`status` 为 `planned` 时不得提供 `url`；
 - `description` 必填，`order` 必须为正整数。
 
-响应 `200`：`Product` 对象。
+响应 `200`：`App` 对象。
 
 ### 10.4 更新单端入口
 
-`PUT /products/{product}/surfaces/{surface}`
+`PUT /apps/{app}/surfaces/{surface}`
 
 权限：管理口令。
 
 请求体：`SurfaceEntry` 对象。
 
-响应 `200`：`Product` 对象。
+响应 `200`：`App` 对象。
 
-错误：`400 invalid_request`；`404 not_found` 产品不存在。
+错误：`400 invalid_request`；`404 not_found` 应用不存在。
 
 ### 10.5 下架单端入口
 
-`DELETE /products/{product}/surfaces/{surface}`
+`DELETE /apps/{app}/surfaces/{surface}`
 
 权限：管理口令。
 
@@ -593,7 +600,7 @@ CORS 白名单来源为 `https://cloud.quanttide.com`、`https://lite.cloud.quan
 
 ## 11. Agent
 
-Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目鉴权、Agent 归属记录、SSE 透传与审计。项目级 Agent `/projects/{project}/agents*` 绑定项目。租户级的对话能力由 provider 的 `/chat*` 提供：provider 维护会话与消息历史，内部调用 qtcloud-pi 的 Agent 执行，不向客户端暴露 Agent 概念，见 11.10。Agent 自身记录在 qtcloud-pi 进程内存与服务沙箱中，服务重启或沙箱过期后会丢失。
+Agent 能力通过 qtcloud-pi 适配服务提供；provider 负责租户/项目鉴权、Agent 归属记录、SSE 透传与审计。项目级 Agent `/projects/{project}/agents*` 绑定项目，随项目在 v0.2.0 下线（过渡期回带弃用头）。租户级的对话能力由 provider 的 `/chat*` 提供：provider 维护会话与消息历史，内部调用 qtcloud-pi 的 Agent 执行，不向客户端暴露 Agent 概念，见 11.10。Agent 自身记录在 qtcloud-pi 进程内存与服务沙箱中，服务重启或沙箱过期后会丢失。
 
 ### 11.1 创建 Agent
 
@@ -956,22 +963,22 @@ Agent 对工作区中项目资源文件的修改、新增与删除会与项目�
 | `id` | string | 消息标识 |
 | `role` | string | 消息角色，`user` 或 `assistant` |
 | `content` | string | 消息正文 |
-| `project` | string | 附带项目资料的用户消息所指定的项目；其他消息不返回 |
+| `project` | string | 附带项目资料的用户消息所指定的项目；其他消息不返回。随项目在 v0.2.0 下线 |
 | `createdAt` | string | 创建时间（ISO 8601） |
 
-### Product
+### App
 
 | **字段** | **类型** | **说明** |
 |:---------|:---------|:---------|
-| `id` | string | 产品标识 |
-| `name` | string | 产品名称 |
+| `id` | string | 应用标识 |
+| `name` | string | 应用名称 |
 | `surfaces` | object | 各端入口映射，键为 `lite`、`studio`、`site`，值为 `SurfaceEntry` |
 
 ### SurfaceEntry
 
 | **字段** | **类型** | **说明** |
 |:---------|:---------|:---------|
-| `name` | string | 该端展示名，缺省回退产品名 |
+| `name` | string | 该端展示名，缺省回退应用名 |
 | `description` | string | 该端入口说明 |
 | `url` | string | 入口地址，`status` 为 `live` 时必填且须为 `https` |
 | `status` | string | 上线状态，`live` 或 `planned` |

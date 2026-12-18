@@ -32,6 +32,9 @@ const (
 // maxCountLimit 是 ?withCounts=1 的计数上限；超过时返回 counted: false。
 var maxCountLimit = 10000
 
+// projectsDeprecation 是项目能力过渡期的弃用提示。
+const projectsDeprecation = "项目能力在 v0.2.0 下线，内容迁往 qtcloud-work workspace"
+
 // ProjectRecord 是落桶的项目元数据（projects/<租户>/<项目>.json）。
 type ProjectRecord struct {
 	Name        string   `json:"name"`
@@ -100,35 +103,35 @@ func (h *ProjectsHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tenants", h.listTenants)
 	mux.HandleFunc("OPTIONS /tenants", preflight)
 
-	mux.HandleFunc("GET /projects", h.listProjects)
-	mux.HandleFunc("POST /projects", h.createProject)
+	mux.HandleFunc("GET /projects", deprecated(h.listProjects, projectsDeprecation))
+	mux.HandleFunc("POST /projects", deprecated(h.createProject, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects", preflight)
 
-	mux.HandleFunc("GET /projects/{project}", h.getProject)
-	mux.HandleFunc("PATCH /projects/{project}", h.patchProject)
-	mux.HandleFunc("DELETE /projects/{project}", h.deleteProject)
+	mux.HandleFunc("GET /projects/{project}", deprecated(h.getProject, projectsDeprecation))
+	mux.HandleFunc("PATCH /projects/{project}", deprecated(h.patchProject, projectsDeprecation))
+	mux.HandleFunc("DELETE /projects/{project}", deprecated(h.deleteProject, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}", preflight)
 
-	mux.HandleFunc("GET /projects/{project}/categories", h.listCategories)
-	mux.HandleFunc("GET /projects/{project}/categories/available", h.listAvailableCategories)
+	mux.HandleFunc("GET /projects/{project}/categories", deprecated(h.listCategories, projectsDeprecation))
+	mux.HandleFunc("GET /projects/{project}/categories/available", deprecated(h.listAvailableCategories, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/categories", preflight)
 
-	mux.HandleFunc("GET /projects/{project}/categories/{category}", h.getCategory)
-	mux.HandleFunc("PUT /projects/{project}/categories/{category}", h.enableCategory)
-	mux.HandleFunc("DELETE /projects/{project}/categories/{category}", h.disableCategory)
+	mux.HandleFunc("GET /projects/{project}/categories/{category}", deprecated(h.getCategory, projectsDeprecation))
+	mux.HandleFunc("PUT /projects/{project}/categories/{category}", deprecated(h.enableCategory, projectsDeprecation))
+	mux.HandleFunc("DELETE /projects/{project}/categories/{category}", deprecated(h.disableCategory, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/categories/{category}", preflight)
 
-	mux.HandleFunc("GET /projects/{project}/categories/{category}/resources", h.listResources)
+	mux.HandleFunc("GET /projects/{project}/categories/{category}/resources", deprecated(h.listResources, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/categories/{category}/resources", preflight)
 
-	mux.HandleFunc("GET /projects/{project}/categories/{category}/resources/{resource}", h.getResource)
-	mux.HandleFunc("PUT /projects/{project}/categories/{category}/resources/{resource}", h.putResource)
-	mux.HandleFunc("DELETE /projects/{project}/categories/{category}/resources/{resource}", h.deleteResource)
+	mux.HandleFunc("GET /projects/{project}/categories/{category}/resources/{resource}", deprecated(h.getResource, projectsDeprecation))
+	mux.HandleFunc("PUT /projects/{project}/categories/{category}/resources/{resource}", deprecated(h.putResource, projectsDeprecation))
+	mux.HandleFunc("DELETE /projects/{project}/categories/{category}/resources/{resource}", deprecated(h.deleteResource, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/categories/{category}/resources/{resource}", preflight)
 
-	mux.HandleFunc("POST /projects/{project}/tokens", h.createProjectToken)
-	mux.HandleFunc("GET /projects/{project}/tokens", h.listProjectTokens)
-	mux.HandleFunc("DELETE /projects/{project}/tokens/{tokenId}", h.deleteProjectToken)
+	mux.HandleFunc("POST /projects/{project}/tokens", deprecated(h.createProjectToken, projectsDeprecation))
+	mux.HandleFunc("GET /projects/{project}/tokens", deprecated(h.listProjectTokens, projectsDeprecation))
+	mux.HandleFunc("DELETE /projects/{project}/tokens/{tokenId}", deprecated(h.deleteProjectToken, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/tokens", preflight)
 	mux.HandleFunc("OPTIONS /projects/{project}/tokens/{tokenId}", preflight)
 }

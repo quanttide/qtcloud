@@ -84,22 +84,22 @@ func NewAgents(st store.Store, authenticator *Auth, audit *auth.AuditLogger, piC
 
 // Register 挂载项目级 Agent 及文件路由；租户级对话入口见 ChatHandler 的 /chat。
 func (h *AgentsHandler) Register(mux *http.ServeMux) {
-	mux.HandleFunc("POST /projects/{project}/agents", h.createAgent)
+	mux.HandleFunc("POST /projects/{project}/agents", deprecated(h.createAgent, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/agents", preflight)
 
-	mux.HandleFunc("POST /projects/{project}/agents/{agentId}/messages", h.agentMessages)
+	mux.HandleFunc("POST /projects/{project}/agents/{agentId}/messages", deprecated(h.agentMessages, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/messages", preflight)
 
-	mux.HandleFunc("DELETE /projects/{project}/agents/{agentId}", h.deleteAgent)
+	mux.HandleFunc("DELETE /projects/{project}/agents/{agentId}", deprecated(h.deleteAgent, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}", preflight)
 
-	mux.HandleFunc("PUT /projects/{project}/agents/{agentId}/files", h.putAgentFile)
-	mux.HandleFunc("GET /projects/{project}/agents/{agentId}/files", h.getAgentFile)
-	mux.HandleFunc("DELETE /projects/{project}/agents/{agentId}/files", h.deleteAgentFile)
+	mux.HandleFunc("PUT /projects/{project}/agents/{agentId}/files", deprecated(h.putAgentFile, projectsDeprecation))
+	mux.HandleFunc("GET /projects/{project}/agents/{agentId}/files", deprecated(h.getAgentFile, projectsDeprecation))
+	mux.HandleFunc("DELETE /projects/{project}/agents/{agentId}/files", deprecated(h.deleteAgentFile, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/files", preflight)
 
-	mux.HandleFunc("GET /projects/{project}/agents/{agentId}/workspace/changes", h.projectWorkspaceChanges)
-	mux.HandleFunc("POST /projects/{project}/agents/{agentId}/workspace/apply", h.projectWorkspaceApply)
+	mux.HandleFunc("GET /projects/{project}/agents/{agentId}/workspace/changes", deprecated(h.projectWorkspaceChanges, projectsDeprecation))
+	mux.HandleFunc("POST /projects/{project}/agents/{agentId}/workspace/apply", deprecated(h.projectWorkspaceApply, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/workspace/changes", preflight)
 	mux.HandleFunc("OPTIONS /projects/{project}/agents/{agentId}/workspace/apply", preflight)
 }

@@ -63,8 +63,7 @@ export default defineConfig<'webpack5'>(async (merge, { command, mode }) => {
         mode: 'browser',
         customRoutes: {
           '/pages/office/index': '/work',
-          '/pages/projects/index': '/projects',
-          '/pages/products/index': '/products',
+          '/pages/apps/index': '/apps',
           '/pages/mine/index': '/mine'
         }
       }

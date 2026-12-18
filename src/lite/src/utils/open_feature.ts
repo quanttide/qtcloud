@@ -1,6 +1,6 @@
 import Taro from '@tarojs/taro'
 
-import { isLive, type LiteProduct } from '../models/product'
+import { isLive, type LiteApp } from '../models/app'
 
 export function copyExternalUrl(url: string) {
   if (!url) {
@@ -39,10 +39,10 @@ export function openExternalUrl(url: string) {
   copyExternalUrl(url)
 }
 
-export function openFeature(product: LiteProduct) {
-  if (!isLive(product)) {
-    Taro.showToast({ title: '该功能规划中，暂未开放', icon: 'none' })
+export function openFeature(app: LiteApp) {
+  if (!isLive(app)) {
+    Taro.showToast({ title: '该应用规划中，暂未开放', icon: 'none' })
     return
   }
-  openExternalUrl(product.url)
+  openExternalUrl(app.url)
 }

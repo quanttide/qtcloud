@@ -6,7 +6,7 @@
 
 | 命令 | 做什么 | 对应端点 | 状态 |
 |:-----|:-----|:-----|:-----|
-| `qtcloud chat` | 与租户级对话交互并查看工作区变更 | `/chat*`、`/chat/{id}/workspace*` | 已接入 |
+| `qtcloud chat` | 与租户级对话交互（`--project` / `--apply` 已弃用） | `/chat*` | 已接入 |
 | `qtcloud metadata show` | 打印桶内结构清单（期望状态） | `GET /metadata` | 后续 |
 | `qtcloud metadata check` | 清单与桶里实际前缀逐层比对，回差异 | `GET /metadata/check` | 后续 |
 | `qtcloud metadata apply` | 按清单补齐缺失的目录对象（只增不删） | `POST /metadata/apply` | 后续 |
@@ -24,27 +24,27 @@
 QTCLOUD_API_BASE=http://127.0.0.1:8080 \
 QTCLOUD_TOKEN=<token> \
 QTCLOUD_TENANT=<租户> \
-qtcloud chat "整理一下项目资料"
+qtcloud chat "整理一下资料"
 
-# 指定项目资料
+# 指定项目资料（已弃用，v0.2.0 下线）
 qtcloud chat --project identity "汇总文档"
 
 # 不带消息进入交互模式；/exit 退出
-qtcloud chat --project identity
+qtcloud chat
 ```
 
 | 选项 | 说明 |
 |:-----|:-----|
 | `[MESSAGE]...` | 要发送的消息；省略时逐行从标准输入读取，进入交互模式 |
 | `--tenant <name>` | 租户标识；缺省读 `QTCLOUD_TENANT` |
-| `--project <name>` | 附加项目资料；缺省读 `QTCLOUD_PROJECT` |
+| `--project <name>` | 附加项目资料；缺省读 `QTCLOUD_PROJECT`。已弃用，随项目在 v0.2.0 下线 |
 | `--conversation <id>` | 复用指定对话；缺省复用本地缓存的对话；`--agent` 仍作为别名接受 |
 | `--new` | 强制创建新对话 |
 | `--reset` | 清除本地缓存的对话后重新开始 |
 | `--api-base <url>` | API 基址；缺省读 `QTCLOUD_API_BASE`，再缺省 `https://api.quanttide.com/qtcloud` |
 | `--token <token>` | 访问令牌；缺省读 `QTCLOUD_TOKEN` 或 `QTCLOUD_ADMIN_TOKEN` |
 | `--raw` | 打印原始 SSE 事件，便于排查上游事件 |
-| `--apply` | 回复结束后把工作区变更写回项目资源 |
+| `--apply` | 回复结束后把工作区变更写回项目资源。已弃用，随项目在 v0.2.0 下线 |
 
 行为约定：
 

@@ -1,21 +1,21 @@
 import Taro from '@tarojs/taro'
 
-import { liteProductsUrl } from '../config/api'
-import type { LiteProduct, LiteProductEntry } from '../models/product'
+import { liteAppsUrl } from '../config/api'
+import type { LiteApp, LiteAppEntry } from '../models/app'
 
-export async function listLiteProducts(): Promise<LiteProduct[]> {
-  const response = await Taro.request<LiteProductEntry[]>({
-    url: liteProductsUrl(),
+export async function listLiteApps(): Promise<LiteApp[]> {
+  const response = await Taro.request<LiteAppEntry[]>({
+    url: liteAppsUrl(),
     method: 'GET',
     header: { Accept: 'application/json' },
     timeout: 10000,
   })
   if (response.statusCode !== 200) {
-    throw new Error(`GET /products?surface=lite 返回 ${response.statusCode}`)
+    throw new Error(`GET /apps?surface=lite 返回 ${response.statusCode}`)
   }
   const data = response.data
   if (!Array.isArray(data)) {
-    throw new Error('GET /products?surface=lite 响应格式不合法')
+    throw new Error('GET /apps?surface=lite 响应格式不合法')
   }
   return data
     .filter(item => item && typeof item === 'object' && typeof item.id === 'string')

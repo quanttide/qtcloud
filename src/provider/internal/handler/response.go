@@ -79,6 +79,22 @@ func writeError(w http.ResponseWriter, r *http.Request, status int, code, msg st
 	})
 }
 
+// markDeprecated 给过渡接口回带弃用头：命中断言与网关排查都能看到，v0.2.0 删除。
+func markDeprecated(w http.ResponseWriter, hint string) {
+	w.Header().Set("Deprecation", "true")
+	if hint != "" {
+		w.Header().Set("X-Qtcloud-Deprecation", hint)
+	}
+}
+
+// deprecated 包一层弃用头，不改变处理逻辑。
+func deprecated(h http.HandlerFunc, hint string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		markDeprecated(w, hint)
+		h(w, r)
+	}
+}
+
 func preflight(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
 	if origin != "" && !originAllowed(origin) {

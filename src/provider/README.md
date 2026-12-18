@@ -1,6 +1,6 @@
 # qtcloud-provider
 
-量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单、产品入口、Pi Agent 与对话八组接口，并含 Gitea 集成诊断端点；支持管理口令、身份云本地 RS256 JWT 验签、项目级 `agent` 凭据与租户级对话。
+量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 2.0 提供健康检查、租户、项目、类别、资源、结构清单、应用入口、Pi Agent 与对话八组接口，并含 Gitea 集成诊断端点；支持管理口令、身份云本地 RS256 JWT 验签、项目级 `agent` 凭据与租户级对话。项目、类别、资源与项目级 Agent 相关接口是过渡能力，保留兼容到 v0.2.0；应用入口以 `/apps` 为准，旧 `/products` 路径同样兼容到 v0.2.0。
 
 ## 运行
 
@@ -49,22 +49,22 @@ go run ./cmd/server
 | GET | `/healthz` | 公开 | 健康检查，回带当前存储驱动：`{"status":"ok","driver":"file"}` |
 | GET | `/gitea/health` | 任意凭据 | Gitea 集成诊断：返回 Gitea 版本与机器账号；未配置回 `503 service_unavailable`，上游失败回 `502 upstream_unavailable` |
 | GET | `/tenants` | 任意凭据 | 列出当前凭据可用租户与角色 |
-| GET / POST | `/projects` | 读：租户成员；写：admin/owner/管理口令 | 列出（`withCounts=1`）或创建项目 |
-| GET / PATCH / DELETE | `/projects/{project}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、修改或删除项目（非空需 `force=1`） |
-| GET | `/projects/{project}/categories` | 租户成员/绑定 agent | 列出项目内已启用类别 |
-| GET | `/projects/{project}/categories/available` | 租户成员/绑定 agent | 列出全局类别词表（供启用分类选择） |
-| GET / PUT / DELETE | `/projects/{project}/categories/{category}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、启用或停用项目类别 |
-| GET | `/projects/{project}/categories/{category}/resources` | 租户成员/绑定 agent | 分页列出资源（`prefix` / `limit` / `cursor`） |
-| GET / PUT / DELETE | `/projects/{project}/categories/{category}/resources/{resource}` | 租户成员/绑定 agent/管理口令 | 读写删资源（支持 `If-Match`、`raw=1`、>1 MiB JSON 回 `413`） |
-| POST / GET / DELETE | `/projects/{project}/tokens[/{tokenId}]` | admin/owner/管理口令 | 签发、脱敏列举与吊销项目级 `agent` 凭据（`qtpt_*`） |
+| GET / POST | `/projects` | 读：租户成员；写：admin/owner/管理口令 | 列出（`withCounts=1`）或创建项目（过渡，v0.2.0 下线） |
+| GET / PATCH / DELETE | `/projects/{project}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、修改或删除项目（非空需 `force=1`；过渡，v0.2.0 下线） |
+| GET | `/projects/{project}/categories` | 租户成员/绑定 agent | 列出项目内已启用类别（过渡，v0.2.0 下线） |
+| GET | `/projects/{project}/categories/available` | 租户成员/绑定 agent | 列出全局类别词表（供启用分类选择；过渡，v0.2.0 下线） |
+| GET / PUT / DELETE | `/projects/{project}/categories/{category}` | 读：租户成员/绑定 agent；写：admin/owner/管理口令 | 获取、启用或停用项目类别（过渡，v0.2.0 下线） |
+| GET | `/projects/{project}/categories/{category}/resources` | 租户成员/绑定 agent | 分页列出资源（`prefix` / `limit` / `cursor`；过渡，v0.2.0 下线） |
+| GET / PUT / DELETE | `/projects/{project}/categories/{category}/resources/{resource}` | 租户成员/绑定 agent/管理口令 | 读写删资源（支持 `If-Match`、`raw=1`、>1 MiB JSON 回 `413`；过渡，v0.2.0 下线） |
+| POST / GET / DELETE | `/projects/{project}/tokens[/{tokenId}]` | admin/owner/管理口令 | 签发、脱敏列举与吊销项目级 `agent` 凭据（`qtpt_*`；过渡，v0.2.0 下线） |
 | GET / PUT | `/metadata` | 管理口令 | 读取或更新结构清单（7 条校验） |
 | GET | `/metadata/check` | 管理口令 | 清单与桶内实际前缀的比对报告 |
 | POST | `/metadata/apply` | 管理口令 | 按清单补齐缺失目录对象（只增不删、幂等） |
-| GET | `/products?surface={端}` | 公开 | 该端产品入口清单（`lite` / `studio` / `site`） |
+| GET | `/apps?surface={端}` | 公开 | 该端应用入口清单（`lite` / `studio` / `site`）；旧 `/products` 同，回带弃用头 |
 | POST / GET / PUT / DELETE | `/projects/{project}/agents*` | 租户成员 / 绑定项目的 agent 凭据 | 创建 Agent、SSE 对话、删除 Agent 与读写 Agent 工作区文件（代理 qtcloud-pi） |
 | POST / GET / DELETE | `/chat[/{conversationId}][/messages]` | 租户成员（项目级 agent 凭据回 403） | 租户级对话：创建/列出/获取/删除对话、列出消息历史、发送消息（SSE）、列出与写回工作区变更（provider 维护会话，调用 qtcloud-pi 执行） |
-| GET / PUT | `/products/{product}` | 读：公开；写：管理口令 | 读取（含种子回退）或创建/更新产品记录 |
-| PUT / DELETE | `/products/{product}/surfaces/{surface}` | 管理口令 | 更新或下架单端入口 |
+| GET / PUT | `/apps/{app}` | 读：公开；写：管理口令 | 读取（含旧 `products` 集合与种子回退）或创建/更新应用记录 |
+| PUT / DELETE | `/apps/{app}/surfaces/{surface}` | 管理口令 | 更新或下架单端入口 |
 
 端点约定、角色矩阵与数据模型见 [云 API 参考](../../docs/api-references/provider.md)，架构决策见 [provider 决策](../../docs/dev-guide/provider.md)。
 
@@ -85,7 +85,7 @@ go run ./cmd/server
 - `audit/<YYYY-MM-DD>/<ulid>.json`：跨租户写、管理口令写、agent 写与令牌写的审计对象；
 - `agents/<租户>/<项目>/<agentId>.json`：项目级 Pi Agent 归属记录（租户、项目、创建者）；
 - `chat/<租户>/<conversationId>.json` 与 `chat/<租户>/<conversationId>/messages/<messageId>.json`：租户级对话记录与消息历史；qtcloud-pi 自身只在内存保存 Agent 映射；
-- `<租户>/<项目>/<类别>/<资源>`：租户内容对象；
-- `products/<id>.json`：产品入口清单（store 为空时读接口回退编译内嵌种子）。
+- `<租户>/<项目>/<类别>/<资源>`：租户内容对象（过渡，v0.2.0 下线）；
+- `apps/<id>.json`：应用入口清单（`apps` 为空时读接口回退旧 `products/` 集合与编译内嵌种子）。
 
 技术栈：Go 标准库 + `net/http`，配置经环境变量注入，唯一第三方依赖是阿里云 OSS SDK（仅 oss 驱动用到）。

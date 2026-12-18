@@ -3,6 +3,17 @@
 qtcloud provider（`src/provider/`，Go）。当前版本 `0.1.1-alpha.7`：对齐云 API 2.0——全量数据面、身份云本地 RS256 JWT 校验、租户角色、项目级 `agent` 凭据、租户级 `/chat` 对话与审计落对象。
 接口面与数据模型以 [云 API](../../docs/api-references/provider.md)（v2.0）为准，决策以 [provider 决策](../../docs/dev-guide/provider.md) 为准。
 
+## v0.2.0：删除已弃用的过渡接口
+
+| 下线项 | 替代 |
+|:-------|:-----|
+| `/products*` 旧路径与 `products/` 集合读取回退 | `/apps*` 与 `apps/` 集合 |
+| `/projects*`、`/projects/{project}/categories*`、`/projects/{project}/resources*`、`/projects/{project}/tokens*` | qtcloud-work provider 的 `/workbenches/{workbench}/workspaces*` |
+| `/projects/{project}/agents*` | qtcloud-work provider 的工作区能力 |
+| `/chat/{conversationId}/workspace/*` 与 `/chat` 请求体 `project` 字段 | 按 qtcloud-work provider 的工作区上下文重做 |
+
+过渡期内上述接口继续可用，响应回带 `Deprecation: true` 与 `X-Qtcloud-Deprecation`。
+
 ## 0.1.0-alpha.4：删掉共享管理员口令那组接口
 
 `QTCLOUD_ADMIN_TOKEN` 与以它为凭据的一切一起删：

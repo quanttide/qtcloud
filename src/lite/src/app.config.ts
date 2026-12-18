@@ -1,8 +1,7 @@
 export default defineAppConfig({
   pages: [
     'pages/office/index',
-    'pages/projects/index',
-    'pages/products/index',
+    'pages/apps/index',
     'pages/mine/index'
   ],
   window: {
@@ -25,16 +24,10 @@ export default defineAppConfig({
         selectedIconPath: 'assets/tabbar/office-active.png'
       },
       {
-        pagePath: 'pages/projects/index',
-        text: '项目',
-        iconPath: 'assets/tabbar/projects.png',
-        selectedIconPath: 'assets/tabbar/projects-active.png'
-      },
-      {
-        pagePath: 'pages/products/index',
-        text: '产品',
-        iconPath: 'assets/tabbar/products.png',
-        selectedIconPath: 'assets/tabbar/products-active.png'
+        pagePath: 'pages/apps/index',
+        text: '应用',
+        iconPath: 'assets/tabbar/apps.png',
+        selectedIconPath: 'assets/tabbar/apps-active.png'
       },
       {
         pagePath: 'pages/mine/index',

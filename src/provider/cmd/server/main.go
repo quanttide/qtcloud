@@ -69,7 +69,7 @@ func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
 		Token:   cfg.GiteaToken,
 	})
 
-	handler.NewProducts(st, authenticator).Register(mux)
+	handler.NewApps(st, authenticator).Register(mux)
 	handler.NewMetadata(st, cfg.BucketName(), authenticator, audit).Register(mux)
 	handler.NewProjects(st, authenticator, audit).Register(mux)
 	handler.NewAgents(st, authenticator, audit, piClient).Register(mux)

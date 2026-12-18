@@ -22,6 +22,6 @@ export function authUrl(path: string): string {
   return `${authBaseUrl()}${path}`
 }
 
-export function liteProductsUrl(): string {
-  return apiUrl('/products?surface=lite')
+export function liteAppsUrl(): string {
+  return apiUrl('/apps?surface=lite')
 }

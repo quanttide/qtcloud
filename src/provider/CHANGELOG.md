@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Added
+
+- 新增 `/apps*` 应用入口接口：`GET /apps?surface=`、`GET/PUT /apps/{app}`、`PUT/DELETE /apps/{app}/surfaces/{surface}`，记录落 `apps` 集合（`apps/<id>.json`），种子改为 `seed/apps.json`；读接口在 `apps` 为空时回退旧 `products` 集合与种子
+
+### Changed
+
+- 产品概念改称应用；旧 `/products*` 路径保留兼容，响应回带 `Deprecation: true` 与 `X-Qtcloud-Deprecation`，标记 v0.2.0 下线
+- 项目、类别、资源与项目级 Agent 接口保留兼容，响应回带弃用头，标记 v0.2.0 下线（内容迁往 qtcloud-work 的 workspace）
+
 ## [0.1.1-alpha.7] - 2026-12-18
 
 ### Changed

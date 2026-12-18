@@ -41,7 +41,7 @@ type CategoryVocabulary struct {
 	Description string `json:"description"`
 }
 
-// Collection 是不属于三级结构的平台级集合（products、projects、tenants、audit 这类），
+// Collection 是不属于三级结构的平台级集合（apps、projects、tenants、audit 这类），
 // 保留 kind / owner / note / status 等可选扩展字段透传。
 type Collection struct {
 	Name   string  `json:"name"`
@@ -369,7 +369,7 @@ type ApplyResult struct {
 	Unexpected []string `json:"unexpected"`
 }
 
-// collectionPrefix 从集合的 keys 形状里取前缀：`products/<id>.json` → `products/`。
+// collectionPrefix 从集合的 keys 形状里取前缀：`apps/<id>.json` → `apps/`。
 func collectionPrefix(keys string) string {
 	if i := strings.Index(keys, "<"); i >= 0 {
 		keys = keys[:i]

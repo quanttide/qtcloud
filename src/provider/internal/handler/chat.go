@@ -81,8 +81,8 @@ func (h *ChatHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /chat/{conversationId}/messages", h.sendMessage)
 	mux.HandleFunc("OPTIONS /chat/{conversationId}/messages", preflight)
 
-	mux.HandleFunc("GET /chat/{conversationId}/workspace/changes", h.getWorkspaceChanges)
-	mux.HandleFunc("POST /chat/{conversationId}/workspace/apply", h.applyWorkspaceChanges)
+	mux.HandleFunc("GET /chat/{conversationId}/workspace/changes", deprecated(h.getWorkspaceChanges, projectsDeprecation))
+	mux.HandleFunc("POST /chat/{conversationId}/workspace/apply", deprecated(h.applyWorkspaceChanges, projectsDeprecation))
 	mux.HandleFunc("OPTIONS /chat/{conversationId}/workspace/changes", preflight)
 	mux.HandleFunc("OPTIONS /chat/{conversationId}/workspace/apply", preflight)
 }

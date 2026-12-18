@@ -29,7 +29,7 @@ func newTestEnv(t *testing.T, bucket string) (*http.ServeMux, store.Store, *auth
 	mux := http.NewServeMux()
 	NewMetadata(st, bucket, authenticator, audit).Register(mux)
 	NewProjects(st, authenticator, audit).Register(mux)
-	NewProducts(st, authenticator).Register(mux)
+	NewApps(st, authenticator).Register(mux)
 	return mux, st, tokens
 }
 

@@ -157,3 +157,39 @@ provider 通过 `QTCLOUD_GITEA_BASE_URL`（Gitea FC 内网触发器地址）与 
 ### 边界与后果
 
 目前只读版本与当前用户，不代理 Gitea 其他 API；Git 操作需使用同一 PAT 通过 HTTPS 访问内网基址。Gitea 不可用不影响 provider 自身健康检查 `/healthz`。
+
+## 应用概念取代产品（2026-12-18）
+
+### 决定
+
+产品改称应用：provider 的入口清单接口以 `/apps` 为准（`GET /apps?surface=`、`GET/PUT /apps/{app}`、`PUT/DELETE /apps/{app}/surfaces/{surface}`），记录写 `apps` 集合，种子文件为 `seed/apps.json`；Lite 的“产品”页、模型、接口与文案同步改为“应用”。
+
+旧 `/products*` 路径保留兼容到 v0.2.0，响应回带 `Deprecation: true` 与 `X-Qtcloud-Deprecation`；读取时 `apps` 集合为空则回退旧 `products` 集合与内嵌种子，写入只落 `apps` 集合。
+
+### 理由
+
+“应用”与上层对话入口的说法一致：用户在助理页通过对话访问各个应用。provider 与 Lite 用同一个词，避免一边叫产品一边叫应用。分阶段替换让已发布的 Lite 与 Studio 继续可用，v0.2.0 再删旧路径。
+
+### 边界与后果
+
+桶根 `metadata.json` 的 `collections` 需登记 `apps`（`apps/<id>.json`），旧 `products/` 前缀不自动删除。旧 `/products*` 的写接口与 `/apps*` 共用同一份数据，改名后行为一致。
+
+## 项目下线，内容迁往 qtcloud-work workspace（2026-12-18）
+
+### 背景
+
+项目是 qtcloud 应用层自造的容器（`<租户>/<项目>/<类别>/<资源>`），与 qtcloud-work 领域规范里的 Workspace（材料、产物、工作流、工作任务的自包含执行环境）重叠。分层约定是 qtcloud 应用层、qtcloud-work 领域层、qtcloud-pi 基础设施层，项目模型应归领域层。
+
+### 决定
+
+项目功能整体下线，内容迁移到 qtcloud-work 的 workspace：qtcloud-work 新建 `src/provider/`（Go，文件存储），按《量潮知识工作规范》提供 `/workbenches/{workbench}/workspaces` 工作区读写与 materials/workflows/worktasks/artifacts 子资源列表端点；workspace 的云端存储与 API 由 qtcloud-work 自己持有。
+
+qtcloud provider 的 `/projects*`、`/projects/{project}/agents*` 与 `/chat/{conversationId}/workspace/*` 先保留兼容，响应回带弃用头，标记在 v0.2.0 下线；`/chat` 请求体的 `project` 字段同样在 v0.2.0 随项目下线。Lite 先下线“项目”页与助理页的项目资料选择器，底部标签改为助理、应用、我的；上层通过对话访问各个应用。
+
+### 理由
+
+项目与 workspace 是同一个位置上的两层模型，保留两份会让资源归属、权限与界面导航各走各的。把 workspace API 放到领域层，qtcloud 只做应用层的入口与对话编排，依赖方向保持应用层 → 领域层 → 基础设施层。先兼容再下线，已发布的 Studio 与 CLI 在过渡期内仍可用。
+
+### 边界与后果
+
+过渡期内 provider 的桶仍按 `<租户>/<项目>/<类别>/<资源>` 与 `projects/` 集合存储，不自动迁移到 qtcloud-work provider 的数据目录；迁移脚本与 v0.2.0 的删除一起做。项目级 `agent` 凭据随项目一起退役；Studio 项目看板在 v0.2.0 前仍走旧接口，之后改接 qtcloud-work workspace。Lite 助理页暂时不再注入项目资料，等 qtcloud-work provider 接入后再按工作区提供上下文。

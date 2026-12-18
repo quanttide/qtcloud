@@ -1,6 +1,6 @@
 import { View, Text } from '@tarojs/components'
 
-interface ProductMarkProps {
+interface AppMarkProps {
   id: string
   name: string
 }
@@ -26,14 +26,14 @@ const PALETTE = [
   { bg: '#f3efff', fg: '#7c5cff' },
 ]
 
-export default function ProductMark({ id, name }: ProductMarkProps) {
+export default function AppMark({ id, name }: AppMarkProps) {
   const preset = MARKS[id]
   const glyph = preset ? preset.glyph : (name.trim().slice(0, 1) || '量')
   const seed = id.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0)
   const color = preset || PALETTE[seed % PALETTE.length]
   return (
-    <View className='productMark' style={{ backgroundColor: color.bg }}>
-      <Text className='productMarkText' style={{ color: color.fg }}>
+    <View className='appMark' style={{ backgroundColor: color.bg }}>
+      <Text className='appMarkText' style={{ color: color.fg }}>
         {glyph}
       </Text>
     </View>

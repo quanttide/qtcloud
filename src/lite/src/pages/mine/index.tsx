@@ -143,9 +143,7 @@ export default function MinePage() {
     }
     const target = getLoginReturn()
     if (target) {
-      void Taro.switchTab({
-        url: target.returnToOffice ? '/pages/office/index' : '/pages/projects/index',
-      })
+      void Taro.switchTab({ url: '/pages/office/index' })
     }
   }
 

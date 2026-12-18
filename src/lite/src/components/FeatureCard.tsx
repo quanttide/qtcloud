@@ -1,31 +1,31 @@
 import { View, Text } from '@tarojs/components'
 
-import { isLive, statusLabel, type LiteProduct } from '../models/product'
-import ProductMark from './ProductMark'
+import { isLive, statusLabel, type LiteApp } from '../models/app'
+import AppMark from './AppMark'
 
 interface FeatureCardProps {
-  product: LiteProduct
-  onOpen: (product: LiteProduct) => void
+  app: LiteApp
+  onOpen: (app: LiteApp) => void
 }
 
-export default function FeatureCard({ product, onOpen }: FeatureCardProps) {
-  const live = isLive(product)
+export default function FeatureCard({ app, onOpen }: FeatureCardProps) {
+  const live = isLive(app)
   const actionText = process.env.TARO_ENV === 'h5' ? '打开' : '复制链接'
   return (
     <View
       className={live ? 'featureItem' : 'featureItem featureItemPlanned'}
       hoverClass='tap-hover'
-      onClick={() => onOpen(product)}
+      onClick={() => onOpen(app)}
     >
-      <ProductMark id={product.id} name={product.name} />
+      <AppMark id={app.id} name={app.name} />
       <View className='featureBody'>
         <View className='featureHead'>
-          <Text className='featureName'>{product.name}</Text>
+          <Text className='featureName'>{app.name}</Text>
           <Text className={live ? 'featureStatus statusLive' : 'featureStatus statusPlanned'}>
-            {statusLabel(product.status)}
+            {statusLabel(app.status)}
           </Text>
         </View>
-        <Text className='featureDesc'>{product.description || '暂无说明'}</Text>
+        <Text className='featureDesc'>{app.description || '暂无说明'}</Text>
         <Text className={live ? 'featureAction' : 'featureAction featureActionMuted'}>
           {live ? `${actionText} ›` : '暂未开放'}
         </Text>

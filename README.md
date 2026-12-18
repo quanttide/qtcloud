@@ -7,7 +7,7 @@
 ## 入口
 
 - **Studio**：<https://studio.cloud.quanttide.com>，电脑端管理组织、项目、类别和资源。
-- **Lite**：<https://lite.cloud.quanttide.com>，手机端查看产品入口、项目资源和个人账号，另有微信小程序。
+- **Lite**：<https://lite.cloud.quanttide.com>，手机端与助理对话、查看应用入口和个人账号，另有微信小程序。
 - **云 API**：<https://api.quanttide.com/qtcloud>，为 Studio、Lite 和其他客户端提供数据接口。
 - **展示站**：<https://cloud.quanttide.com>
 - **文档站**：<https://docs.cloud.quanttide.com>
