@@ -76,7 +76,7 @@ Lite 是工具型移动客户端，视觉保持简洁克制：浅灰页面背景
 
 ## 4. 配置
 
-H5 使用浏览器路由（`router.mode` 为 `browser`），自定义路由为 `/pages/office/index` → `/office`、`/pages/projects/index` → `/projects`、`/pages/products/index` → `/products`、`/pages/mine/index` → `/mine`；根路径进入办公页。部署时在 OSS 桶根写入 `office`、`projects`、`products`、`mine` 四个 `index.html` 副本，使深链接直接返回 200；其余路径由 OSS 错误文档回退到 `index.html`。
+H5 使用浏览器路由（`router.mode` 为 `browser`），自定义路由为 `/pages/office/index` → `/work`、`/pages/projects/index` → `/projects`、`/pages/products/index` → `/products`、`/pages/mine/index` → `/mine`；根路径进入办公页。部署时在 OSS 桶根写入 `work`、`projects`、`products`、`mine` 四个 `index.html` 副本，使深链接直接返回 200；其余路径由 OSS 错误文档回退到 `index.html`。
 
 Provider 与身份云的基址由构建环境变量注入，代码中保留生产地址作为缺省值。
 

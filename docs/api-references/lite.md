@@ -2,7 +2,7 @@
 
 `qtcloud_lite`（`src/lite/`，Taro 4 + React + TypeScript）是量潮云的移动客户端，构建为微信小程序与 H5，线上地址为 `https://lite.cloud.quanttide.com`。本页以 ASCII 线框描述各页面的结构与交互；接口约定、构建配置、视觉规范与代码模块见 [Lite 接口参考](../dev-guide/lite.md)。
 
-Lite 按微信的底部标签栏分为办公、项目、产品、我的四个页面：办公页使用组织 Agent 对话，项目页通过 Provider 只读浏览组织内的项目、类别与资源，产品页展示各产品的 Lite 入口，我的页接入身份云 Lite 提供登录、注册与账号信息。项目详情与资源内容在项目页内切换，底部标签栏始终保留。H5 使用 `/office`、`/projects`、`/products`、`/mine` 四个路径，根路径进入办公页；浏览器标题固定为“量潮云 Lite”。
+Lite 按微信的底部标签栏分为办公、项目、产品、我的四个页面：办公页使用组织 Agent 对话，项目页通过 Provider 只读浏览组织内的项目、类别与资源，产品页展示各产品的 Lite 入口，我的页接入身份云 Lite 提供登录、注册与账号信息。项目详情与资源内容在项目页内切换，底部标签栏始终保留。H5 使用 `/work`、`/projects`、`/products`、`/mine` 四个路径，根路径进入办公页；浏览器标题固定为“量潮云 Lite”。
 
 ## 1. 页面布局
 

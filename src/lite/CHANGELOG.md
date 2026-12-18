@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- 办公页 H5 路径由 `/office` 改为 `/work`，OSS 深链接对象同步改为 `work`
+
 ## [0.1.1-alpha.1] - 2026-12-18
 
 ### Added
