@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.2.0-alpha.2] - 2026-12-19
+
+### Changed
+
+- 调 qtcloud-work 改用身份云服务账号：`client_credentials` 换取 15 分钟 RS256 服务 JWT（`Authorization: Bearer`），按过期前 60 秒刷新并缓存；新增配置 `QTCLOUD_AUTH_TOKEN_URL`、`QTCLOUD_WORK_CLIENT_ID` / `QTCLOUD_WORK_CLIENT_SECRET` / `QTCLOUD_WORK_AUDIENCE` / `QTCLOUD_WORK_SCOPE`；`QTCLOUD_WORK_TOKEN`（`X-Qtcloud-Work-Token`）降为过渡方案
+
 ## [0.2.0-alpha.1] - 2026-12-19
 
 ### Changed

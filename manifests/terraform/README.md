@@ -23,7 +23,7 @@
 
 - 基础设施：`terraform apply`（`provider.tf`，状态 key `qtcloud/provider.tfstate`，与站点状态分开；FC 函数调用 `aliyun-fc-service` 模块）
 - 构建上传：`.github/workflows/deploy-provider.yml`（推送 tag `provider/*` 触发 → go vet/test → 构建镜像推 ACR → terraform apply -target → 回读 `/healthz`）
-- 环境变量：`QTCLOUD_STORE_DRIVER=oss`、`QTCLOUD_STORE_PATH=qtcloud-provider`（provider 自己的桶）、`QTCLOUD_OSS_*`（AK/SK 由 workflow 从 org secrets 注入，明文落 tfstate）、`QTCLOUD_WORK_BASE_URL`、`QTCLOUD_WORK_TOKEN`（qtcloud-work assistant 接口，密钥）
+- 环境变量：`QTCLOUD_STORE_DRIVER=oss`、`QTCLOUD_STORE_PATH=qtcloud-provider`（provider 自己的桶）、`QTCLOUD_OSS_*`（AK/SK 由 workflow 从 org secrets 注入，明文落 tfstate）、`QTCLOUD_WORK_BASE_URL`、`QTCLOUD_WORK_CLIENT_ID` / `QTCLOUD_WORK_CLIENT_SECRET`（qtcloud-work 服务账号，向身份云 `client_credentials` 换服务 JWT）；`QTCLOUD_WORK_TOKEN` 已弃用，仅作过渡
 - 数据维护：桶内对象键 `<集合>/<id>.json`，改数据不发版、不重启
 
 ## site 门户发布

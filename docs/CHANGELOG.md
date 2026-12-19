@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- provider 决策新增「服务间凭据统一走身份云」：应用层调领域云改用 qtcloud-auth 服务账号（`client_credentials`）换取的短期 RS256 服务 JWT，每个云一个 audience 与 scope（`qtcloud-work` / `work:provider`、`qtcloud-agent` / `agent:provider`、`qtcloud-pay` / `pay:provider`）；领域云本地验签后按 scope 分支，服务主体按调用方声明的目标租户处理；静态共享令牌仅作过渡
+
 ### Changed
 
 - 云 API 参考与 provider 决策同步到 provider 0.2.0：删除项目、类别、资源与 Agent 章节，对话改为委托 qtcloud-work assistant 会话接口；应用入口移除旧 `/products*` 路径说明

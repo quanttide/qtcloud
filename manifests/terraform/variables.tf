@@ -37,7 +37,20 @@ variable "work_base_url" {
 }
 
 variable "work_token" {
-  description = "qtcloud-work provider 共享令牌（QTCLOUD_WORK_TOKEN），对话与工作区调用放在 X-Qtcloud-Work-Token 头"
+  description = "已弃用：qtcloud-work provider 共享令牌（QTCLOUD_WORK_TOKEN），仅在没有服务账号凭据时使用"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "work_client_id" {
+  description = "qtcloud-work 服务账号 client_id（QTCLOUD_WORK_CLIENT_ID），向身份云 client_credentials 换取服务 JWT"
+  type        = string
+  default     = ""
+}
+
+variable "work_client_secret" {
+  description = "qtcloud-work 服务账号 client_secret（QTCLOUD_WORK_CLIENT_SECRET）"
   type        = string
   sensitive   = true
   default     = ""

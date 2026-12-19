@@ -99,7 +99,10 @@ jobs:
       # provider 运行时访问持久化桶的 AK/SK（注入 FC 环境变量）
       TF_VAR_oss_access_key_id: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
       TF_VAR_oss_access_key_secret: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
-      # qtcloud-work provider 共享令牌（对话、工作区上下文与 pi 调用经其 assistant API）
+      # qtcloud-work 服务账号（身份云 client_credentials 换服务 JWT，调用其 assistant API）
+      TF_VAR_work_client_id: ${{ secrets.QTCLOUD_WORK_CLIENT_ID }}
+      TF_VAR_work_client_secret: ${{ secrets.QTCLOUD_WORK_CLIENT_SECRET }}
+      # 已弃用：旧的 qtcloud-work 共享令牌，仅作过渡
       TF_VAR_work_token: ${{ secrets.QTCLOUD_WORK_TOKEN }}
 
     steps:

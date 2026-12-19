@@ -26,10 +26,18 @@ func ValidWorkspaceName(name string) bool {
 	return workspaceNamePattern.MatchString(name)
 }
 
+// TokenSource 提供下游云的服务 JWT（qtcloud-auth client_credentials）。
+type TokenSource interface {
+	Token(ctx context.Context) (string, error)
+}
+
 // Config 是客户端配置。
+// TokenSource 优先；Token 是旧的静态共享密钥，仅作过渡，配置了 qtcloud-auth
+// 服务账号后不再使用。
 type Config struct {
 	BaseURL        string
 	Token          string
+	TokenSource    TokenSource
 	RequestTimeout time.Duration
 	HTTPClient     *http.Client
 }
@@ -72,10 +80,11 @@ type ApplyResult struct {
 
 // Client 是 qtcloud-work provider 的 HTTP 客户端。
 type Client struct {
-	baseURL string
-	token   string
-	timeout time.Duration
-	http    *http.Client
+	baseURL     string
+	token       string
+	tokenSource TokenSource
+	timeout     time.Duration
+	http        *http.Client
 }
 
 // NewClient 构造客户端；BaseURL 为空时返回 nil（对话能力未启用）。
@@ -92,7 +101,32 @@ func NewClient(cfg Config) *Client {
 	if httpClient == nil {
 		httpClient = &http.Client{}
 	}
-	return &Client{baseURL: baseURL, token: strings.TrimSpace(cfg.Token), timeout: timeout, http: httpClient}
+	return &Client{
+		baseURL:     baseURL,
+		token:       strings.TrimSpace(cfg.Token),
+		tokenSource: cfg.TokenSource,
+		timeout:     timeout,
+		http:        httpClient,
+	}
+}
+
+// applyAuth 按配置写入凭据头：有服务令牌源时用 Authorization: Bearer，
+// 否则回退到旧的 X-Qtcloud-Work-Token。
+func (c *Client) applyAuth(ctx context.Context, req *http.Request) error {
+	if c.tokenSource != nil {
+		token, err := c.tokenSource.Token(ctx)
+		if err != nil {
+			return err
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+			return nil
+		}
+	}
+	if c.token != "" {
+		req.Header.Set("X-Qtcloud-Work-Token", c.token)
+	}
+	return nil
 }
 
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body []byte) ([]byte, error) {
@@ -113,7 +147,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("X-Qtcloud-Work-Token", c.token)
+	if err := c.applyAuth(reqCtx, req); err != nil {
+		return nil, err
+	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -172,7 +208,9 @@ func (c *Client) SendMessage(ctx context.Context, sessionID, workspace, message 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("X-Qtcloud-Work-Token", c.token)
+	if err := c.applyAuth(ctx, req); err != nil {
+		return nil, err
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
 	resp, err := c.http.Do(req)

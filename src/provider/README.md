@@ -2,7 +2,7 @@
 
 量潮云门户与三端客户端（`lite` / `studio` / `site`）的统一数据通道（Go）。按云 API 提供健康检查、租户、结构清单、应用入口与对话五组接口；支持管理口令、身份云本地 RS256 JWT 验签与身份云个人访问令牌（PAT）校验。
 
-对话由本服务维护会话与消息历史，工作区上下文与 qtcloud-pi 调用委托 qtcloud-work provider 的 assistant 会话接口（`QTCLOUD_WORK_BASE_URL` / `QTCLOUD_WORK_TOKEN`）。项目能力在 v0.2.0 下线，内容迁往 qtcloud-work 工作区。
+对话由本服务维护会话与消息历史，工作区上下文与 qtcloud-pi 调用委托 qtcloud-work provider 的 assistant 会话接口（`QTCLOUD_WORK_BASE_URL`）。调用 qtcloud-work 用身份云服务账号（`client_credentials`）换取的短期服务 JWT，不再使用静态共享密钥；`QTCLOUD_WORK_TOKEN` 仅作过渡。项目能力在 v0.2.0 下线，内容迁往 qtcloud-work 工作区。
 
 ## 运行
 
@@ -22,7 +22,8 @@ QTCLOUD_OSS_ACCESS_KEY_SECRET=... \
 QTCLOUD_ADMIN_TOKEN=... \
 QTCLOUD_AUTH_PUBLIC_KEY_PATH=/etc/qtcloud/auth-pub.pem \
 QTCLOUD_WORK_BASE_URL=https://api.quanttide.com/qtcloud-work \
-QTCLOUD_WORK_TOKEN=... \
+QTCLOUD_WORK_CLIENT_ID=qtcloud-provider \
+QTCLOUD_WORK_CLIENT_SECRET=... \
 go run ./cmd/server
 ```
 
@@ -41,7 +42,10 @@ go run ./cmd/server
 | `QTCLOUD_AUTH_ISSUER` / `QTCLOUD_AUTH_AUDIENCE` | 无 | 可选 JWT `iss` / `aud` 声明校验 |
 | `QTCLOUD_AUTH_BASE_URL` | 无 | 身份云基址（如 `https://api.quanttide.com/qtcloud-auth`），用于 PAT 校验（`GET {base}/userinfo`）；为空时不接受 PAT |
 | `QTCLOUD_WORK_BASE_URL` | 无 | qtcloud-work provider 基址（线上 `https://api.quanttide.com/qtcloud-work`）；为空时对话能力回 `503 service_unavailable` |
-| `QTCLOUD_WORK_TOKEN` | 无 | qtcloud-work provider 共享令牌，请求时放在 `X-Qtcloud-Work-Token` 头 |
+| `QTCLOUD_AUTH_TOKEN_URL` | `https://api.quanttide.com/qtcloud-auth/oauth/token` | 身份云令牌端点，用于服务账号 `client_credentials` |
+| `QTCLOUD_WORK_CLIENT_ID` / `QTCLOUD_WORK_CLIENT_SECRET` | 无 | qtcloud-work 服务账号凭据；配齐后以 `Authorization: Bearer` 调用，取代静态令牌 |
+| `QTCLOUD_WORK_AUDIENCE` / `QTCLOUD_WORK_SCOPE` | `qtcloud-work` / `work:provider` | 换取服务令牌时声明的 audience 与 scope |
+| `QTCLOUD_WORK_TOKEN` | 无 | **已弃用**。旧的 qtcloud-work 共享令牌，请求时放在 `X-Qtcloud-Work-Token` 头；仅在没有服务账号凭据时使用 |
 
 ## 接口
 

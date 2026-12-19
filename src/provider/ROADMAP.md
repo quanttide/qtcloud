@@ -20,7 +20,8 @@ WorkspaceContext（工作区快照、资料清单、沙箱路径与摘要）与 
 | 保留 chat | 云 API 参考 `/chat` | `/chat*` 路径、请求与响应不变；会话与消息历史仍落 qtcloud 桶，鉴权、租户校验、SSE 透传与删除会话由 provider 处理；Lite 与 CLI 不用改调用 |
 | 调用 qtcloud-work API | 云 API 参考 `/chat`、provider 决策 | 带 `workspace` 的消息发往 qtcloud-work-provider 的会话接口并透传 SSE；`workspace/changes` 与 `workspace/apply` 委托 qtcloud-work-provider，据返回的变更记录 `artifact.put` / `artifact.delete` 审计；会话记录不再保存 pi Agent 与同步状态 |
 | 删除项目与旧实现 | provider 决策 | 删除 `/projects*`、`/projects/{project}/agents*`、请求体 `project` 模式、`internal/workcontext`、`internal/pi` 与直接读写工作区产物的逻辑；删除 `QTCLOUD_PI_*` 配置、terraform VPC/PrivateLink 与对应部署变量；保留调用 qtcloud-work-provider API 的客户端 |
-| 只读接入 qtcloud-agent | 云 API 参考的智能体清单 | 新增 `internal/agentprovider` 客户端与 `QTCLOUD_AGENT_BASE_URL` / `QTCLOUD_AGENT_TOKEN`；按 `X-Qtcloud-Tenant` 取该组织的智能体清单，`GET /agents`、`GET /agents/{agent}` 透传配置与技能清单；未配置回 `503 service_unavailable`，上游不可达回 `502 upstream_unavailable`；不改写 agent 侧任何内容，不跨租户取清单 |
+| 只读接入 qtcloud-agent | 云 API 参考的智能体清单 | 新增 `internal/agentprovider` 客户端与 `QTCLOUD_AGENT_BASE_URL` / `QTCLOUD_AGENT_CLIENT_ID` / `QTCLOUD_AGENT_CLIENT_SECRET`（服务账号，audience `qtcloud-agent`、scope `agent:provider`）；按 `X-Qtcloud-Tenant` 取该组织的智能体清单，`GET /agents`、`GET /agents/{agent}` 透传配置与技能清单；未配置回 `503 service_unavailable`，上游不可达回 `502 upstream_unavailable`；不改写 agent 侧任何内容，不跨租户取清单 |
+| 服务间凭据统一走身份云 | provider 决策「服务间凭据统一走身份云」 | 调 qtcloud-work / qtcloud-agent 改用 qtcloud-auth `client_credentials` 服务账号（Bearrer 短期服务 JWT，audience 与 scope 逐个云登记）；领域云本地验签并校验 `iss` / `aud` / `scope`，scope 不足回 `403`；旧 `X-Qtcloud-Work-Token` / `X-Qtcloud-Agent-Token` 仅在未配服务账号时作过渡 |
 | 文档同步 | — | 更新 `docs/api-references/provider.md`（含智能体清单只读章节）、`docs/dev-guide/provider.md`、README 与 CHANGELOG；项目接口下线说明改由 qtcloud-work 工作区能力承接 |
 
 ### 下线项

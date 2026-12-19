@@ -18,8 +18,13 @@ type Config struct {
 	AuthIssuer        string       // 可选 JWT iss 校验（QTCLOUD_AUTH_ISSUER）
 	AuthAudience      string       // 可选 JWT aud 校验（QTCLOUD_AUTH_AUDIENCE）
 	AuthBaseURL       string       // 身份云基址（QTCLOUD_AUTH_BASE_URL），用于 PAT 校验；为空时不接受 PAT
+	AuthTokenURL      string       // 身份云令牌端点（QTCLOUD_AUTH_TOKEN_URL），用于服务账号 client_credentials
 	WorkBaseURL       string       // qtcloud-work provider 基址（QTCLOUD_WORK_BASE_URL），为空时不启用对话能力
-	WorkToken         string       // qtcloud-work provider 令牌（QTCLOUD_WORK_TOKEN），请求时放在 X-Qtcloud-Work-Token 头
+	WorkToken         string       // qtcloud-work 旧的静态共享密钥（QTCLOUD_WORK_TOKEN），仅过渡使用，已弃用
+	WorkClientID      string       // qtcloud-work 服务账号 client_id（QTCLOUD_WORK_CLIENT_ID）
+	WorkClientSecret  string       // qtcloud-work 服务账号 client_secret（QTCLOUD_WORK_CLIENT_SECRET）
+	WorkAudience      string       // qtcloud-work 服务令牌 audience（QTCLOUD_WORK_AUDIENCE）
+	WorkScope         string       // qtcloud-work 服务令牌 scope（QTCLOUD_WORK_SCOPE）
 	Store             store.Config // 持久层：file 驱动本地目录，oss 驱动对象存储
 }
 
@@ -35,8 +40,13 @@ func Load() *Config {
 		AuthIssuer:        getEnv("QTCLOUD_AUTH_ISSUER", ""),
 		AuthAudience:      getEnv("QTCLOUD_AUTH_AUDIENCE", ""),
 		AuthBaseURL:       strings.TrimRight(getEnv("QTCLOUD_AUTH_BASE_URL", ""), "/"),
+		AuthTokenURL:      getEnv("QTCLOUD_AUTH_TOKEN_URL", "https://api.quanttide.com/qtcloud-auth/oauth/token"),
 		WorkBaseURL:       strings.TrimRight(getEnv("QTCLOUD_WORK_BASE_URL", ""), "/"),
 		WorkToken:         getEnv("QTCLOUD_WORK_TOKEN", ""),
+		WorkClientID:      getEnv("QTCLOUD_WORK_CLIENT_ID", ""),
+		WorkClientSecret:  getEnv("QTCLOUD_WORK_CLIENT_SECRET", ""),
+		WorkAudience:      getEnv("QTCLOUD_WORK_AUDIENCE", "qtcloud-work"),
+		WorkScope:         getEnv("QTCLOUD_WORK_SCOPE", "work:provider"),
 		Store: store.Config{
 			Driver:          driver,
 			Path:            getEnv("QTCLOUD_STORE_PATH", defaultStorePath(driver)),

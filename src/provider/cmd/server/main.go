@@ -57,7 +57,21 @@ func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
 		w.Write([]byte(`{"status":"ok","driver":"` + cfg.Store.Driver + `"}` + "\n"))
 	})
 
-	workClient := workprovider.NewClient(workprovider.Config{BaseURL: cfg.WorkBaseURL, Token: cfg.WorkToken})
+	var workTokenSource workprovider.TokenSource
+	if src := auth.NewServiceTokenSource(auth.ServiceCredential{
+		TokenURL:     cfg.AuthTokenURL,
+		ClientID:     cfg.WorkClientID,
+		ClientSecret: cfg.WorkClientSecret,
+		Audience:     cfg.WorkAudience,
+		Scope:        cfg.WorkScope,
+	}); src != nil {
+		workTokenSource = src
+	}
+	workClient := workprovider.NewClient(workprovider.Config{
+		BaseURL:     cfg.WorkBaseURL,
+		Token:       cfg.WorkToken,
+		TokenSource: workTokenSource,
+	})
 
 	handler.NewTenants(authenticator).Register(mux)
 	handler.NewApps(st, authenticator).Register(mux)

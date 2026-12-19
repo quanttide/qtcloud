@@ -53,6 +53,8 @@ module "provider" {
     QTCLOUD_AUTH_PUBLIC_KEY       = var.auth_public_key
     QTCLOUD_AUTH_BASE_URL         = var.auth_base_url
     QTCLOUD_WORK_BASE_URL         = var.work_base_url
+    QTCLOUD_WORK_CLIENT_ID        = var.work_client_id
+    QTCLOUD_WORK_CLIENT_SECRET    = var.work_client_secret
     QTCLOUD_WORK_TOKEN            = var.work_token
   }
 }
