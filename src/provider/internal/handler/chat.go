@@ -19,6 +19,7 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/httpx"
 	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/upstream"
 )
 
 const (
@@ -170,12 +171,12 @@ func (h *ChatHandler) writeWorkFailure(w http.ResponseWriter, r *http.Request, e
 		httpx.WriteError(w, httpx.Nested, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
 		return
 	}
-	var wpErr *workprovider.Error
-	if errors.As(err, &wpErr) {
-		if wpErr.StatusCode == http.StatusNotFound {
+	var apiErr *upstream.APIError
+	if errors.As(err, &apiErr) {
+		if apiErr.StatusCode == http.StatusNotFound {
 			msg := "对话或工作区不存在"
-			if wpErr.Message != "" {
-				msg = wpErr.Message
+			if apiErr.Message != "" {
+				msg = apiErr.Message
 			}
 			httpx.WriteError(w, httpx.Nested, http.StatusNotFound, "not_found", msg)
 			return
@@ -501,7 +502,7 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	upstream, err := h.work.SendMessage(r.Context(), conversationID, workspace, req.Message)
+	stream, err := h.work.SendMessage(r.Context(), conversationID, workspace, req.Message)
 	if err != nil {
 		h.writeWorkFailure(w, r, err)
 		return
@@ -515,7 +516,7 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: now.Format(time.RFC3339),
 	}
 	if err := h.saveMessage(p.Tenant, conversationID, userMessage); err != nil {
-		upstream.Body.Close()
+		stream.Body.Close()
 		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "保存消息失败: "+err.Error())
 		return
 	}
@@ -524,13 +525,13 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	rec.UpdatedAt = now.Format(time.RFC3339)
 	if err := h.saveConversation(*rec); err != nil {
-		upstream.Body.Close()
+		stream.Body.Close()
 		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "保存对话失败: "+err.Error())
 		return
 	}
-	defer upstream.Body.Close()
+	defer stream.Body.Close()
 
-	contentType := upstream.Header.Get("Content-Type")
+	contentType := stream.Header.Get("Content-Type")
 	if contentType == "" {
 		contentType = "text/event-stream"
 	}
@@ -542,7 +543,7 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 	collector := &sseCollector{}
 	buf := make([]byte, 32*1024)
 	for {
-		n, readErr := upstream.Body.Read(buf)
+		n, readErr := stream.Body.Read(buf)
 		if n > 0 {
 			collector.feed(buf[:n])
 			if _, writeErr := w.Write(buf[:n]); writeErr != nil {

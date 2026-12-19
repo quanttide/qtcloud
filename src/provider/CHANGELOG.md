@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [0.2.0-alpha.4] - 2026-12-19
+
+### Changed
+
+- 调 qtcloud-work 的客户端 `internal/workprovider` 收敛到 core `upstream.Client`（core 升至 `v0.1.0-alpha.3`）：服务令牌动态注入、旧 `X-Qtcloud-Work-Token` 回退、SSE 原始响应与错误解析走通用层，本包只保留 DTO、路径与工作区名校验
+- 对话上游错误映射改用 `upstream.APIError`，404/502 响应形状与文案保持不变
+
 ## [0.2.0-alpha.3] - 2026-12-19
 
 ### Changed
