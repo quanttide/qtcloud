@@ -2,21 +2,19 @@
 package auth
 
 import (
+	"context"
 	"crypto"
 	"crypto/rsa"
 	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
-	"math/big"
 	"net/http"
-	"os"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/quanttide/quanttide-auth-toolkit/packages/go/pkg/jwks"
 )
 
 var (
@@ -51,14 +49,15 @@ type Claims struct {
 	Nbf int64
 }
 
+// jwksCacheTTL 保持 provider 原有语义：JWKS 拉取后长期缓存，仅在未知 kid 时刷新。
+const jwksCacheTTL = 100 * 365 * 24 * time.Hour
+
 // Verifier 在进程内校验 qtcloud-auth 签发的 RS256 JWT，不调用 /userinfo。
 type Verifier struct {
-	cfg         JWTConfig
-	staticKeys  map[string]*rsa.PublicKey
-	defaultKey  *rsa.PublicKey
-	mu          sync.RWMutex
-	jwksKeys    map[string]*rsa.PublicKey
-	jwksDefault *rsa.PublicKey
+	cfg        JWTConfig
+	staticKeys map[string]*rsa.PublicKey
+	defaultKey *rsa.PublicKey
+	jwks       *jwks.CachedProvider
 }
 
 // NewVerifier 构造 JWT 校验器；静态公钥配置错误时立即报错。
@@ -69,33 +68,36 @@ func NewVerifier(cfg JWTConfig) (*Verifier, error) {
 	v := &Verifier{
 		cfg:        cfg,
 		staticKeys: make(map[string]*rsa.PublicKey),
-		jwksKeys:   make(map[string]*rsa.PublicKey),
 	}
 
-	pemData := cfg.PublicKeyPEM
+	source := cfg.PublicKeyPEM
 	if cfg.PublicKeyPath != "" {
-		raw, err := os.ReadFile(cfg.PublicKeyPath)
-		if err != nil {
-			return nil, fmt.Errorf("auth: read public key %s: %w", cfg.PublicKeyPath, err)
-		}
-		pemData = string(raw)
+		source = cfg.PublicKeyPath
 	}
-	if strings.TrimSpace(pemData) != "" {
-		if !strings.Contains(pemData, "-----BEGIN") {
-			if decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(pemData)); err == nil {
-				pemData = string(decoded)
-			}
-		}
-		keys, err := parsePublicKeysPEM(pemData)
+	if strings.TrimSpace(source) != "" {
+		keys, err := jwks.LoadRSAPublicKeys(source)
 		if err != nil {
 			return nil, fmt.Errorf("auth: parse public key: %w", err)
 		}
-		for i, k := range keys {
-			v.staticKeys[fmt.Sprintf("static-%d", i)] = k
+		for i, key := range keys {
+			if key.Public == nil {
+				continue
+			}
+			v.staticKeys[fmt.Sprintf("static-%d", i)] = key.Public
 			if v.defaultKey == nil {
-				v.defaultKey = k
+				v.defaultKey = key.Public
 			}
 		}
+	}
+	if strings.TrimSpace(cfg.JWKSURL) != "" {
+		v.jwks = jwks.NewCachedProviderWithOptions(jwks.CachedProviderOptions{
+			URL:                 cfg.JWKSURL,
+			TTL:                 jwksCacheTTL,
+			Client:              cfg.HTTPClient,
+			RefreshOnUnknownKey: true,
+			// 保持原有遇未知 kid 立即重试的语义；限流由 toolkit 默认值给其他使用方。
+			MinRefreshInterval: time.Nanosecond,
+		})
 	}
 	return v, nil
 }
@@ -194,153 +196,35 @@ func (v *Verifier) resolveKey(kid string) (*rsa.PublicKey, error) {
 		if k, ok := v.staticKeys[kid]; ok {
 			return k, nil
 		}
-		v.mu.RLock()
-		k, ok := v.jwksKeys[kid]
-		v.mu.RUnlock()
-		if ok {
-			return k, nil
-		}
-		if v.cfg.JWKSURL == "" {
+		if v.jwks == nil {
 			return nil, ErrUnauthorized
 		}
-		if err := v.refreshJWKS(); err != nil {
-			return nil, err
+		keys, err := v.jwks.KeysForKid(context.Background(), kid)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrUpstreamUnavailable, err)
 		}
-		v.mu.RLock()
-		k, ok = v.jwksKeys[kid]
-		v.mu.RUnlock()
-		if !ok {
-			return nil, ErrUnauthorized
+		for _, k := range keys {
+			if k.KeyID == kid && k.Public != nil {
+				return k.Public, nil
+			}
 		}
-		return k, nil
+		return nil, ErrUnauthorized
 	}
 
 	if v.defaultKey != nil {
 		return v.defaultKey, nil
 	}
-	v.mu.RLock()
-	k := v.jwksDefault
-	v.mu.RUnlock()
-	if k != nil {
-		return k, nil
-	}
-	if v.cfg.JWKSURL == "" {
+	if v.jwks == nil {
 		return nil, ErrUnauthorized
 	}
-	if err := v.refreshJWKS(); err != nil {
-		return nil, err
-	}
-	v.mu.RLock()
-	k = v.jwksDefault
-	v.mu.RUnlock()
-	if k == nil {
-		return nil, ErrUnauthorized
-	}
-	return k, nil
-}
-
-func (v *Verifier) refreshJWKS() error {
-	req, err := http.NewRequest(http.MethodGet, v.cfg.JWKSURL, nil)
+	keys, err := v.jwks.Keys(context.Background())
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUpstreamUnavailable, err)
+		return nil, fmt.Errorf("%w: %v", ErrUpstreamUnavailable, err)
 	}
-	resp, err := v.cfg.HTTPClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("%w: %v", ErrUpstreamUnavailable, err)
+	if len(keys) == 1 && keys[0].Public != nil {
+		return keys[0].Public, nil
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%w: status %d", ErrUpstreamUnavailable, resp.StatusCode)
-	}
-
-	var doc struct {
-		Keys []struct {
-			Kty string `json:"kty"`
-			Kid string `json:"kid"`
-			N   string `json:"n"`
-			E   string `json:"e"`
-		} `json:"keys"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
-		return fmt.Errorf("%w: decode jwks: %v", ErrUpstreamUnavailable, err)
-	}
-
-	parsed := make(map[string]*rsa.PublicKey)
-	var single *rsa.PublicKey
-	count := 0
-	for _, jk := range doc.Keys {
-		if jk.Kty != "RSA" || jk.N == "" || jk.E == "" {
-			continue
-		}
-		pub, err := jwkToRSAPublicKey(jk.N, jk.E)
-		if err != nil {
-			continue
-		}
-		count++
-		single = pub
-		if jk.Kid != "" {
-			parsed[jk.Kid] = pub
-		}
-	}
-
-	v.mu.Lock()
-	for kid, pub := range parsed {
-		v.jwksKeys[kid] = pub
-	}
-	if count == 1 {
-		v.jwksDefault = single
-	}
-	v.mu.Unlock()
-	return nil
-}
-
-func jwkToRSAPublicKey(nStr, eStr string) (*rsa.PublicKey, error) {
-	nBytes, err := base64.RawURLEncoding.DecodeString(nStr)
-	if err != nil {
-		return nil, err
-	}
-	eBytes, err := base64.RawURLEncoding.DecodeString(eStr)
-	if err != nil {
-		return nil, err
-	}
-	n := new(big.Int).SetBytes(nBytes)
-	e := int(new(big.Int).SetBytes(eBytes).Int64())
-	if n.Sign() <= 0 || e <= 1 {
-		return nil, errors.New("invalid rsa jwk parameters")
-	}
-	return &rsa.PublicKey{N: n, E: e}, nil
-}
-
-func parsePublicKeysPEM(pemData string) ([]*rsa.PublicKey, error) {
-	var keys []*rsa.PublicKey
-	rest := []byte(pemData)
-	for {
-		var block *pem.Block
-		block, rest = pem.Decode(rest)
-		if block == nil {
-			break
-		}
-		if block.Type != "PUBLIC KEY" && block.Type != "RSA PUBLIC KEY" {
-			continue
-		}
-		if pub, err := x509.ParsePKIXPublicKey(block.Bytes); err == nil {
-			rsaPub, ok := pub.(*rsa.PublicKey)
-			if !ok {
-				return nil, errors.New("public key is not RSA")
-			}
-			keys = append(keys, rsaPub)
-			continue
-		}
-		if rsaPub, err := x509.ParsePKCS1PublicKey(block.Bytes); err == nil {
-			keys = append(keys, rsaPub)
-			continue
-		}
-		return nil, errors.New("unsupported public key format")
-	}
-	if len(keys) == 0 {
-		return nil, errors.New("no RSA public key found in PEM")
-	}
-	return keys, nil
+	return nil, ErrUnauthorized
 }
 
 func parseAudience(raw json.RawMessage) ([]string, error) {

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [Unreleased]
+
+### Changed
+
+- 本地 JWT 验签的公钥加载与 JWKS 缓存改用 `quanttide-auth-toolkit v0.1.2-alpha.1`：静态公钥支持多块 PEM、PKCS1、base64(PEM) 与文件路径统一加载；JWKS 未知 `kid` 刷新改用 `jwks.CachedProvider`（保留原有缓存语义与上游故障返回 `502 auth_upstream_unavailable`）；`mapAuthError` 改用 `identity.ErrorMapper` 映射领域错误
+
+
 ## [0.1.1] - 2026-12-18
 
 ### Changed

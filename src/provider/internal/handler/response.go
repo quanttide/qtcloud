@@ -4,13 +4,13 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
+	"github.com/quanttide/quanttide-auth-toolkit/packages/go/pkg/identity"
 )
 
 // allowedOrigins 是读接口的 CORS 白名单：门户与两端客户端，其余来源不回写头，由浏览器拒绝。
@@ -290,17 +290,15 @@ func (a *Auth) AuthenticateTenant(r *http.Request) (*auth.Principal, int, string
 	}, 0, "", ""
 }
 
+var authErrorMapper = identity.ErrorMapper{Rules: []identity.ErrorRule{
+	{Match: identity.Is(auth.ErrTokenExpired), Status: http.StatusUnauthorized, Code: "token_expired", Message: "凭据已过期"},
+	{Match: identity.Is(auth.ErrTenantRequired), Status: http.StatusBadRequest, Code: "tenant_required", Message: "凭据对应多个租户，请携带 X-Qtcloud-Tenant"},
+	{Match: identity.Is(auth.ErrForbidden), Status: http.StatusForbidden, Code: "forbidden", Message: "无权访问该租户或资源"},
+	{Match: identity.Is(auth.ErrUpstreamUnavailable), Status: http.StatusBadGateway, Code: "auth_upstream_unavailable", Message: "上游身份服务不可用"},
+	{Match: func(error) bool { return true }, Status: http.StatusUnauthorized, Code: "unauthorized", Message: "凭据无效"},
+}}
+
 func mapAuthError(err error) (*auth.Principal, int, string, string) {
-	switch {
-	case errors.Is(err, auth.ErrTokenExpired):
-		return nil, http.StatusUnauthorized, "token_expired", "凭据已过期"
-	case errors.Is(err, auth.ErrTenantRequired):
-		return nil, http.StatusBadRequest, "tenant_required", "凭据对应多个租户，请携带 X-Qtcloud-Tenant"
-	case errors.Is(err, auth.ErrForbidden):
-		return nil, http.StatusForbidden, "forbidden", "无权访问该租户或资源"
-	case errors.Is(err, auth.ErrUpstreamUnavailable):
-		return nil, http.StatusBadGateway, "auth_upstream_unavailable", "上游身份服务不可用"
-	default:
-		return nil, http.StatusUnauthorized, "unauthorized", "凭据无效"
-	}
+	status, code, msg := authErrorMapper.Map(err)
+	return nil, status, code, msg
 }
