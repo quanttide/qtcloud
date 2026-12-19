@@ -7,16 +7,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
-func newMux(t *testing.T) (*http.ServeMux, store.Store) {
+func newMux(t *testing.T) (http.Handler, storage.Storage) {
 	t.Helper()
 	mux, st := newTestEnv(t, "")
 	return mux, st
 }
 
-func serve(t *testing.T, mux *http.ServeMux, method, target, token, body string) *httptest.ResponseRecorder {
+func serve(t *testing.T, mux http.Handler, method, target, token, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	var headers map[string]string
 	if body != "" {

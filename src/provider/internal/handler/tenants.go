@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/httpx"
 )
 
 // TenantsHandler 处理 /tenants 端点。
@@ -21,13 +22,12 @@ func NewTenants(authenticator *Auth) *TenantsHandler {
 // Register 挂载租户路由。
 func (h *TenantsHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /tenants", h.list)
-	mux.HandleFunc("OPTIONS /tenants", preflight)
 }
 
 func (h *TenantsHandler) list(w http.ResponseWriter, r *http.Request) {
 	p, status, code, msg := h.auth.AuthenticateAny(r)
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	var (
@@ -40,8 +40,8 @@ func (h *TenantsHandler) list(w http.ResponseWriter, r *http.Request) {
 		list, err = h.auth.Tenants.ListForSub(p.Sub)
 	}
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "读取租户列表失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "读取租户列表失败: "+err.Error())
 		return
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{"tenants": list})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"tenants": list})
 }

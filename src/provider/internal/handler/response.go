@@ -3,9 +3,7 @@ package handler
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
@@ -13,79 +11,11 @@ import (
 	"github.com/quanttide/quanttide-auth-toolkit/packages/go/pkg/identity"
 )
 
-// allowedOrigins 是读接口的 CORS 白名单：门户与两端客户端，其余来源不回写头，由浏览器拒绝。
-var allowedOrigins = []string{
-	"https://cloud.quanttide.com",
-	"https://lite.cloud.quanttide.com",
-	"https://studio.cloud.quanttide.com",
-}
-
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // validName 校验租户、项目、类别与集合标识：小写字母、数字与连字符，首字符为字母或数字。
 func validName(s string) bool {
 	return namePattern.MatchString(s)
-}
-
-func originAllowed(origin string) bool {
-	for _, o := range allowedOrigins {
-		if o == origin {
-			return true
-		}
-	}
-	parsed, err := url.Parse(origin)
-	if err != nil {
-		return false
-	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return false
-	}
-	host := parsed.Hostname()
-	return host == "localhost" || host == "127.0.0.1"
-}
-
-func allowOrigin(w http.ResponseWriter, r *http.Request) {
-	origin := r.Header.Get("Origin")
-	if origin != "" && originAllowed(origin) {
-		w.Header().Set("Access-Control-Allow-Origin", origin)
-		w.Header().Add("Vary", "Origin")
-	}
-}
-
-func writeJSON(w http.ResponseWriter, r *http.Request, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	allowOrigin(w, r)
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeRaw(w http.ResponseWriter, r *http.Request, status int, contentType string, raw []byte) {
-	w.Header().Set("Content-Type", contentType)
-	allowOrigin(w, r)
-	w.WriteHeader(status)
-	_, _ = w.Write(raw)
-}
-
-func writeError(w http.ResponseWriter, r *http.Request, status int, code, msg string) {
-	writeJSON(w, r, status, map[string]any{
-		"error": map[string]string{
-			"code":    code,
-			"message": msg,
-		},
-	})
-}
-
-func preflight(w http.ResponseWriter, r *http.Request) {
-	origin := r.Header.Get("Origin")
-	if origin != "" && !originAllowed(origin) {
-		writeError(w, r, http.StatusForbidden, "forbidden", "origin 不在白名单")
-		return
-	}
-	allowOrigin(w, r)
-	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, If-Match, X-Qtcloud-Tenant")
-	w.Header().Set("Access-Control-Max-Age", "600")
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // Auth 封装管理口令、身份云 JWT / PAT 的统一鉴权入口。

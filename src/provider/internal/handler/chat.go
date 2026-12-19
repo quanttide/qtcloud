@@ -16,8 +16,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
-	"github.com/quanttide/qtcloud-provider/internal/store"
 	"github.com/quanttide/qtcloud-provider/internal/workprovider"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/httpx"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
 const (
@@ -56,7 +57,7 @@ type ChatMessage struct {
 
 // ChatHandler 处理 /chat 对话端点。
 type ChatHandler struct {
-	st    store.Store
+	st    storage.Storage
 	auth  *Auth
 	audit *auth.AuditLogger
 	work  *workprovider.Client
@@ -64,7 +65,7 @@ type ChatHandler struct {
 }
 
 // NewChat 构造对话处理器；workClient 为 nil 时对话能力未启用。
-func NewChat(st store.Store, authenticator *Auth, audit *auth.AuditLogger, workClient *workprovider.Client) *ChatHandler {
+func NewChat(st storage.Storage, authenticator *Auth, audit *auth.AuditLogger, workClient *workprovider.Client) *ChatHandler {
 	return &ChatHandler{
 		st:    st,
 		auth:  authenticator,
@@ -78,25 +79,20 @@ func NewChat(st store.Store, authenticator *Auth, audit *auth.AuditLogger, workC
 func (h *ChatHandler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /chat", h.listConversations)
 	mux.HandleFunc("POST /chat", h.createConversation)
-	mux.HandleFunc("OPTIONS /chat", preflight)
 
 	mux.HandleFunc("GET /chat/{conversationId}", h.getConversation)
 	mux.HandleFunc("DELETE /chat/{conversationId}", h.deleteConversation)
-	mux.HandleFunc("OPTIONS /chat/{conversationId}", preflight)
 
 	mux.HandleFunc("GET /chat/{conversationId}/messages", h.listMessages)
 	mux.HandleFunc("POST /chat/{conversationId}/messages", h.sendMessage)
-	mux.HandleFunc("OPTIONS /chat/{conversationId}/messages", preflight)
 
 	mux.HandleFunc("GET /chat/{conversationId}/workspace/changes", h.getWorkspaceChanges)
 	mux.HandleFunc("POST /chat/{conversationId}/workspace/apply", h.applyWorkspaceChanges)
-	mux.HandleFunc("OPTIONS /chat/{conversationId}/workspace/changes", preflight)
-	mux.HandleFunc("OPTIONS /chat/{conversationId}/workspace/apply", preflight)
 }
 
 func (h *ChatHandler) workReady(w http.ResponseWriter, r *http.Request) bool {
 	if h.work == nil {
-		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+		httpx.WriteError(w, httpx.Nested, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
 		return false
 	}
 	return true
@@ -105,7 +101,7 @@ func (h *ChatHandler) workReady(w http.ResponseWriter, r *http.Request) bool {
 func (h *ChatHandler) authorizeCaller(w http.ResponseWriter, r *http.Request) (*auth.Principal, bool) {
 	p, status, code, msg := h.auth.AuthenticateTenant(r)
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return nil, false
 	}
 	return p, true
@@ -138,7 +134,7 @@ func (h *ChatHandler) loadConversation(p *auth.Principal, conversationID string)
 	}
 	raw, err := h.st.GetObject(conversationKey(p.Tenant, conversationID))
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
+		if errors.Is(err, storage.ErrNotFound) {
 			return nil, http.StatusNotFound, "not_found", "对话不存在"
 		}
 		return nil, http.StatusInternalServerError, "internal_error", "读取对话失败: " + err.Error()
@@ -171,7 +167,7 @@ func (h *ChatHandler) saveMessage(tenant, conversationID string, msg ChatMessage
 
 func (h *ChatHandler) writeWorkFailure(w http.ResponseWriter, r *http.Request, err error) {
 	if h.work == nil {
-		writeError(w, r, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
+		httpx.WriteError(w, httpx.Nested, http.StatusServiceUnavailable, "service_unavailable", "未配置 qtcloud-work 服务")
 		return
 	}
 	var wpErr *workprovider.Error
@@ -181,13 +177,13 @@ func (h *ChatHandler) writeWorkFailure(w http.ResponseWriter, r *http.Request, e
 			if wpErr.Message != "" {
 				msg = wpErr.Message
 			}
-			writeError(w, r, http.StatusNotFound, "not_found", msg)
+			httpx.WriteError(w, httpx.Nested, http.StatusNotFound, "not_found", msg)
 			return
 		}
-		writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 服务不可用")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 服务不可用")
 		return
 	}
-	writeError(w, r, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 调用失败: "+err.Error())
+	httpx.WriteError(w, httpx.Nested, http.StatusBadGateway, "upstream_unavailable", "qtcloud-work 调用失败: "+err.Error())
 }
 
 func truncateRunes(s string, limit int) string {
@@ -217,11 +213,11 @@ func (h *ChatHandler) createConversation(w http.ResponseWriter, r *http.Request)
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxAgentMessageBytes+1))
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "读取请求体失败")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "读取请求体失败")
 		return
 	}
 	if len(body) > maxAgentMessageBytes {
-		writeError(w, r, http.StatusRequestEntityTooLarge, "payload_too_large", "请求体超过 1 MiB")
+		httpx.WriteError(w, httpx.Nested, http.StatusRequestEntityTooLarge, "payload_too_large", "请求体超过 1 MiB")
 		return
 	}
 	var req struct {
@@ -229,13 +225,13 @@ func (h *ChatHandler) createConversation(w http.ResponseWriter, r *http.Request)
 	}
 	if len(strings.TrimSpace(string(body))) > 0 {
 		if err := json.Unmarshal(body, &req); err != nil {
-			writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 JSON")
+			httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "请求体不是合法 JSON")
 			return
 		}
 	}
 	title := strings.TrimSpace(req.Title)
 	if utf8.RuneCountInString(title) > maxConversationTitleRunes {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "title 超过 200 个字符")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "title 超过 200 个字符")
 		return
 	}
 	now := h.now()
@@ -248,7 +244,7 @@ func (h *ChatHandler) createConversation(w http.ResponseWriter, r *http.Request)
 		UpdatedAt: now.Format(time.RFC3339),
 	}
 	if err := h.saveConversation(rec); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存对话失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "保存对话失败: "+err.Error())
 		return
 	}
 	h.audit.Record(r.Context(), auth.AuditEntry{
@@ -257,7 +253,7 @@ func (h *ChatHandler) createConversation(w http.ResponseWriter, r *http.Request)
 		Tenant: p.Tenant,
 		Status: http.StatusCreated,
 	})
-	writeJSON(w, r, http.StatusCreated, conversationView(rec))
+	httpx.WriteJSON(w, http.StatusCreated, conversationView(rec))
 }
 
 func (h *ChatHandler) listConversations(w http.ResponseWriter, r *http.Request) {
@@ -269,7 +265,7 @@ func (h *ChatHandler) listConversations(w http.ResponseWriter, r *http.Request) 
 	prefix := fmt.Sprintf("chat/%s/", p.Tenant)
 	listing, err := h.st.ListObjects(prefix, "/")
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "读取对话列表失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "读取对话列表失败: "+err.Error())
 		return
 	}
 	conversations := make([]Conversation, 0, len(listing.Objects))
@@ -297,7 +293,7 @@ func (h *ChatHandler) listConversations(w http.ResponseWriter, r *http.Request) 
 		}
 		return conversations[i].UpdatedAt > conversations[j].UpdatedAt
 	})
-	writeJSON(w, r, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"conversations": conversations,
 	})
 }
@@ -310,10 +306,10 @@ func (h *ChatHandler) getConversation(w http.ResponseWriter, r *http.Request) {
 	}
 	rec, status, code, msg := h.loadConversation(p, r.PathValue("conversationId"))
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
-	writeJSON(w, r, http.StatusOK, conversationView(*rec))
+	httpx.WriteJSON(w, http.StatusOK, conversationView(*rec))
 }
 
 func (h *ChatHandler) deleteConversation(w http.ResponseWriter, r *http.Request) {
@@ -328,7 +324,7 @@ func (h *ChatHandler) deleteConversation(w http.ResponseWriter, r *http.Request)
 	conversationID := r.PathValue("conversationId")
 	rec, status, code, msg := h.loadConversation(p, conversationID)
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	_ = rec
@@ -337,11 +333,11 @@ func (h *ChatHandler) deleteConversation(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if err := h.st.DeletePrefix(conversationMessagesPrefix(p.Tenant, conversationID)); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "删除对话消息失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "删除对话消息失败: "+err.Error())
 		return
 	}
 	if err := h.st.DeleteObject(conversationKey(p.Tenant, conversationID)); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "删除对话失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "删除对话失败: "+err.Error())
 		return
 	}
 	h.audit.Record(r.Context(), auth.AuditEntry{
@@ -361,13 +357,13 @@ func (h *ChatHandler) listMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	conversationID := r.PathValue("conversationId")
 	if _, status, code, msg := h.loadConversation(p, conversationID); status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	prefix := conversationMessagesPrefix(p.Tenant, conversationID)
 	listing, err := h.st.ListObjects(prefix, "")
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "读取对话消息失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "读取对话消息失败: "+err.Error())
 		return
 	}
 	messages := make([]ChatMessage, 0, len(listing.Objects))
@@ -389,7 +385,7 @@ func (h *ChatHandler) listMessages(w http.ResponseWriter, r *http.Request) {
 		}
 		messages = append(messages, msg)
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"messages": messages,
 	})
 }
@@ -474,11 +470,11 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxAgentMessageBytes+1))
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "读取请求体失败")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "读取请求体失败")
 		return
 	}
 	if len(body) > maxAgentMessageBytes {
-		writeError(w, r, http.StatusRequestEntityTooLarge, "payload_too_large", "消息超过 1 MiB")
+		httpx.WriteError(w, httpx.Nested, http.StatusRequestEntityTooLarge, "payload_too_large", "消息超过 1 MiB")
 		return
 	}
 	var req struct {
@@ -486,22 +482,22 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		Workspace string `json:"workspace"`
 	}
 	if err := json.Unmarshal(body, &req); err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 JSON")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "请求体不是合法 JSON")
 		return
 	}
 	if strings.TrimSpace(req.Message) == "" {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "message 不能为空")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "message 不能为空")
 		return
 	}
 	workspace := strings.TrimSpace(req.Workspace)
 	if workspace != "" && !workprovider.ValidWorkspaceName(workspace) {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
 		return
 	}
 	conversationID := r.PathValue("conversationId")
 	rec, status, code, msg := h.loadConversation(p, conversationID)
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 
@@ -520,7 +516,7 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.saveMessage(p.Tenant, conversationID, userMessage); err != nil {
 		upstream.Body.Close()
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存消息失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "保存消息失败: "+err.Error())
 		return
 	}
 	if rec.Title == "" {
@@ -529,7 +525,7 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 	rec.UpdatedAt = now.Format(time.RFC3339)
 	if err := h.saveConversation(*rec); err != nil {
 		upstream.Body.Close()
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存对话失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "保存对话失败: "+err.Error())
 		return
 	}
 	defer upstream.Body.Close()
@@ -538,7 +534,6 @@ func (h *ChatHandler) sendMessage(w http.ResponseWriter, r *http.Request) {
 	if contentType == "" {
 		contentType = "text/event-stream"
 	}
-	allowOrigin(w, r)
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
@@ -597,12 +592,12 @@ func (h *ChatHandler) getWorkspaceChanges(w http.ResponseWriter, r *http.Request
 	}
 	workspace := strings.TrimSpace(r.URL.Query().Get("workspace"))
 	if !workprovider.ValidWorkspaceName(workspace) {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
 		return
 	}
 	conversationID := r.PathValue("conversationId")
 	if _, status, code, msg := h.loadConversation(p, conversationID); status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	changes, err := h.work.WorkspaceChanges(r.Context(), conversationID, workspace)
@@ -610,7 +605,7 @@ func (h *ChatHandler) getWorkspaceChanges(w http.ResponseWriter, r *http.Request
 		h.writeWorkFailure(w, r, err)
 		return
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"workspace": workspace,
 		"changes":   changes,
 	})
@@ -632,19 +627,19 @@ func (h *ChatHandler) applyWorkspaceChanges(w http.ResponseWriter, r *http.Reque
 		body, _ := io.ReadAll(io.LimitReader(r.Body, maxAgentMessageBytes))
 		if len(strings.TrimSpace(string(body))) > 0 {
 			if err := json.Unmarshal(body, &req); err != nil {
-				writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 JSON")
+				httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "请求体不是合法 JSON")
 				return
 			}
 		}
 	}
 	workspace := strings.TrimSpace(req.Workspace)
 	if !workprovider.ValidWorkspaceName(workspace) {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "workspace 须为工作区名称")
 		return
 	}
 	conversationID := r.PathValue("conversationId")
 	if _, status, code, msg := h.loadConversation(p, conversationID); status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	result, err := h.work.ApplyWorkspaceChanges(r.Context(), conversationID, workspace)
@@ -673,7 +668,7 @@ func (h *ChatHandler) applyWorkspaceChanges(w http.ResponseWriter, r *http.Reque
 	if respWorkspace == "" {
 		respWorkspace = workspace
 	}
-	writeJSON(w, r, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"workspace": respWorkspace,
 		"applied":   result.Applied,
 		"changes":   result.Changes,

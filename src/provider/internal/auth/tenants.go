@@ -4,11 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"sort"
 	"strings"
 
-	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
 // TenantMember 是租户归属表（tenants/<租户>.json）中的一条成员记录。
@@ -62,11 +61,11 @@ func (p *Principal) Actor() Actor {
 
 // Tenants 负责读取桶内 tenants/<租户>.json 并解析租户归属。
 type Tenants struct {
-	st store.Store
+	st storage.Storage
 }
 
 // NewTenants 构造租户归属读取器。
-func NewTenants(st store.Store) *Tenants {
+func NewTenants(st storage.Storage) *Tenants {
 	return &Tenants{st: st}
 }
 
@@ -87,7 +86,7 @@ func (t *Tenants) ListForSub(sub string) ([]TenantInfo, error) {
 		}
 		raw, err := t.st.GetObject(obj.Key)
 		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
+			if errors.Is(err, storage.ErrNotFound) {
 				continue
 			}
 			return nil, err
@@ -154,21 +153,4 @@ func (t *Tenants) ResolveUserTenant(sub, headerTenant string) (string, string, e
 
 func validRole(role string) bool {
 	return role == "admin" || role == "owner" || role == "member"
-}
-
-// WriteJSON 输出 JSON 响应。
-func WriteJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-// WriteError 输出统一错误体 {"error":{"code","message"}}。
-func WriteError(w http.ResponseWriter, status int, code, msg string) {
-	WriteJSON(w, status, map[string]any{
-		"error": map[string]string{
-			"code":    code,
-			"message": msg,
-		},
-	})
 }

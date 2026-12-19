@@ -18,7 +18,8 @@ import (
 	"strings"
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
-	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/httpx"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
 // metadataKey 是结构清单在桶里的对象键。
@@ -65,14 +66,14 @@ type Metadata struct {
 
 // MetadataHandler 是清单的 HTTP 处理器。
 type MetadataHandler struct {
-	st     store.Store
+	st     storage.Storage
 	bucket string
 	auth   *Auth
 	audit  *auth.AuditLogger
 }
 
 // NewMetadata 构造处理器。bucket 为空时不校验 bucket 字段（file 驱动没有桶名）。
-func NewMetadata(st store.Store, bucket string, authenticator *Auth, audit *auth.AuditLogger) *MetadataHandler {
+func NewMetadata(st storage.Storage, bucket string, authenticator *Auth, audit *auth.AuditLogger) *MetadataHandler {
 	return &MetadataHandler{st: st, bucket: bucket, auth: authenticator, audit: audit}
 }
 
@@ -87,26 +88,26 @@ func (h *MetadataHandler) Register(mux *http.ServeMux) {
 // read 回清单本体；桶里没有这份对象回 404，不拿空对象冒充。
 func (h *MetadataHandler) read(w http.ResponseWriter, r *http.Request) {
 	if _, status, code, msg := h.auth.AuthenticateAdmin(r); status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	raw, err := h.st.GetObject(metadataKey)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, "not_found", "桶里没有 metadata.json")
+		if errors.Is(err, storage.ErrNotFound) {
+			httpx.WriteError(w, httpx.Nested, http.StatusNotFound, "not_found", "桶里没有 metadata.json")
 			return
 		}
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
 		return
 	}
-	writeRaw(w, r, http.StatusOK, "application/json; charset=utf-8", raw)
+	httpx.WriteRaw(w, http.StatusOK, "application/json; charset=utf-8", raw)
 }
 
 // check 把清单与桶里实际存在的前缀逐层比对。不缓存——它的价值就是当下那一刻。
 func (h *MetadataHandler) check(w http.ResponseWriter, r *http.Request) {
 	if _, status, code, msg := h.auth.AuthenticateAdmin(r); status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -117,44 +118,44 @@ func (h *MetadataHandler) check(w http.ResponseWriter, r *http.Request) {
 	}
 	expected, actual, err := h.compare(md)
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "比对桶内前缀失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "比对桶内前缀失败: "+err.Error())
 		return
 	}
 	res := diffPrefixes(expected, actual)
-	writeJSON(w, r, http.StatusOK, res)
+	httpx.WriteJSON(w, http.StatusOK, res)
 }
 
 // update 校验并写入完整 Metadata 对象（7 条校验，任一不过 400 且不落库）。
 func (h *MetadataHandler) update(w http.ResponseWriter, r *http.Request) {
 	p, status, code, msg := h.auth.AuthenticateAdmin(r)
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "读取请求体失败")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "读取请求体失败")
 		return
 	}
 	var md Metadata
 	if err := json.Unmarshal(body, &md); err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 Metadata JSON")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "请求体不是合法 Metadata JSON")
 		return
 	}
 	if err := h.validate(&md); err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
 
 	normalized, err := json.MarshalIndent(md, "", "  ")
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "序列化清单失败")
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "序列化清单失败")
 		return
 	}
 	if err := h.st.PutObject(metadataKey, normalized); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "写入结构清单失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "写入结构清单失败: "+err.Error())
 		return
 	}
 	h.audit.Record(r.Context(), auth.AuditEntry{
@@ -162,31 +163,31 @@ func (h *MetadataHandler) update(w http.ResponseWriter, r *http.Request) {
 		Action: "metadata.put",
 		Status: http.StatusOK,
 	})
-	writeJSON(w, r, http.StatusOK, md)
+	httpx.WriteJSON(w, http.StatusOK, md)
 }
 
 // apply 为每个已启用类别的项目与登记集合补齐缺失的目录对象。只增不删，幂等。
 func (h *MetadataHandler) apply(w http.ResponseWriter, r *http.Request) {
 	p, status, code, msg := h.auth.AuthenticateAdmin(r)
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 
 	md, err := h.load()
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, r, http.StatusPreconditionFailed, "metadata_missing", "桶里没有 metadata.json")
+		if errors.Is(err, storage.ErrNotFound) {
+			httpx.WriteError(w, httpx.Nested, http.StatusPreconditionFailed, "metadata_missing", "桶里没有 metadata.json")
 			return
 		}
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
 		return
 	}
 
 	expected, actual, err := h.compare(md)
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "比对桶内前缀失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "比对桶内前缀失败: "+err.Error())
 		return
 	}
 
@@ -198,7 +199,7 @@ func (h *MetadataHandler) apply(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if err := h.st.PutObject(prefix, nil); err != nil {
-			writeError(w, r, http.StatusInternalServerError, "internal_error", "补齐目录对象失败: "+err.Error())
+			httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "补齐目录对象失败: "+err.Error())
 			return
 		}
 		applied = append(applied, prefix)
@@ -217,7 +218,7 @@ func (h *MetadataHandler) apply(w http.ResponseWriter, r *http.Request) {
 		Action: "metadata.apply",
 		Status: http.StatusOK,
 	})
-	writeJSON(w, r, http.StatusOK, ApplyResult{
+	httpx.WriteJSON(w, http.StatusOK, ApplyResult{
 		Applied:    applied,
 		Unchanged:  unchanged,
 		Unexpected: unexpected,
@@ -306,11 +307,11 @@ func (h *MetadataHandler) load() (*Metadata, error) {
 }
 
 func (h *MetadataHandler) loadError(w http.ResponseWriter, r *http.Request, err error) {
-	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, r, http.StatusNotFound, "not_found", "桶里没有 metadata.json")
+	if errors.Is(err, storage.ErrNotFound) {
+		httpx.WriteError(w, httpx.Nested, http.StatusNotFound, "not_found", "桶里没有 metadata.json")
 		return
 	}
-	writeError(w, r, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
+	httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "读结构清单失败: "+err.Error())
 }
 
 func (h *MetadataHandler) compare(md *Metadata) ([]string, map[string]struct{}, error) {
@@ -457,7 +458,7 @@ type legacyProjectEntry struct {
 	Categories []string
 }
 
-func loadLegacyProjectRecords(st store.Store) ([]legacyProjectEntry, error) {
+func loadLegacyProjectRecords(st storage.Storage) ([]legacyProjectEntry, error) {
 	listing, err := st.ListObjects("projects/", "")
 	if err != nil {
 		return nil, err
@@ -474,7 +475,7 @@ func loadLegacyProjectRecords(st store.Store) ([]legacyProjectEntry, error) {
 		}
 		raw, err := st.GetObject(obj.Key)
 		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
+			if errors.Is(err, storage.ErrNotFound) {
 				continue
 			}
 			return nil, err

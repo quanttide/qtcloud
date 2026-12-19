@@ -8,14 +8,14 @@ import (
 	"testing"
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
-	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
 const testAdminToken = "test-admin-secret"
 
-func newTestEnv(t *testing.T, bucket string) (*http.ServeMux, store.Store) {
+func newTestEnv(t *testing.T, bucket string) (http.Handler, storage.Storage) {
 	t.Helper()
-	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
+	st, err := storage.New(storage.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
@@ -29,10 +29,10 @@ func newTestEnv(t *testing.T, bucket string) (*http.ServeMux, store.Store) {
 	NewMetadata(st, bucket, authenticator, audit).Register(mux)
 	NewTenants(authenticator).Register(mux)
 	NewApps(st, authenticator).Register(mux)
-	return mux, st
+	return CORS.Middleware(mux), st
 }
 
-func serveWith(t *testing.T, mux *http.ServeMux, method, target, token string, headers map[string]string, body string) *httptest.ResponseRecorder {
+func serveWith(t *testing.T, mux http.Handler, method, target, token string, headers map[string]string, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
 	if token != "" {

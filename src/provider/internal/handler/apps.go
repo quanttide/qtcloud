@@ -17,7 +17,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/httpx"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
 // 种子数据：当前三处硬编码清单合并后的应用记录。
@@ -64,12 +65,12 @@ type Entry struct {
 
 // Apps 是应用入口清单的读写处理器。
 type Apps struct {
-	st   store.Store
+	st   storage.Storage
 	auth *Auth
 }
 
 // NewApps 构造处理器。
-func NewApps(st store.Store, authenticator *Auth) *Apps {
+func NewApps(st storage.Storage, authenticator *Auth) *Apps {
 	return &Apps{st: st, auth: authenticator}
 }
 
@@ -80,9 +81,6 @@ func (p *Apps) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /apps/{app}", p.put)
 	mux.HandleFunc("PUT /apps/{app}/surfaces/{surface}", p.putSurface)
 	mux.HandleFunc("DELETE /apps/{app}/surfaces/{surface}", p.deleteSurface)
-	mux.HandleFunc("OPTIONS /apps", preflight)
-	mux.HandleFunc("OPTIONS /apps/{app}", preflight)
-	mux.HandleFunc("OPTIONS /apps/{app}/surfaces/{surface}", preflight)
 
 }
 
@@ -90,12 +88,12 @@ func (p *Apps) Register(mux *http.ServeMux) {
 func (p *Apps) list(w http.ResponseWriter, r *http.Request) {
 	surface := r.URL.Query().Get("surface")
 	if !validSurface(surface) {
-		writeError(w, r, http.StatusNotFound, "not_found", "surface 取值须为 lite、studio 或 site")
+		httpx.WriteError(w, httpx.Nested, http.StatusNotFound, "not_found", "surface 取值须为 lite、studio 或 site")
 		return
 	}
 	apps, err := p.loadAll()
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 
@@ -136,7 +134,7 @@ func (p *Apps) list(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Cache-Control", "public, max-age=60")
-	writeJSON(w, r, http.StatusOK, entries)
+	httpx.WriteJSON(w, http.StatusOK, entries)
 }
 
 // get 回单个应用记录，上架后核对与排障用。
@@ -144,67 +142,67 @@ func (p *Apps) get(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("app")
 	raw, err := p.loadOne(id)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, "not_found", "应用不存在")
+		if errors.Is(err, storage.ErrNotFound) {
+			httpx.WriteError(w, httpx.Nested, http.StatusNotFound, "not_found", "应用不存在")
 			return
 		}
-		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	w.Header().Set("Cache-Control", "public, max-age=60")
-	writeRaw(w, r, http.StatusOK, "application/json; charset=utf-8", raw)
+	httpx.WriteRaw(w, http.StatusOK, "application/json; charset=utf-8", raw)
 }
 
 // put 创建或更新完整应用记录（管理口令保护）。
 func (p *Apps) put(w http.ResponseWriter, r *http.Request) {
 	_, status, code, msg := p.auth.AuthenticateAdmin(r)
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
 
 	pathID := r.PathValue("app")
 	if pathID == "" || strings.Contains(pathID, "/") {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "应用 id 不合法")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "应用 id 不合法")
 		return
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "读取请求体失败")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "读取请求体失败")
 		return
 	}
 	var app App
 	if err := json.Unmarshal(body, &app); err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 App JSON")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "请求体不是合法 App JSON")
 		return
 	}
 	if err := validateApp(pathID, &app); err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
 
 	if err := p.ensureSeeded(); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	encoded, err := json.MarshalIndent(app, "", "  ")
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "序列化应用失败")
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "序列化应用失败")
 		return
 	}
 	if err := p.st.Put(collection, app.ID, encoded); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存应用失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "保存应用失败: "+err.Error())
 		return
 	}
-	writeJSON(w, r, http.StatusOK, app)
+	httpx.WriteJSON(w, http.StatusOK, app)
 }
 
 // putSurface 更新单个应用的单端入口（管理口令保护）。
 func (p *Apps) putSurface(w http.ResponseWriter, r *http.Request) {
 	_, status, code, msg := p.auth.AuthenticateAdmin(r)
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -212,36 +210,36 @@ func (p *Apps) putSurface(w http.ResponseWriter, r *http.Request) {
 	appID := r.PathValue("app")
 	surfaceName := r.PathValue("surface")
 	if !validSurface(surfaceName) {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "surface 取值须为 lite、studio 或 site")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "surface 取值须为 lite、studio 或 site")
 		return
 	}
 	app, err := p.loadApp(appID)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, "not_found", "应用不存在")
+		if errors.Is(err, storage.ErrNotFound) {
+			httpx.WriteError(w, httpx.Nested, http.StatusNotFound, "not_found", "应用不存在")
 			return
 		}
-		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 
 	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "读取请求体失败")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "读取请求体失败")
 		return
 	}
 	var entry Surface
 	if err := json.Unmarshal(body, &entry); err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "请求体不是合法 SurfaceEntry JSON")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "请求体不是合法 SurfaceEntry JSON")
 		return
 	}
 	if err := validateSurfaceEntry(surfaceName, entry); err != nil {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
 
 	if err := p.ensureSeeded(); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	if app.Surfaces == nil {
@@ -250,21 +248,21 @@ func (p *Apps) putSurface(w http.ResponseWriter, r *http.Request) {
 	app.Surfaces[surfaceName] = entry
 	encoded, err := json.MarshalIndent(app, "", "  ")
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "序列化应用失败")
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "序列化应用失败")
 		return
 	}
 	if err := p.st.Put(collection, app.ID, encoded); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存应用失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "保存应用失败: "+err.Error())
 		return
 	}
-	writeJSON(w, r, http.StatusOK, app)
+	httpx.WriteJSON(w, http.StatusOK, app)
 }
 
 // deleteSurface 下架单个应用的单端入口（管理口令保护）。
 func (p *Apps) deleteSurface(w http.ResponseWriter, r *http.Request) {
 	_, status, code, msg := p.auth.AuthenticateAdmin(r)
 	if status != 0 {
-		writeError(w, r, status, code, msg)
+		httpx.WriteError(w, httpx.Nested, status, code, msg)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -272,31 +270,31 @@ func (p *Apps) deleteSurface(w http.ResponseWriter, r *http.Request) {
 	appID := r.PathValue("app")
 	surfaceName := r.PathValue("surface")
 	if !validSurface(surfaceName) {
-		writeError(w, r, http.StatusBadRequest, "invalid_request", "surface 取值须为 lite、studio 或 site")
+		httpx.WriteError(w, httpx.Nested, http.StatusBadRequest, "invalid_request", "surface 取值须为 lite、studio 或 site")
 		return
 	}
 	app, err := p.loadApp(appID)
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, r, http.StatusNotFound, "not_found", "应用不存在")
+		if errors.Is(err, storage.ErrNotFound) {
+			httpx.WriteError(w, httpx.Nested, http.StatusNotFound, "not_found", "应用不存在")
 			return
 		}
-		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 
 	if err := p.ensureSeeded(); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", err.Error())
 		return
 	}
 	delete(app.Surfaces, surfaceName)
 	encoded, err := json.MarshalIndent(app, "", "  ")
 	if err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "序列化应用失败")
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "序列化应用失败")
 		return
 	}
 	if err := p.st.Put(collection, app.ID, encoded); err != nil {
-		writeError(w, r, http.StatusInternalServerError, "internal_error", "保存应用失败: "+err.Error())
+		httpx.WriteError(w, httpx.Nested, http.StatusInternalServerError, "internal_error", "保存应用失败: "+err.Error())
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -416,7 +414,7 @@ func (p *Apps) loadOne(id string) ([]byte, error) {
 	if err == nil {
 		return raw, nil
 	}
-	if !errors.Is(err, store.ErrNotFound) {
+	if !errors.Is(err, storage.ErrNotFound) {
 		return nil, err
 	}
 	records, err := seedRecords()
@@ -426,7 +424,7 @@ func (p *Apps) loadOne(id string) ([]byte, error) {
 	if rec, ok := records[id]; ok {
 		return rec, nil
 	}
-	return nil, store.ErrNotFound
+	return nil, storage.ErrNotFound
 }
 
 // seedRecords 读种子记录，形如 {"records":{id:应用}}，与 file 驱动落盘格式一致，

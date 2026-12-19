@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
 func generateTestKey(t *testing.T) (*rsa.PrivateKey, string) {
@@ -242,7 +242,7 @@ func TestULIDMonotonic(t *testing.T) {
 }
 
 func TestAuditLoggerWritesObject(t *testing.T) {
-	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
+	st, err := storage.New(storage.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
@@ -286,7 +286,7 @@ func TestAuditLoggerWritesObject(t *testing.T) {
 }
 
 func TestTenantsAndPrincipal(t *testing.T) {
-	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
+	st, err := storage.New(storage.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}

@@ -70,12 +70,12 @@ go run ./cmd/server
 
 ## 存储
 
-`internal/store` 给两种驱动同一套集合面与对象面接口：
+持久层用 `quanttide-core-toolkit` 的 `storage` 包（`github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage`），服务内不再保留本地存储实现；`oss` 驱动在 `storage/oss` 子包，空导入即注册。两种驱动同一套集合面与对象面接口：
 
 - 集合面（`List` / `Get` / `Create` / `Update` / `Put` / `Delete`）：键映射为 `<集合>/<id>.json`；
 - 对象面（`GetObject` / `StatObject` / `PutObject` / `PutObjectIfMatch` / `DeleteObject` / `DeletePrefix` / `ListObjects`）：按对象键直接读写与前缀列举，`file` 驱动计算确定性 MD5 ETag，`oss` 驱动走 `oss.IfMatch` 乐观锁。
 
-对象存储会失联，“读不到”与“读到空”在接口层分开表达，缺键报 `store.ErrNotFound`，乐观锁冲突报 `store.ErrETagMismatch`。
+对象存储会失联，“读不到”与“读到空”在接口层分开表达，缺键报 `storage.ErrNotFound`，乐观锁冲突报 `storage.ErrETagMismatch`。
 
 provider 只读写自己的桶（`qtcloud-provider`）；工作区产物在 qtcloud-work 的桶，经 `QTCLOUD_WORK_BASE_URL` 的 assistant 会话 API 访问，不直接访问 qtcloud-work 的桶，也不直连 qtcloud-pi。
 
@@ -88,4 +88,4 @@ provider 只读写自己的桶（`qtcloud-provider`）；工作区产物在 qtcl
 - `apps/<id>.json`：应用入口清单（`apps` 为空时读接口回退编译内嵌种子）；
 - `projects/<租户>/<项目>.json` 与 `<租户>/<项目>/<类别>/`：历史项目记录与目录占位（项目接口已下线，结构清单比对仍按历史记录推导）。
 
-技术栈：Go 标准库 + `net/http`，配置经环境变量注入，第三方依赖为阿里云 OSS SDK 与 `quanttide-auth-toolkit`。
+技术栈：Go 标准库 + `net/http`；路由装配、响应/错误体、CORS、配置读取与持久层用 `quanttide-core-toolkit`（`server` / `httpx` / `config` / `storage` / `storage/oss`），身份凭据用 `quanttide-auth-toolkit`，OSS SDK 由 core 的 `storage/oss` 引入。

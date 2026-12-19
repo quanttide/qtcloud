@@ -20,8 +20,8 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.AdminToken != "" || cfg.AuthPublicKeyPath != "" || cfg.AuthJWKSURL != "" {
 		t.Errorf("Auth defaults = %+v", cfg)
 	}
-	if cfg.Store.Driver != "file" || cfg.Store.Path != "data" {
-		t.Errorf("Store = %+v", cfg.Store)
+	if cfg.Storage.Driver != "file" || cfg.Storage.Path != "data" {
+		t.Errorf("Store = %+v", cfg.Storage)
 	}
 }
 
@@ -31,8 +31,8 @@ func TestLoadOSSWithoutBucket(t *testing.T) {
 	t.Setenv("QTCLOUD_STORE_PATH", "")
 
 	cfg := Load()
-	if cfg.Store.Path != "" {
-		t.Errorf("oss 驱动缺桶名时 Path 应为空，得到 %q", cfg.Store.Path)
+	if cfg.Storage.Path != "" {
+		t.Errorf("oss 驱动缺桶名时 Path 应为空，得到 %q", cfg.Storage.Path)
 	}
 }
 
@@ -58,9 +58,9 @@ func TestLoadOverrides(t *testing.T) {
 		cfg.AuthIssuer != "https://auth.example.com" || cfg.AuthAudience != "qtcloud" {
 		t.Errorf("Auth overrides = %+v", cfg)
 	}
-	if cfg.Store.Driver != "oss" || cfg.Store.Path != "demo-bucket" ||
-		cfg.Store.AccessKeyID != "ak" || cfg.Store.AccessKeySecret != "sk" {
-		t.Errorf("Store = %+v", cfg.Store)
+	if cfg.Storage.Driver != "oss" || cfg.Storage.Path != "demo-bucket" ||
+		cfg.Storage.AccessKeyID != "ak" || cfg.Storage.AccessKeySecret != "sk" {
+		t.Errorf("Store = %+v", cfg.Storage)
 	}
 	if cfg.BucketName() != "demo-bucket" {
 		t.Errorf("BucketName = %q, want demo-bucket", cfg.BucketName())

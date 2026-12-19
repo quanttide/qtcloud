@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [0.2.0-alpha.3] - 2026-12-19
+
+### Changed
+
+- 通用层收口到 `quanttide-core-toolkit/packages/go v0.1.0-alpha.2`：响应与错误体改用 `httpx`（保留 `Nested` 错误体）、CORS 预检改 `httpx.CORS` 中间件、环境变量读取改 `config.Env`、路由装配与健康检查/优雅启停改 `server.App`
+- 持久层删除本地 `internal/store`，改用 core `storage` + `storage/oss`：接口、键映射与错误语义不变，错误值改为 `storage.ErrNotFound` / `storage.ErrETagMismatch`；`Config.Store` 字段更名 `Storage`，环境变量名仍为 `QTCLOUD_STORE_*`
+- `file` 驱动记录落盘改为 `<集合>/<id>.json`（与 `oss` 键映射一致），本地开发旧 `data/` 集合文件需重建
+
 ## [0.2.0-alpha.2] - 2026-12-19
 
 ### Changed

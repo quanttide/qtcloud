@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
-	"github.com/quanttide/qtcloud-provider/internal/store"
 	"github.com/quanttide/qtcloud-provider/internal/workprovider"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
-func newChatEnv(t *testing.T, withWork bool) (*http.ServeMux, store.Store, *fakeWork) {
+func newChatEnv(t *testing.T, withWork bool) (http.Handler, storage.Storage, *fakeWork) {
 	t.Helper()
-	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
+	st, err := storage.New(storage.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
@@ -35,7 +35,7 @@ func newChatEnv(t *testing.T, withWork bool) (*http.ServeMux, store.Store, *fake
 	mux := http.NewServeMux()
 	NewTenants(authenticator).Register(mux)
 	NewChat(st, authenticator, audit, workClient).Register(mux)
-	return mux, st, fw
+	return CORS.Middleware(mux), st, fw
 }
 
 func TestChatConversationLifecycle(t *testing.T) {

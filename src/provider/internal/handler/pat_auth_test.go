@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
-	"github.com/quanttide/qtcloud-provider/internal/store"
 	"github.com/quanttide/qtcloud-provider/internal/workprovider"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
 // TestPATAuthOnChat 验证 PAT（qtpat_*）经身份云 /userinfo 认人后可访问租户级接口。
@@ -31,7 +31,7 @@ func TestPATAuthOnChat(t *testing.T) {
 	defer authSrv.Close()
 
 	workServer, _ := newFakeWork(t)
-	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
+	st, err := storage.New(storage.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}

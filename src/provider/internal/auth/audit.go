@@ -7,7 +7,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
 // Actor 是触发写操作的主体。
@@ -33,12 +33,12 @@ type AuditEntry struct {
 
 // AuditLogger 先打结构化 slog，再落 audit/<YYYY-MM-DD>/<ulid>.json；落桶失败不阻断业务。
 type AuditLogger struct {
-	st  store.Store
+	st  storage.Storage
 	now func() time.Time
 }
 
 // NewAuditLogger 构造审计记录器。
-func NewAuditLogger(st store.Store) *AuditLogger {
+func NewAuditLogger(st storage.Storage) *AuditLogger {
 	return &AuditLogger{
 		st:  st,
 		now: time.Now,

@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/quanttide/qtcloud-provider/internal/config"
-	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/quanttide-core-toolkit/packages/go/pkg/storage"
 )
 
 func signRS256(t *testing.T, priv *rsa.PrivateKey, claims map[string]any) string {
@@ -75,7 +75,7 @@ func TestRouterLocalJWTAndRoleMatrix(t *testing.T) {
 	}
 	pubPEM := string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
 
-	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
+	st, err := storage.New(storage.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
@@ -88,9 +88,9 @@ func TestRouterLocalJWTAndRoleMatrix(t *testing.T) {
 		AuthPublicKey: pubPEM,
 		WorkBaseURL:   workStub.URL,
 		WorkToken:     "test-work-token",
-		Store:         store.Config{Driver: "file", Path: t.TempDir()},
+		Storage:       storage.Config{Driver: "file", Path: t.TempDir()},
 	}
-	mux, err := buildRouter(cfg, st)
+	app, err := buildRouter(cfg, st)
 	if err != nil {
 		t.Fatalf("buildRouter: %v", err)
 	}
@@ -114,7 +114,7 @@ func TestRouterLocalJWTAndRoleMatrix(t *testing.T) {
 			req.Header.Set("X-Qtcloud-Tenant", tenant)
 		}
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
+		app.Handler().ServeHTTP(rec, req)
 		return rec
 	}
 
@@ -180,7 +180,7 @@ func TestRouterJWKSUpstream502(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
+	st, err := storage.New(storage.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
 	}
@@ -189,9 +189,9 @@ func TestRouterJWKSUpstream502(t *testing.T) {
 	cfg := &config.Config{
 		Addr:        ":0",
 		AuthJWKSURL: srv.URL,
-		Store:       store.Config{Driver: "file", Path: t.TempDir()},
+		Storage:     storage.Config{Driver: "file", Path: t.TempDir()},
 	}
-	mux, err := buildRouter(cfg, st)
+	app, err := buildRouter(cfg, st)
 	if err != nil {
 		t.Fatalf("buildRouter: %v", err)
 	}
@@ -200,7 +200,7 @@ func TestRouterJWKSUpstream502(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/tenants", nil)
 	req.Header.Set("Authorization", "Bearer "+tok)
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, req)
+	app.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "auth_upstream_unavailable") {
 		t.Fatalf("JWKS 故障 = %d %s, want 502 auth_upstream_unavailable", rec.Code, rec.Body.String())
 	}
