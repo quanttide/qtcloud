@@ -13,7 +13,7 @@
 
 这几条决定了服务的拆分方式，也决定了新功能应该落在哪一层。
 
-## 四类上下文
+## 五类上下文
 
 | 上下文 | 持有者 | 交给 AI 的内容 | 接受动作 |
 |:-------|:-------|:---------------|:---------|
@@ -21,14 +21,15 @@
 | 时间上下文 | qtcloud-devops | 某个基线上的差异、校验结果与流水线状态 | 提交、合并、打 tag、发布 |
 | 现实上下文 | qtcloud-infra | 声明态与实态的差异、变更计划 | 审批后 apply |
 | 会话上下文 | qtcloud 应用层 | 对话、应用入口、身份与租户、审计 | 保存会话与消息历史，委派领域服务 |
+| 智能体上下文 | qtcloud-agent | 组织登记的智能体配置与技能清单 | 调整配置、启停技能 |
 
-内容上下文可以覆盖当前状态，候选修改经确认落回即可。时间上下文的核心是历史与发布事实，只能追加、不能覆盖，回退也要形成新的记录。现实上下文面对的是真实云资源，修改前要重新比对实态，影响范围可能横跨多个应用。会话上下文只负责编排：它保存对话，但不拥有领域内容，也不执行模型。
+内容上下文可以覆盖当前状态，候选修改经确认落回即可。时间上下文的核心是历史与发布事实，只能追加、不能覆盖，回退也要形成新的记录。现实上下文面对的是真实云资源，修改前要重新比对实态，影响范围可能横跨多个应用。会话上下文只负责编排：它保存对话，但不拥有领域内容，也不执行模型。智能体上下文的权威侧是组织：谁在岗、各自会什么由组织登记，个人设备上的 harness 配置只是这张清单的投影。
 
 ## 分层决策
 
 ```text
 应用层      qtcloud：入口端位、会话、身份、应用目录、审计
-领域层      qtcloud-work / qtcloud-code（内容）、qtcloud-devops（时间）、qtcloud-infra（现实）
+领域层      qtcloud-work / qtcloud-code（内容）、qtcloud-agent（智能体）、qtcloud-devops（时间）、qtcloud-infra（现实）
 基础设施层  qtcloud-pi：Agent 沙箱与执行
 ```
 
@@ -57,7 +58,7 @@
 
 ## 仓库与阅读路径
 
-本仓保存应用层：端位（lite、studio、site、cli）、应用服务端（provider）、部署配置与文档站。领域服务在各自领域仓维护，分别是 qtcloud-work（工作区）、qtcloud-code（代码生产）、qtcloud-devops（git 与发布）、qtcloud-infra（云资源），基础设施是 qtcloud-pi。
+本仓保存应用层：端位（lite、studio、site、cli）、应用服务端（provider）、部署配置与文档站。领域服务在各自领域仓维护，分别是 qtcloud-work（工作区）、qtcloud-code（代码生产）、qtcloud-agent（智能体）、qtcloud-devops（git 与发布）、qtcloud-infra（云资源），基础设施是 qtcloud-pi。
 
 - 服务端边界与上下文决策：[provider 决策](provider.md)
 - 接口契约：[云 API 参考](../api-references/provider.md)
