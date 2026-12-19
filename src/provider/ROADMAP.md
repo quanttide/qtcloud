@@ -11,7 +11,7 @@ WorkspaceContext（工作区快照、资料清单、沙箱路径与摘要）与 
 
 调用链固定为：Lite / CLI → qtcloud-provider `/chat*` → qtcloud-work-provider API → qtcloud-pi。
 
-同时接入 qtcloud-agent（`v0.2.0`）。该域当前 `0.1.1` 是只读的注册中心对照与会话清单；`v0.2.0` 起按组织提供静态资源——智能体配置与技能登记，不建立会话、不归档对话、不调用 pi。智能体是组织资产，按租户登记；个人机器上的 harness 配置只是该组织清单的采集源与投影，不是正本。provider 只做只读清单透传：按 `X-Qtcloud-Tenant` 取当前组织的清单，供 CLI 与后续端位选择智能体；对话选择智能体的执行语义等 agent 域具备会话语义后再进 `/chat`。
+同时接入 qtcloud-agent（`v0.1.2`）。该域当前 `0.1.1` 是只读的注册中心对照与会话清单；`v0.1.2` 起按组织提供静态资源——智能体配置与技能登记，路径去掉 `/api` 前缀，不建立会话、不归档对话、不调用 pi。智能体是组织资产，按租户登记；档案仓是正本并计划提交到平台，个人机器上的 harness 配置只是该组织清单的采集源与投影。provider 只做只读清单透传：按 `X-Qtcloud-Tenant` 取当前组织的清单，供 CLI 与后续端位选择智能体；对话选择智能体的执行语义等 agent 域具备会话语义后再进 `/chat`。
 
 ### 做
 
@@ -47,7 +47,7 @@ WorkspaceContext（工作区快照、资料清单、沙箱路径与摘要）与 
 - 对 qtcloud-agent 只读：不提供改配置、装技能、归档会话的接口；`/chat` 暂不接受 `agent` 参数；
 - 智能体是组织资产：provider 只透传当前租户的清单，不提供个人智能体或跨租户视图；
 - 对外 `/chat*` 路径与 `workspace` 参数不变，Lite 与 CLI 不用改调用；
-- 版本节奏：先发 qtcloud-agent `v0.2.0` 与 qtcloud-work `v0.1.1`，再发 provider `v0.2.0`；provider 先走预发布验证链路，正式版由人类确认。
+- 版本节奏：先发 qtcloud-agent `v0.1.2` 与 qtcloud-work `v0.1.1`，再发 provider `v0.2.0`；provider 先走预发布验证链路，正式版由人类确认。
 
 ## 验证
 
