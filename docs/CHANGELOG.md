@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 云 API 参考与 provider 决策同步到 provider 0.2.0：删除项目、类别、资源与 Agent 章节，对话改为委托 qtcloud-work assistant 会话接口；应用入口移除旧 `/products*` 路径说明
+
 ## [0.1.1] - 2026-12-18
 
 ### Changed

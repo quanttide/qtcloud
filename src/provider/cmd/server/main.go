@@ -7,7 +7,6 @@ import (
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/config"
 	"github.com/quanttide/qtcloud-provider/internal/handler"
-	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
 	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
@@ -32,7 +31,7 @@ func main() {
 	}
 }
 
-// buildRouter 组装路由：健康检查、产品入口读写、结构清单 v2.0、租户/项目/类别/资源与项目级 agent 凭据。
+// buildRouter 组装路由：健康检查、租户、应用入口读写、结构清单与对话。
 func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
 	verifier, err := auth.NewVerifier(auth.JWTConfig{
 		PublicKeyPath: cfg.AuthPublicKeyPath,
@@ -46,10 +45,9 @@ func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
 	}
 
 	tenants := auth.NewTenants(st)
-	tokens := auth.NewTokens(st)
 	audit := auth.NewAuditLogger(st)
 	pats := auth.NewPATVerifier(cfg.AuthBaseURL, nil)
-	authenticator := handler.NewAuth(cfg.AdminToken, verifier, pats, tenants, tokens)
+	authenticator := handler.NewAuth(cfg.AdminToken, verifier, pats, tenants)
 
 	mux := http.NewServeMux()
 
@@ -59,20 +57,12 @@ func buildRouter(cfg *config.Config, st store.Store) (*http.ServeMux, error) {
 		w.Write([]byte(`{"status":"ok","driver":"` + cfg.Store.Driver + `"}` + "\n"))
 	})
 
-	piClient := pi.NewClient(pi.Config{
-		BaseURL:        cfg.PiBaseURL,
-		TrafficToken:   cfg.PiTrafficToken,
-		CreateTimeout:  cfg.PiCreateTimeout,
-		RequestTimeout: cfg.PiRequestTimeout,
-	})
-
 	workClient := workprovider.NewClient(workprovider.Config{BaseURL: cfg.WorkBaseURL, Token: cfg.WorkToken})
 
+	handler.NewTenants(authenticator).Register(mux)
 	handler.NewApps(st, authenticator).Register(mux)
 	handler.NewMetadata(st, cfg.BucketName(), authenticator, audit).Register(mux)
-	handler.NewProjects(st, authenticator, audit, workClient).Register(mux)
-	handler.NewAgents(st, authenticator, audit, piClient, workClient).Register(mux)
-	handler.NewChat(st, authenticator, audit, piClient, workClient).Register(mux)
+	handler.NewChat(st, authenticator, audit, workClient).Register(mux)
 
 	return mux, nil
 }

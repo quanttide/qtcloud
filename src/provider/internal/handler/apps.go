@@ -2,7 +2,7 @@
 //
 // 应用入口清单读接口公开无鉴权（含 CORS 与 Cache-Control: public, max-age=60），
 // 写接口（PUT /apps/{app}、PUT/DELETE /apps/{app}/surfaces/{surface}）
-// 由管理口令保护。旧路径 /products 保留到 v0.2.0，回带弃用头。
+// 由管理口令保护。
 package handler
 
 import (
@@ -28,10 +28,6 @@ var seedRaw []byte
 const (
 	// collection 是应用记录在持久层的集合名。
 	collection = "apps"
-	// legacyCollection 是改名前的集合名，只读兜底，v0.2.0 删除。
-	legacyCollection = "products"
-	// appsDeprecation 是旧 /products 路由的弃用提示。
-	appsDeprecation = "改用 /apps；/products 在 v0.2.0 下线"
 )
 
 // validSurface 判定端是否在三端内。
@@ -77,7 +73,7 @@ func NewApps(st store.Store, authenticator *Auth) *Apps {
 	return &Apps{st: st, auth: authenticator}
 }
 
-// Register 挂载应用入口读写与 CORS 预检路由；旧 /products 路由保留兼容到 v0.2.0。
+// Register 挂载应用入口读写与 CORS 预检路由。
 func (p *Apps) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /apps", p.list)
 	mux.HandleFunc("GET /apps/{app}", p.get)
@@ -88,14 +84,6 @@ func (p *Apps) Register(mux *http.ServeMux) {
 	mux.HandleFunc("OPTIONS /apps/{app}", preflight)
 	mux.HandleFunc("OPTIONS /apps/{app}/surfaces/{surface}", preflight)
 
-	mux.HandleFunc("GET /products", deprecated(p.list, appsDeprecation))
-	mux.HandleFunc("GET /products/{product}", deprecated(p.get, appsDeprecation))
-	mux.HandleFunc("PUT /products/{product}", deprecated(p.put, appsDeprecation))
-	mux.HandleFunc("PUT /products/{product}/surfaces/{surface}", deprecated(p.putSurface, appsDeprecation))
-	mux.HandleFunc("DELETE /products/{product}/surfaces/{surface}", deprecated(p.deleteSurface, appsDeprecation))
-	mux.HandleFunc("OPTIONS /products", preflight)
-	mux.HandleFunc("OPTIONS /products/{product}", preflight)
-	mux.HandleFunc("OPTIONS /products/{product}/surfaces/{surface}", preflight)
 }
 
 // list 回某端的扁平清单，按 (order, id) 升序，形状即客户端要渲染的数组。
@@ -154,9 +142,6 @@ func (p *Apps) list(w http.ResponseWriter, r *http.Request) {
 // get 回单个应用记录，上架后核对与排障用。
 func (p *Apps) get(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("app")
-	if id == "" {
-		id = r.PathValue("product")
-	}
 	raw, err := p.loadOne(id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -180,9 +165,6 @@ func (p *Apps) put(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
 	pathID := r.PathValue("app")
-	if pathID == "" {
-		pathID = r.PathValue("product")
-	}
 	if pathID == "" || strings.Contains(pathID, "/") {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "应用 id 不合法")
 		return
@@ -228,9 +210,6 @@ func (p *Apps) putSurface(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
 	appID := r.PathValue("app")
-	if appID == "" {
-		appID = r.PathValue("product")
-	}
 	surfaceName := r.PathValue("surface")
 	if !validSurface(surfaceName) {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "surface 取值须为 lite、studio 或 site")
@@ -291,9 +270,6 @@ func (p *Apps) deleteSurface(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 
 	appID := r.PathValue("app")
-	if appID == "" {
-		appID = r.PathValue("product")
-	}
 	surfaceName := r.PathValue("surface")
 	if !validSurface(surfaceName) {
 		writeError(w, r, http.StatusBadRequest, "invalid_request", "surface 取值须为 lite、studio 或 site")
@@ -383,13 +359,6 @@ func (p *Apps) ensureSeeded() error {
 	if !isEmptyList(raw) {
 		return nil
 	}
-	legacy, err := p.st.List(legacyCollection)
-	if err != nil {
-		return err
-	}
-	if !isEmptyList(legacy) {
-		return nil
-	}
 	records, err := seedRecords()
 	if err != nil {
 		return err
@@ -414,8 +383,7 @@ func (p *Apps) loadApp(id string) (*App, error) {
 	return &app, nil
 }
 
-// loadAll 读全部应用：apps 集合为准，空时读旧 products 集合，仍空才回退种子；
-// store 报错一律上报，不拿种子冒充读到的数据。
+// loadAll 读全部应用：apps 集合为准，空时回退种子；store 报错一律上报，不拿种子冒充读到的数据。
 func (p *Apps) loadAll() ([]App, error) {
 	apps, found, err := p.loadCollection(collection)
 	if err != nil {
@@ -423,13 +391,6 @@ func (p *Apps) loadAll() ([]App, error) {
 	}
 	if found {
 		return apps, nil
-	}
-	legacy, found, err := p.loadCollection(legacyCollection)
-	if err != nil {
-		return nil, err
-	}
-	if found {
-		return legacy, nil
 	}
 	return seedApps()
 }
@@ -449,16 +410,9 @@ func (p *Apps) loadCollection(name string) ([]App, bool, error) {
 	return apps, true, nil
 }
 
-// loadOne 读一条应用：apps 集合 → 旧 products 集合 → 种子。
+// loadOne 读一条应用：apps 集合 → 种子。
 func (p *Apps) loadOne(id string) ([]byte, error) {
 	raw, err := p.st.Get(collection, id)
-	if err == nil {
-		return raw, nil
-	}
-	if !errors.Is(err, store.ErrNotFound) {
-		return nil, err
-	}
-	raw, err = p.st.Get(legacyCollection, id)
 	if err == nil {
 		return raw, nil
 	}

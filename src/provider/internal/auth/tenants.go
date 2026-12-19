@@ -30,12 +30,10 @@ type TenantInfo struct {
 
 // Principal 是鉴权通过后解析出的调用方身份。
 type Principal struct {
-	Kind    string // "admin_token" | "user" | "agent"
-	Sub     string // JWT sub（Kind == "user"）
-	Tenant  string // 已解析租户（租户级接口）
-	Project string // 绑定项目（Kind == "agent"）
-	Role    string // "admin_token" | "admin" | "owner" | "member" | "agent"
-	TokenID string // agent 凭据 ID（Kind == "agent"）
+	Kind   string // "admin_token" | "user"
+	Sub    string // JWT sub（Kind == "user"）
+	Tenant string // 已解析租户（租户级接口）
+	Role   string // "admin_token" | "admin" | "owner" | "member"
 }
 
 // IsAdmin 判断是否具备租户管理权限（admin / owner / 管理口令）。
@@ -51,20 +49,14 @@ func (p *Principal) IsAdminToken() bool {
 	return p != nil && p.Kind == "admin_token"
 }
 
-// IsAgent 判断是否为项目级 agent 凭据。
-func (p *Principal) IsAgent() bool {
-	return p != nil && p.Kind == "agent"
-}
-
 // Actor 转成审计主体。
 func (p *Principal) Actor() Actor {
 	if p == nil {
 		return Actor{Kind: "anonymous"}
 	}
 	return Actor{
-		Kind:    p.Kind,
-		Sub:     p.Sub,
-		TokenID: p.TokenID,
+		Kind: p.Kind,
+		Sub:  p.Sub,
 	}
 }
 

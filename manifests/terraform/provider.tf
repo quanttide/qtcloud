@@ -10,9 +10,9 @@
 # 环境变量：本应用用 LISTEN_ADDR 与 QTCLOUD_STORE_* / QTCLOUD_OSS_*（见 src/provider/README.md）。
 # ============================================================
 
-# provider 的持久化桶（私有）：只存 qtcloud 自己的数据（metadata、apps/products、
-# projects 元数据、tenants、agents、audit、chat）。项目资源正文属于 qtcloud-work 的
-# workspace，不落此桶，由 provider 经 qtcloud-work 工作区 API 读写。
+# provider 的持久化桶（私有）：只存 qtcloud 自己的数据（metadata、apps、
+# tenants、audit、chat 与历史项目目录占位）。工作区产物属于 qtcloud-work，
+# 不落此桶；对话的工作区上下文与 qtcloud-pi 调用经 qtcloud-work assistant API。
 resource "alicloud_oss_bucket" "provider" {
   bucket = var.oss_data_bucket
 
@@ -28,24 +28,12 @@ resource "alicloud_oss_bucket_acl" "provider" {
   acl    = "private"
 }
 
-# 系统级 VPC 与安全组由 quanttide-platform 管理；Provider 挂到同一 VPC 才能访问
-# qtcloud-pi 的 Agent Sandbox PrivateLink 终端节点。
-data "terraform_remote_state" "platform" {
-  backend = "oss"
-
-  config = {
-    bucket = "quanttide-terraform-state"
-    key    = "quanttide-platform/terraform.tfstate"
-    region = var.region
-  }
-}
-
 # FC 3.0 函数、默认角色与 HTTP 触发器由 aliyun-fc-service 模块管理。
 module "provider" {
   source = "git::https://github.com/quanttide/quanttide-terraform-toolkit.git//modules/aliyun-fc-service?ref=aliyun-fc-service/v0.2.1"
 
   name        = local.app_name_prefix
-  description = "qtcloud 门户服务端（内容与工作区记录的存取与下发，数据落 OSS）"
+  description = "qtcloud 门户服务端（应用入口、租户、结构清单与对话编排，数据落 OSS）"
   image       = var.image
   port        = 8080
   cpu         = 0.5
@@ -54,10 +42,6 @@ module "provider" {
   region      = var.region
   project     = var.project
   environment = var.environment
-
-  vpc_id            = data.terraform_remote_state.platform.outputs.vpc_id
-  vswitch_ids       = [data.terraform_remote_state.platform.outputs.vswitch_id]
-  security_group_id = data.terraform_remote_state.platform.outputs.security_group_id
 
   environment_variables = {
     LISTEN_ADDR                   = ":8080"
@@ -68,8 +52,6 @@ module "provider" {
     QTCLOUD_OSS_ACCESS_KEY_SECRET = var.oss_access_key_secret
     QTCLOUD_AUTH_PUBLIC_KEY       = var.auth_public_key
     QTCLOUD_AUTH_BASE_URL         = var.auth_base_url
-    QTCLOUD_PI_BASE_URL           = var.pi_base_url
-    QTCLOUD_PI_TRAFFIC_TOKEN      = var.pi_traffic_token
     QTCLOUD_WORK_BASE_URL         = var.work_base_url
     QTCLOUD_WORK_TOKEN            = var.work_token
   }

@@ -1,9 +1,13 @@
 # CHANGELOG
 
-## [Unreleased]
+## [0.2.0-alpha.1] - 2026-12-19
 
 ### Changed
 
+- 对话的工作区上下文与 qtcloud-pi 调用下沉到 qtcloud-work provider（`v0.1.1`）：带 `workspace` 的消息、`workspace/changes` 与 `workspace/apply` 委托 qtcloud-work provider 的 assistant 会话接口（`/assistant/sessions/{sessionId}/messages`、`workspace/changes`、`workspace/apply`、删除会话），provider 保留 `/chat*` 对外接口、会话与消息历史、鉴权、SSE 透传与写回审计；会话记录不再保存 pi Agent 映射与同步状态
+- 删除项目与旧实现：`/projects*`、`/projects/{project}/agents*`、`/projects/{project}/tokens*`、对话请求体 `project` 模式、`internal/workcontext`、`internal/pi` 与直接读写工作区产物的逻辑；删除 `QTCLOUD_PI_*` 配置、terraform VPC 与 PrivateLink 绑定及对应部署变量
+- 下线旧 `/products*` 路径与 `products/` 集合读取回退，应用入口以 `/apps*` 为准
+- 移除项目级 `agent` 凭据（`qtpt_*`）的签发与校验
 - 本地 JWT 验签的公钥加载与 JWKS 缓存改用 `quanttide-auth-toolkit v0.1.2`：静态公钥支持多块 PEM、PKCS1、base64(PEM) 与文件路径统一加载；JWKS 未知 `kid` 刷新改用 `jwks.CachedProvider`（保留原有缓存语义与上游故障返回 `502 auth_upstream_unavailable`）；`mapAuthError` 改用 `identity.ErrorMapper` 映射领域错误
 
 

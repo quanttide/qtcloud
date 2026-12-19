@@ -4,11 +4,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
-	"github.com/quanttide/qtcloud-provider/internal/pi"
 	"github.com/quanttide/qtcloud-provider/internal/store"
+	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
 
 // TestPATAuthOnChat 验证 PAT（qtpat_*）经身份云 /userinfo 认人后可访问租户级接口。
@@ -31,7 +30,7 @@ func TestPATAuthOnChat(t *testing.T) {
 	}))
 	defer authSrv.Close()
 
-	piServer, _, _, _, _ := newChatTestEnv(t)
+	workServer, _ := newFakeWork(t)
 	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
@@ -42,12 +41,11 @@ func TestPATAuthOnChat(t *testing.T) {
 	}
 
 	tenants := auth.NewTenants(st)
-	tokens := auth.NewTokens(st)
 	audit := auth.NewAuditLogger(st)
-	authenticator := NewAuth(testAdminToken, nil, auth.NewPATVerifier(authSrv.URL, nil), tenants, tokens)
+	authenticator := NewAuth(testAdminToken, nil, auth.NewPATVerifier(authSrv.URL, nil), tenants)
 	mux := http.NewServeMux()
-	piClient := pi.NewClient(pi.Config{BaseURL: piServer.URL, RequestTimeout: 5 * time.Second})
-	NewChat(st, authenticator, audit, piClient, nil).Register(mux)
+	workClient := workprovider.NewClient(workprovider.Config{BaseURL: workServer.URL, Token: testWorkToken})
+	NewChat(st, authenticator, audit, workClient).Register(mux)
 
 	h := map[string]string{"X-Qtcloud-Tenant": "demo"}
 	if rec := serveWith(t, mux, http.MethodPost, "/chat", "qtpat_good", h, ""); rec.Code != http.StatusCreated {

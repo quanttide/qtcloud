@@ -285,7 +285,7 @@ func TestAuditLoggerWritesObject(t *testing.T) {
 	}
 }
 
-func TestTenantsAndAgentTokens(t *testing.T) {
+func TestTenantsAndPrincipal(t *testing.T) {
 	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
 		t.Fatalf("store: %v", err)
@@ -322,52 +322,11 @@ func TestTenantsAndAgentTokens(t *testing.T) {
 		t.Fatalf("ListAll = %+v, err=%v", all, err)
 	}
 	pAdmin := &Principal{Kind: "admin_token", Role: "admin_token"}
-	pAgent := &Principal{Kind: "agent", Role: "agent", TokenID: "t1"}
 	pMember := &Principal{Kind: "user", Role: "member", Sub: "u2"}
-	if !pAdmin.IsAdmin() || !pAdmin.IsAdminToken() || pAdmin.IsAgent() {
+	if !pAdmin.IsAdmin() || !pAdmin.IsAdminToken() {
 		t.Errorf("pAdmin 判定异常")
-	}
-	if !pAgent.IsAgent() || pAgent.IsAdmin() || pAgent.Actor().TokenID != "t1" {
-		t.Errorf("pAgent 判定异常")
 	}
 	if pMember.IsAdmin() || pMember.IsAdminToken() || pMember.Actor().Sub != "u2" {
 		t.Errorf("pMember 判定异常")
-	}
-
-	// Agent 凭据签发、脱敏列举、校验与吊销
-	tokens := NewTokens(st)
-	created, err := tokens.Generate("alpha", "demo", TokenCreateRequest{Name: "hermes", ExpiresIn: 3600})
-	if err != nil {
-		t.Fatalf("Generate: %v", err)
-	}
-	if !strings.HasPrefix(created.Token, AgentTokenPrefix) {
-		t.Fatalf("token 前缀不对: %q", created.Token)
-	}
-
-	// 落桶文件不得出现明文 token
-	storedRaw, err := st.GetObject(TokensKey("alpha", "demo"))
-	if err != nil {
-		t.Fatalf("GetObject tokens: %v", err)
-	}
-	if strings.Contains(string(storedRaw), created.Token) {
-		t.Error("落桶凭据文件不应包含明文 token")
-	}
-
-	views, err := tokens.List("alpha", "demo")
-	if err != nil || len(views) != 1 || views[0].ID != created.ID || views[0].Name != "hermes" {
-		t.Fatalf("List = %+v, err=%v", views, err)
-	}
-
-	vt, vp, vid, err := tokens.Verify(created.Token)
-	if err != nil || vt != "alpha" || vp != "demo" || vid != created.ID {
-		t.Fatalf("Verify = (%q,%q,%q,%v)", vt, vp, vid, err)
-	}
-
-	// 吊销后失效
-	if err := tokens.Revoke("alpha", "demo", created.ID); err != nil {
-		t.Fatalf("Revoke: %v", err)
-	}
-	if _, _, _, err := tokens.Verify(created.Token); !errors.Is(err, ErrUnauthorized) {
-		t.Errorf("吊销后 Verify = %v, want ErrUnauthorized", err)
 	}
 }

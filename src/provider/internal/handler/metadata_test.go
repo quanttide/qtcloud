@@ -9,12 +9,11 @@ import (
 
 	"github.com/quanttide/qtcloud-provider/internal/auth"
 	"github.com/quanttide/qtcloud-provider/internal/store"
-	"github.com/quanttide/qtcloud-provider/internal/workprovider"
 )
 
 const testAdminToken = "test-admin-secret"
 
-func newTestEnv(t *testing.T, bucket string) (*http.ServeMux, store.Store, *auth.Tokens) {
+func newTestEnv(t *testing.T, bucket string) (*http.ServeMux, store.Store) {
 	t.Helper()
 	st, err := store.New(store.Config{Driver: "file", Path: t.TempDir()})
 	if err != nil {
@@ -23,18 +22,14 @@ func newTestEnv(t *testing.T, bucket string) (*http.ServeMux, store.Store, *auth
 	t.Cleanup(func() { _ = st.Close() })
 
 	tenants := auth.NewTenants(st)
-	tokens := auth.NewTokens(st)
 	audit := auth.NewAuditLogger(st)
-	authenticator := NewAuth(testAdminToken, nil, nil, tenants, tokens)
-
-	workServer, _ := newFakeWork(t)
-	workClient := workprovider.NewClient(workprovider.Config{BaseURL: workServer.URL, Token: testWorkToken})
+	authenticator := NewAuth(testAdminToken, nil, nil, tenants)
 
 	mux := http.NewServeMux()
 	NewMetadata(st, bucket, authenticator, audit).Register(mux)
-	NewProjects(st, authenticator, audit, workClient).Register(mux)
+	NewTenants(authenticator).Register(mux)
 	NewApps(st, authenticator).Register(mux)
-	return mux, st, tokens
+	return mux, st
 }
 
 func serveWith(t *testing.T, mux *http.ServeMux, method, target, token string, headers map[string]string, body string) *httptest.ResponseRecorder {
@@ -93,7 +88,7 @@ const validManifest = `{
 }`
 
 func TestMetadataAuthAndRead(t *testing.T) {
-	mux, _, _ := newTestEnv(t, "qtcloud-provider")
+	mux, _ := newTestEnv(t, "qtcloud-provider")
 
 	// 无凭据回 401 unauthorized
 	assertErrorCode(t, serveWith(t, mux, http.MethodGet, "/metadata", "", nil, ""), http.StatusUnauthorized, "unauthorized")
@@ -124,16 +119,14 @@ func TestMetadataAuthAndRead(t *testing.T) {
 }
 
 func TestMetadataValidationSevenRules(t *testing.T) {
-	mux, _, _ := newTestEnv(t, "qtcloud-provider")
+	mux, st := newTestEnv(t, "qtcloud-provider")
 
-	// 先建一个项目并启用 journal，用于验证第 7 条
+	// 先写一份历史项目记录并启用 journal，用于验证第 7 条
 	if rec := serveWith(t, mux, http.MethodPut, "/metadata", testAdminToken, nil, validManifest); rec.Code != http.StatusOK {
 		t.Fatalf("初始 PUT /metadata = %d", rec.Code)
 	}
-	if rec := serveWith(t, mux, http.MethodPost, "/projects", testAdminToken,
-		map[string]string{"X-Qtcloud-Tenant": "example-tenant"},
-		`{"name":"demo","categories":["journal"]}`); rec.Code != http.StatusCreated {
-		t.Fatalf("POST /projects = %d, body=%s", rec.Code, rec.Body.String())
+	if err := st.PutObject("projects/example-tenant/demo.json", []byte(`{"name":"demo","title":"demo","categories":["journal"]}`)); err != nil {
+		t.Fatalf("seed project: %v", err)
 	}
 
 	cases := []struct {
@@ -157,15 +150,18 @@ func TestMetadataValidationSevenRules(t *testing.T) {
 }
 
 func TestMetadataCheckAndApply(t *testing.T) {
-	mux, st, _ := newTestEnv(t, "qtcloud-provider")
+	mux, st := newTestEnv(t, "qtcloud-provider")
 
 	if rec := serveWith(t, mux, http.MethodPut, "/metadata", testAdminToken, nil, validManifest); rec.Code != http.StatusOK {
 		t.Fatalf("PUT /metadata = %d", rec.Code)
 	}
-	if rec := serveWith(t, mux, http.MethodPost, "/projects", testAdminToken,
-		map[string]string{"X-Qtcloud-Tenant": "example-tenant"},
-		`{"name":"demo","categories":["journal"]}`); rec.Code != http.StatusCreated {
-		t.Fatalf("POST /projects = %d", rec.Code)
+	for _, prefix := range []string{"example-tenant/", "example-tenant/demo/", "example-tenant/demo/journal/"} {
+		if err := st.PutObject(prefix, nil); err != nil {
+			t.Fatalf("seed prefix %s: %v", prefix, err)
+		}
+	}
+	if err := st.PutObject("projects/example-tenant/demo.json", []byte(`{"name":"demo","title":"demo","categories":["journal"]}`)); err != nil {
+		t.Fatalf("seed project: %v", err)
 	}
 
 	// 删掉 journal 目录对象，制造 missing

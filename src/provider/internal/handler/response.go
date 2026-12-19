@@ -27,11 +27,6 @@ func validName(s string) bool {
 	return namePattern.MatchString(s)
 }
 
-// validResourceName 校验资源文件名：非空、不含 /、非 . 或 ..。
-func validResourceName(s string) bool {
-	return s != "" && s != "." && s != ".." && !strings.Contains(s, "/")
-}
-
 func originAllowed(origin string) bool {
 	for _, o := range allowedOrigins {
 		if o == origin {
@@ -80,22 +75,6 @@ func writeError(w http.ResponseWriter, r *http.Request, status int, code, msg st
 	})
 }
 
-// markDeprecated 给过渡接口回带弃用头：命中断言与网关排查都能看到，v0.2.0 删除。
-func markDeprecated(w http.ResponseWriter, hint string) {
-	w.Header().Set("Deprecation", "true")
-	if hint != "" {
-		w.Header().Set("X-Qtcloud-Deprecation", hint)
-	}
-}
-
-// deprecated 包一层弃用头，不改变处理逻辑。
-func deprecated(h http.HandlerFunc, hint string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		markDeprecated(w, hint)
-		h(w, r)
-	}
-}
-
 func preflight(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
 	if origin != "" && !originAllowed(origin) {
@@ -109,23 +88,21 @@ func preflight(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Auth 封装管理口令、身份云 JWT / PAT 与项目级 agent 凭据的统一鉴权入口。
+// Auth 封装管理口令、身份云 JWT / PAT 的统一鉴权入口。
 type Auth struct {
 	AdminToken string
 	Verifier   *auth.Verifier
 	PATs       *auth.PATVerifier
 	Tenants    *auth.Tenants
-	Tokens     *auth.Tokens
 }
 
 // NewAuth 构造鉴权器。
-func NewAuth(adminToken string, verifier *auth.Verifier, pats *auth.PATVerifier, tenants *auth.Tenants, tokens *auth.Tokens) *Auth {
+func NewAuth(adminToken string, verifier *auth.Verifier, pats *auth.PATVerifier, tenants *auth.Tenants) *Auth {
 	return &Auth{
 		AdminToken: adminToken,
 		Verifier:   verifier,
 		PATs:       pats,
 		Tenants:    tenants,
-		Tokens:     tokens,
 	}
 }
 
@@ -168,11 +145,6 @@ func (a *Auth) AuthenticateAdmin(r *http.Request) (*auth.Principal, int, string,
 		return &auth.Principal{Kind: "admin_token", Role: "admin_token"}, 0, "", ""
 	}
 	// 区分“凭据有效但无权限（403）”与“凭据无效（401）”
-	if a != nil && a.Tokens != nil && strings.HasPrefix(token, auth.AgentTokenPrefix) {
-		if _, _, _, err := a.Tokens.Verify(token); err == nil {
-			return nil, http.StatusForbidden, "forbidden", "该接口仅允许管理口令访问"
-		}
-	}
 	if a != nil && a.Tenants != nil {
 		if claims, err := a.verifyUserToken(r.Context(), token); err == nil {
 			if list, listErr := a.Tenants.ListForSub(claims.Sub); listErr == nil && len(list) > 0 {
@@ -183,7 +155,7 @@ func (a *Auth) AuthenticateAdmin(r *http.Request) (*auth.Principal, int, string,
 	return nil, http.StatusUnauthorized, "unauthorized", "管理口令无效或未配置"
 }
 
-// AuthenticateAny 校验任意有效凭据（管理口令 / agent 凭据 / 身份云 JWT），不强制租户头。
+// AuthenticateAny 校验任意有效凭据（管理口令 / 身份云 JWT），不强制租户头。
 func (a *Auth) AuthenticateAny(r *http.Request) (*auth.Principal, int, string, string) {
 	token := bearerToken(r)
 	if token == "" {
@@ -191,22 +163,6 @@ func (a *Auth) AuthenticateAny(r *http.Request) (*auth.Principal, int, string, s
 	}
 	if a.isAdminToken(token) {
 		return &auth.Principal{Kind: "admin_token", Role: "admin_token"}, 0, "", ""
-	}
-	if strings.HasPrefix(token, auth.AgentTokenPrefix) {
-		if a == nil || a.Tokens == nil {
-			return nil, http.StatusUnauthorized, "unauthorized", "agent 凭据无效"
-		}
-		tenant, project, tokenID, err := a.Tokens.Verify(token)
-		if err != nil {
-			return mapAuthError(err)
-		}
-		return &auth.Principal{
-			Kind:    "agent",
-			Tenant:  tenant,
-			Project: project,
-			Role:    "agent",
-			TokenID: tokenID,
-		}, 0, "", ""
 	}
 	if strings.HasPrefix(token, auth.PATPrefix) {
 		if a == nil || a.PATs == nil {
@@ -244,26 +200,6 @@ func (a *Auth) AuthenticateTenant(r *http.Request) (*auth.Principal, int, string
 			Kind:   "admin_token",
 			Tenant: headerTenant,
 			Role:   "admin_token",
-		}, 0, "", ""
-	}
-
-	if strings.HasPrefix(token, auth.AgentTokenPrefix) {
-		if a == nil || a.Tokens == nil {
-			return nil, http.StatusUnauthorized, "unauthorized", "agent 凭据无效"
-		}
-		tenant, project, tokenID, err := a.Tokens.Verify(token)
-		if err != nil {
-			return mapAuthError(err)
-		}
-		if headerTenant != "" && headerTenant != tenant {
-			return nil, http.StatusForbidden, "forbidden", "agent 凭据无权访问该租户"
-		}
-		return &auth.Principal{
-			Kind:    "agent",
-			Tenant:  tenant,
-			Project: project,
-			Role:    "agent",
-			TokenID: tokenID,
 		}, 0, "", ""
 	}
 

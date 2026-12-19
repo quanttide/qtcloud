@@ -12,7 +12,7 @@ import (
 
 func newMux(t *testing.T) (*http.ServeMux, store.Store) {
 	t.Helper()
-	mux, st, _ := newTestEnv(t, "")
+	mux, st := newTestEnv(t, "")
 	return mux, st
 }
 
@@ -190,33 +190,6 @@ func TestAppsWriteEndpoints(t *testing.T) {
 	assertErrorCode(t, serve(t, mux, "PUT", "/apps/demo/surfaces/tv", testAdminToken,
 		`{"description":"d","status":"planned","order":1}`), http.StatusBadRequest, "invalid_request")
 	assertErrorCode(t, serve(t, mux, "DELETE", "/apps/demo/surfaces/tv", testAdminToken, ""), http.StatusBadRequest, "invalid_request")
-}
-
-// 旧 /products 路径兼容到 v0.2.0：结果与 /apps 一致并回带弃用头；旧集合 products 仍可读。
-func TestLegacyProductsAlias(t *testing.T) {
-	mux, st := newMux(t)
-
-	rec := serve(t, mux, "GET", "/products?surface=lite", "", "")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("GET /products = %d, body=%s", rec.Code, rec.Body.String())
-	}
-	if rec.Header().Get("Deprecation") != "true" {
-		t.Errorf("Deprecation = %q", rec.Header().Get("Deprecation"))
-	}
-	if rec.Header().Get("X-Qtcloud-Deprecation") == "" {
-		t.Errorf("缺少 X-Qtcloud-Deprecation 头")
-	}
-	if len(decodeEntries(t, rec)) != 10 {
-		t.Errorf("旧路径条数 = %d", len(decodeEntries(t, rec)))
-	}
-
-	legacy := `{"id":"legacy-one","name":"Legacy","surfaces":{"lite":{"description":"d","status":"live","url":"https://legacy.example.com/","order":1}}}`
-	if err := st.Put(legacyCollection, "legacy-one", []byte(legacy)); err != nil {
-		t.Fatalf("Put legacy: %v", err)
-	}
-	if rec := serve(t, mux, "GET", "/apps/legacy-one", "", ""); rec.Code != http.StatusOK {
-		t.Fatalf("旧集合记录读不到: %d %s", rec.Code, rec.Body.String())
-	}
 }
 
 // CORS：白名单来源回写头，名单外不回写；预检按同样规则放行或拒绝。

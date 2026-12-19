@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -35,113 +34,36 @@ func signRS256(t *testing.T, priv *rsa.PrivateKey, claims map[string]any) string
 	return input + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
-// newWorkStub 是 qtcloud-work provider 的最小替身：只覆盖路由测试用到的工作区与产物端点。
+// newWorkStub 是 qtcloud-work provider 的最小替身：只覆盖路由测试用到的 assistant 会话端点。
 func newWorkStub(t *testing.T) *httptest.Server {
 	t.Helper()
-	var (
-		mu         sync.Mutex
-		workspaces = map[string]bool{}
-		artifacts  = map[string][]byte{}
-	)
 	mux := http.NewServeMux()
-	writeJSON := func(w http.ResponseWriter, status int, v any) {
+	mux.HandleFunc("POST /assistant/sessions/{sessionId}/messages", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("event: token\ndata: {\"text\":\"ok\"}\n\nevent: done\ndata: {}\n\n"))
+	})
+	mux.HandleFunc("DELETE /assistant/sessions/{sessionId}", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /assistant/sessions/{sessionId}/workspace/changes", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(v)
-	}
-	notFound := func(w http.ResponseWriter) {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]string{"code": "not_found", "message": "不存在"}})
-	}
-	mux.HandleFunc("POST /workspaces", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"workspace": r.URL.Query().Get("workspace"), "changes": []any{}})
+	})
+	mux.HandleFunc("POST /assistant/sessions/{sessionId}/workspace/apply", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Name        string `json:"name"`
-			Title       string `json:"title"`
-			Description string `json:"description"`
+			Workspace string `json:"workspace"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		mu.Lock()
-		defer mu.Unlock()
-		if workspaces[req.Name] {
-			writeJSON(w, http.StatusConflict, map[string]any{"error": map[string]string{"code": "conflict", "message": "已存在"}})
-			return
-		}
-		workspaces[req.Name] = true
-		writeJSON(w, http.StatusCreated, map[string]any{
-			"id": "ws-" + req.Name, "name": req.Name, "title": req.Title,
-			"description": req.Description, "created_at": "2026-12-18T00:00:00Z", "updated_at": "2026-12-18T00:00:00Z",
-		})
-	})
-	mux.HandleFunc("GET /workspaces/{workspace}", func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		name := r.PathValue("workspace")
-		if !workspaces[name] {
-			notFound(w)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"id": "ws-" + name, "name": name, "title": name})
-	})
-	mux.HandleFunc("PATCH /workspaces/{workspace}", func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		name := r.PathValue("workspace")
-		if !workspaces[name] {
-			notFound(w)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"id": "ws-" + name, "name": name, "title": name})
-	})
-	mux.HandleFunc("DELETE /workspaces/{workspace}", func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		name := r.PathValue("workspace")
-		if !workspaces[name] {
-			notFound(w)
-			return
-		}
-		delete(workspaces, name)
-		w.WriteHeader(http.StatusNoContent)
-	})
-	mux.HandleFunc("GET /workspaces/{workspace}/categories/{category}/artifacts", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"artifacts": []any{}})
-	})
-	mux.HandleFunc("GET /workspaces/{workspace}/categories/{category}/artifacts/{artifact}", func(w http.ResponseWriter, r *http.Request) {
-		key := r.PathValue("workspace") + "/" + r.PathValue("category") + "/" + r.PathValue("artifact")
-		mu.Lock()
-		data, ok := artifacts[key]
-		mu.Unlock()
-		if !ok {
-			notFound(w)
-			return
-		}
-		w.Header().Set("ETag", `"00"`)
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(data)
-	})
-	mux.HandleFunc("PUT /workspaces/{workspace}/categories/{category}/artifacts/{artifact}", func(w http.ResponseWriter, r *http.Request) {
-		key := r.PathValue("workspace") + "/" + r.PathValue("category") + "/" + r.PathValue("artifact")
-		content, _ := io.ReadAll(r.Body)
-		mu.Lock()
-		artifacts[key] = content
-		mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{
-			"name": r.PathValue("artifact"), "size": len(content), "etag": "00", "updated_at": "2026-12-18T00:00:00Z",
-		})
-	})
-	mux.HandleFunc("DELETE /workspaces/{workspace}/categories/{category}/artifacts/{artifact}", func(w http.ResponseWriter, r *http.Request) {
-		key := r.PathValue("workspace") + "/" + r.PathValue("category") + "/" + r.PathValue("artifact")
-		mu.Lock()
-		delete(artifacts, key)
-		mu.Unlock()
-		w.WriteHeader(http.StatusNoContent)
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_ = json.NewEncoder(w).Encode(map[string]any{"workspace": req.Workspace, "applied": 0, "changes": []any{}})
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
 }
 
-// 端到端路由测试：覆盖身份云本地 RS256 JWT、租户三态、角色权限矩阵（owner/admin/member）、
-// 过期 token_expired、JWKS 上游故障 502 与审计落盘。
+// 端到端路由测试：覆盖身份云本地 RS256 JWT、租户三态、角色权限、过期 token_expired 与审计落盘。
 func TestRouterLocalJWTAndRoleMatrix(t *testing.T) {
 	priv, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -207,17 +129,17 @@ func TestRouterLocalJWTAndRoleMatrix(t *testing.T) {
 	}
 
 	// 租户三态：单租户可省头；多租户缺头回 400 tenant_required；越权回 403
-	if rec := do(http.MethodGet, "/projects", ownerJWT, "", ""); rec.Code != http.StatusOK {
+	if rec := do(http.MethodGet, "/chat", ownerJWT, "", ""); rec.Code != http.StatusOK {
 		t.Fatalf("单租户省头 = %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := do(http.MethodGet, "/projects", multiJWT, "", ""); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "tenant_required") {
+	if rec := do(http.MethodGet, "/chat", multiJWT, "", ""); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "tenant_required") {
 		t.Fatalf("多租户缺头 = %d %s", rec.Code, rec.Body.String())
 	}
-	if rec := do(http.MethodGet, "/projects", memberJWT, "other-tenant", ""); rec.Code != http.StatusForbidden {
+	if rec := do(http.MethodGet, "/chat", memberJWT, "other-tenant", ""); rec.Code != http.StatusForbidden {
 		t.Fatalf("越权租户 = %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 管理口令初始化清单
+	// 管理口令才能改结构清单；普通成员回 403
 	if rec := do(http.MethodPut, "/metadata", "admin-secret", "", `{
 		"schema":"qtcloud.tenancy/1",
 		"bucket":"qtcloud-provider",
@@ -227,22 +149,24 @@ func TestRouterLocalJWTAndRoleMatrix(t *testing.T) {
 	}`); rec.Code != http.StatusOK {
 		t.Fatalf("PUT /metadata = %d %s", rec.Code, rec.Body.String())
 	}
+	if rec := do(http.MethodPut, "/metadata", memberJWT, "example-tenant", `{}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("member PUT /metadata = %d %s", rec.Code, rec.Body.String())
+	}
 
-	// owner 可建项目；member 建项目回 403，但可读写删资源
-	if rec := do(http.MethodPost, "/projects", ownerJWT, "", `{"name":"demo","categories":["journal"]}`); rec.Code != http.StatusCreated {
-		t.Fatalf("owner POST /projects = %d %s", rec.Code, rec.Body.String())
+	// 成员可以创建对话并发送消息（经 qtcloud-work assistant 端点）
+	createRec := do(http.MethodPost, "/chat", memberJWT, "", `{"title":"演示"}`)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /chat = %d %s", createRec.Code, createRec.Body.String())
 	}
-	if rec := do(http.MethodPost, "/projects", memberJWT, "", `{"name":"denied"}`); rec.Code != http.StatusForbidden {
-		t.Fatalf("member POST /projects = %d %s", rec.Code, rec.Body.String())
+	var created struct {
+		ID string `json:"id"`
 	}
-	if rec := do(http.MethodPut, "/projects/demo/categories/journal/resources/day1.md", memberJWT, "", "hello"); rec.Code != http.StatusOK {
-		t.Fatalf("member PUT resource = %d %s", rec.Code, rec.Body.String())
+	_ = json.Unmarshal(createRec.Body.Bytes(), &created)
+	if created.ID == "" {
+		t.Fatal("POST /chat 未返回对话 id")
 	}
-	if rec := do(http.MethodGet, "/projects/demo/categories/journal/resources/day1.md", memberJWT, "", ""); rec.Code != http.StatusOK {
-		t.Fatalf("member GET resource = %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := do(http.MethodDelete, "/projects/demo/categories/journal/resources/day1.md", memberJWT, "", ""); rec.Code != http.StatusNoContent {
-		t.Fatalf("member DELETE resource = %d %s", rec.Code, rec.Body.String())
+	if rec := do(http.MethodPost, "/chat/"+created.ID+"/messages", memberJWT, "", `{"message":"你好"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "event: token") {
+		t.Fatalf("POST /chat/{id}/messages = %d %s", rec.Code, rec.Body.String())
 	}
 }
 

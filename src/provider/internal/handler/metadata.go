@@ -278,8 +278,8 @@ func (h *MetadataHandler) validate(md *Metadata) error {
 		}
 	}
 
-	// 第 7 条：更新后的词表必须包含所有项目已启用的类别
-	projects, err := loadAllProjectRecords(h.st)
+	// 第 7 条：更新后的词表必须包含所有历史项目已启用的类别
+	projects, err := loadLegacyProjectRecords(h.st)
 	if err != nil {
 		return fmt.Errorf("读取现有项目失败: %w", err)
 	}
@@ -314,7 +314,7 @@ func (h *MetadataHandler) loadError(w http.ResponseWriter, r *http.Request, err 
 }
 
 func (h *MetadataHandler) compare(md *Metadata) ([]string, map[string]struct{}, error) {
-	projects, err := loadAllProjectRecords(h.st)
+	projects, err := loadLegacyProjectRecords(h.st)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -326,8 +326,8 @@ func (h *MetadataHandler) compare(md *Metadata) ([]string, map[string]struct{}, 
 	return expected, actual, nil
 }
 
-// expectedPrefixes 按已启用类别的项目与登记集合推出应当存在的目录前缀。
-func expectedPrefixes(md *Metadata, projects []projectEntry) []string {
+// expectedPrefixes 按已启用类别的历史项目与登记集合推出应当存在的目录前缀。
+func expectedPrefixes(md *Metadata, projects []legacyProjectEntry) []string {
 	set := make(map[string]struct{})
 	for _, proj := range projects {
 		t := proj.Tenant + "/"
@@ -447,4 +447,56 @@ func containsString(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// legacyProjectEntry 是桶内历史项目记录（projects/<租户>/<项目>.json）的最小视图。
+// 项目接口在 v0.2.0 已下线，结构清单仍按历史项目推导已启用的类别目录前缀。
+type legacyProjectEntry struct {
+	Tenant     string
+	Name       string
+	Categories []string
+}
+
+func loadLegacyProjectRecords(st store.Store) ([]legacyProjectEntry, error) {
+	listing, err := st.ListObjects("projects/", "")
+	if err != nil {
+		return nil, err
+	}
+	out := make([]legacyProjectEntry, 0)
+	for _, obj := range listing.Objects {
+		if !strings.HasSuffix(obj.Key, ".json") || strings.HasSuffix(obj.Key, ".tokens.json") {
+			continue
+		}
+		rel := strings.TrimSuffix(strings.TrimPrefix(obj.Key, "projects/"), ".json")
+		parts := strings.Split(rel, "/")
+		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			continue
+		}
+		raw, err := st.GetObject(obj.Key)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		var rec struct {
+			Name       string   `json:"name"`
+			Categories []string `json:"categories"`
+		}
+		if err := json.Unmarshal(raw, &rec); err != nil {
+			return nil, fmt.Errorf("解析项目 %s 失败: %w", obj.Key, err)
+		}
+		name := rec.Name
+		if name == "" {
+			name = parts[1]
+		}
+		out = append(out, legacyProjectEntry{Tenant: parts[0], Name: name, Categories: rec.Categories})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Tenant == out[j].Tenant {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].Tenant < out[j].Tenant
+	})
+	return out, nil
 }

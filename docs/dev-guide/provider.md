@@ -199,3 +199,25 @@ qtcloud provider 新增 `QTCLOUD_WORK_BASE_URL`（线上指向网关 `https://ap
 ### 边界与后果
 
 工作区上下文只给工作区信息与类别/产物名称，不给正文；正文由 Agent 读沙箱文件，写回由用户确认后经工作区接口落地。非 UTF-8 产物不同步并在清单中列出。qtcloud-work provider 鉴权目前是共享令牌 `X-Qtcloud-Work-Token`，尚未接身份云 JWT；网关只透传该头与 `If-Match`。`qtcloud-work-provider` 桶只放工作区数据与自己的 `metadata.json`，不再与 qtcloud provider 共用桶。
+
+## 工作区上下文与 pi 调用下沉到 qtcloud-work（2026-12-19）
+
+### 背景
+
+v0.1.1 里 qtcloud provider 既维护对话，又直接组装工作区快照、把产物同步到 qtcloud-pi 沙箱并调用 qtcloud-pi；这跨越了层次——qtcloud 是应用层、qtcloud-work 是领域层、qtcloud-pi 是基础设施层。provider 还持有 qtcloud-pi 私网地址与流量令牌，并为此挂在平台 VPC 下。
+
+### 决定
+
+调用链固定为：Lite / CLI → qtcloud-provider `/chat*` → qtcloud-work-provider assistant API → qtcloud-pi。
+
+qtcloud-provider 保留 `/chat*` 对外接口与全部会话能力（创建、列出、获取、删除、消息历史、鉴权、SSE 透传、写回审计）；工作区上下文、产物同步、变更比较与写回、qtcloud-pi 调用下沉到 qtcloud-work-provider（`v0.1.1`）。qtcloud-work-provider 提供 `/assistant/sessions/{sessionId}/messages`、`DELETE /assistant/sessions/{sessionId}`、`/workspace/changes` 与 `/workspace/apply`，会话状态落自己的桶 `assistant/sessions/<sessionId>.json`（只存 Agent 标识与同步摘要，不存消息历史），共享令牌 `X-Qtcloud-Work-Token` 鉴权；qtcloud provider 的 `conversationId` 即 `sessionId`。
+
+qtcloud-provider 删除 `/projects*`、`/projects/{project}/agents*`、`/projects/{project}/tokens*`、对话请求体 `project` 模式、`internal/workcontext`、`internal/pi` 与 `QTCLOUD_PI_*` 配置、terraform VPC/PrivateLink；旧 `/products*` 路径与 `products/` 集合回退同步删除。qtcloud-work provider 的 terraform 改挂平台 VPC 访问 pi PrivateLink，注入 `QTCLOUD_PI_BASE_URL` 与 `QTCLOUD_PI_TRAFFIC_TOKEN`。
+
+### 理由
+
+依赖方向保持应用层 → 领域层 → 基础设施层：provider 只经 qtcloud-work API 取工作区能力，不再直连 pi；qtcloud-work 作为领域服务在内部调用 pi，pi 不反向依赖应用层。pi 私网入口与流量令牌只留在一处。
+
+### 边界与后果
+
+对话消息历史与对话列表仍在 qtcloud provider 的桶；qtcloud-work 的 `metadata.json` 仍只登记工作区。写回审计仍落 qtcloud provider 桶（按返回的变更逐条记 `artifact.put` / `artifact.delete`）。网关 `/qtcloud-work/*` 新增 assistant 路由并透传 `workspace` 查询参数。项目级 `agent` 凭据随项目下线。Studio 仍使用旧 `/projects*` 与 `/products*` 接口，需在后续版本改接 qtcloud-work 工作区与 `/apps`。
