@@ -7,6 +7,7 @@
 ### Added
 
 - provider 决策新增「服务间凭据统一走身份云」：应用层调领域云改用 qtcloud-auth 服务账号（`client_credentials`）换取的短期 RS256 服务 JWT，每个云一个 audience 与 scope（`qtcloud-work` / `work:provider`、`qtcloud-agent` / `agent:provider`、`qtcloud-pay` / `pay:provider`）；领域云本地验签后按 scope 分支，服务主体按调用方声明的目标租户处理；静态共享令牌仅作过渡
+- Studio 开发者设计按总入口原则重写为下一版入口设计基线：明确 Studio 是桌面工作入口（发现入口归 Site、单元入口各自保留），新增职责边界、共享原语与权威侧、跨入口跳转契约、迁移与验收，并区分已具备与待建能力；Studio 页面参考标注 `0.1.0` 现行页面与下一版变更方向；Studio ROADMAP 增补 `0.2.0` 待办（工作区迁移、应用入口、跨入口跳转）
 
 ### Changed
 
