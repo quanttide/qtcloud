@@ -11,6 +11,7 @@
 
 ### Changed
 
+- Studio ROADMAP、README 与开发者设计 4.5 标注 `0.1.1` 已完成（Linux 桌面正式安装渠道）；记录已知限制（生产 Provider 0.2.0 接口不兼容、缺中文字体显示方块、无签名 APT 仓库/自动更新、明文令牌存储）
 - Studio README 与开发者设计 4.5 记录 0.1.1 已知限制：生产 Provider 0.2.0 移除 `/projects*` 与旧 `/products*`，Studio 0.1.x 组织内业务页面不可用（Web/Linux 相同）；0.1.1 仅交付 Linux 安装渠道与桌面整合
 - Studio README、根 README 与 Studio 开发者设计 4.5 补 Linux 桌面版安装、校验、升级、卸载与支持范围（Ubuntu 22.04+ / Debian 12+，amd64，GTK3）、中文字体（默认 `Recommends: fonts-noto-cjk`，缺字体显示方块为已知限制）、用户数据与令牌（`~/.local/share/com.quanttide.qtcloud_studio/`，`0700`/`0600` 明文 JSON）说明；开发者设计同步 0.1.1 实现决策（GLib 版本上限 2.72、依赖与图标、desktop 字段、包安全与校验和范围）
 - Studio 开发者设计、ROADMAP 与 TODO 修正 Linux 制品命名：GitHub Release 资产名不允许 `~`，制品文件名把 `~` 换成 `.`（`control` 的 `Version` 保留 `~` 排序语义），`SHA256SUMS` 与实际资产名一致；补充 `qtcloud-devops release publish` 不自动更新 `pubspec.yaml`、发布前需手动升版并提交的约束

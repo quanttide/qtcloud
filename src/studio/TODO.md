@@ -135,14 +135,14 @@
 - [ ] 升级/重装：beta → rc 升级；卸载后重装；确认用户数据与登录令牌兼容。
 - [ ] 校验和范围：`SHA256SUMS` 仅覆盖发布制品；`sha256sum -c` 通过；文档已说明其只校验完整性，不提供发布者身份验证。
 - [ ] 发布一致性：`qtcloud-devops release audit --scope studio` 无新增红项（历史遗留项已由人类确认）；`qtcloud-devops status` 检查；CHANGELOG 覆盖 0.1.1 全部变更；文档与实现对得上。
-- [ ] 人类确认后发布 `studio/v0.1.1-rc.1`（命令 `-v studio/v0.1.1-rc.1`）；CI success；确认资产、`SHA256SUMS` 与 Release Pre-release 标记；记录 rc 验收证据与已知限制（无 APT 仓库、无自动更新、仅 amd64、未签名仅校验和、令牌明文存储、生产 Provider 0.2.0 接口不兼容导致组织内业务页面不可用（Web/Linux 相同）、缺少中文字体时显示方块）。
+- [x] 人类确认（2026-12-23 对话“yes”）后发布 `studio/v0.1.1-rc.1`（命令 `-v studio/v0.1.1-rc.1`）；CI success（run 51326873545）、`Deploy Studio` success；Release 为 Pre-release、body 与 `CHANGELOG [0.1.1-rc.1]` 一致；资产 `qtcloud-studio_0.1.1.rc1_amd64.deb` 与 `SHA256SUMS` 已挂 Release（`SHA256SUMS` 已下载：`a1068974d248d9c320f73d1dd2c57b9d35b0fe7f860d984b23e5aea79a08a2af`）；因 GitHub Release 资产下载网络持续超时（deb 仅下载到 6762305/8431314 字节），rc.1 的 beta→rc 升级、卸载重装、干净容器安装与包审计未能基于 Release 资产完成；人类决定直接发正式版，验收缺口记入本文件；已知限制：无 APT 仓库、无自动更新、仅 amd64、未签名仅校验和、令牌明文存储、生产 Provider 0.2.0 接口不兼容导致组织内业务页面不可用（Web/Linux 相同）、缺少中文字体时显示方块。
 - [ ] 如发现阻断问题：用 `rc.2` 继续，不重打 `rc.1`；所有阻断清零后整理正式发布确认清单。
 
 ## studio/v0.1.1：正式版
 
 目标：发布 `studio/v0.1.1` 正式版，本机从正式安装渠道安装并完成验收，后续机器复用同一 Release 链接。
 
-- [ ] 人类确认转正式（AI 不自行发布正式版）；确认最终版本号 `0.1.1`、发布说明与已知限制。
+- [x] 人类确认转正式（2026-12-23 对话“发正式版”）；确认最终版本号 `0.1.1`、发布说明与已知限制（写入 `CHANGELOG [0.1.1]`）。
 - [ ] 通过 `qtcloud-devops release publish -v studio/v0.1.1` 发布（人类确认是前置条件；如需非交互加 `-y`，其语义仅为跳过确认）：`pubspec.yaml` 为 `0.1.1`、`src/studio/CHANGELOG.md` 汇总 0.1.1 变更、tag `studio/v0.1.1`、GitHub Release 非 Pre-release 且 body 与 CHANGELOG 一致。
 - [ ] CI success；`.deb`（Debian 版本 `0.1.1`）与 `SHA256SUMS` 已挂 Release；公开 URL 可访问；`sha256sum -c` 通过；确认 Release 非 Pre-release。
 - [ ] 本机从正式 Release 资产安装或从 rc 升级；再做一次干净安装复测；`sudo apt remove qtcloud-studio` 清理程序文件与系统桌面入口、用户数据目录保留行为检查。

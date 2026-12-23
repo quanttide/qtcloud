@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## [0.1.1] - 2026-12-23
+
+### Changed
+
+- Linux 桌面正式安装渠道：GitHub Releases 发布 `qtcloud-studio_<version>_amd64.deb` 与 `SHA256SUMS`；应用安装于 `/opt/qtcloud-studio/`，命令 `/usr/bin/qtcloud-studio`，桌面入口与 7 个尺寸图标随包安装；支持 Ubuntu 22.04+ / Debian 12+（amd64，GTK3）
+- 桌面整合与打包：窗口标题与应用名「量潮云 Studio」；`.desktop` 字段完整；`Depends` 按 `dpkg-shlibdeps` 给出最小版本约束与 Ubuntu t64 包名备选；Linux 构建限定 GLib 版本上限 2.72；runner 启动前创建用户数据目录（`0700`）与 `shared_preferences.json`（`0600`）
+- 由 `0.1.1-rc.1` 晋升为正式版：安装包内容与 `0.1.1-rc.1` 一致，无新增功能
+
+### Known limitations
+
+- 生产 Provider 已为 0.2.0，移除了 `/projects*` 与旧 `/products*`；Studio 0.1.x 登录后组织内项目/产品等业务页面不可用（Web 与 Linux 相同），接口适配留待后续版本
+- 缺少中文字体（如 `--no-install-recommends` 或系统无 CJK 字体）时界面显示方块；默认安装通过 `Recommends: fonts-noto-cjk` 提供中文字体
+- 不在本版本：签名 APT 仓库与自动升级；Flathub、Snap、AppImage、rpm 与 arm64；登录令牌为明文 JSON（目录/文件权限 `0700`/`0600`，非系统密钥环）
+
 ## [0.1.1-rc.1] - 2026-12-23
 
 ### Changed
