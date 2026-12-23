@@ -7,7 +7,7 @@
 ### Added
 
 - provider 决策新增「服务间凭据统一走身份云」：应用层调领域云改用 qtcloud-auth 服务账号（`client_credentials`）换取的短期 RS256 服务 JWT，每个云一个 audience 与 scope（`qtcloud-work` / `work:provider`、`qtcloud-agent` / `agent:provider`、`qtcloud-pay` / `pay:provider`）；领域云本地验签后按 scope 分支，服务主体按调用方声明的目标租户处理；静态共享令牌仅作过渡
-- Studio 开发者设计按总入口原则重写为下一版入口设计基线：明确 Studio 是桌面工作入口（发现入口归 Site、单元入口各自保留），一级导航收敛为“概览、应用、设置”——应用以 Provider `GET /apps?surface=studio` 为唯一正本，办公、编程等子系统概念以应用条目登记并保留领域词，不引入职能、工作类型、类型目录等额外概念；新增职责边界、共享原语与权威侧、跨入口跳转契约、迁移与验收，区分已具备与待建能力；Studio 页面参考标注 `0.1.0` 现行页面与下一版变更方向；Studio ROADMAP `0.2.0` 增补应用入口收敛待办
+- Studio 开发者设计重写为「统一桌面工作平台」定位：采用平台原生功能、集成子系统功能、独立应用入口三层承载模型；明确界面承载权可委托、领域所有权不转移；采用 Flutter 编译期 Feature Package 模块组合（Studio Shell + `studio_core` + `studio_apps` + 子系统模块）与 App / Feature Module 双注册（`app_id` 关联）；应用为唯一跨单元概念，允许有集成模块的 App 拥有展开的一级导航；补齐权限四层判断、组织上下文、集成准入标准与三步路线；Studio 页面参考与 Studio ROADMAP 增补 `0.2.0` 入口收敛、`0.3.0` 模块集成机制、`0.4.0` 身份云用户名单试点
 
 ### Changed
 
