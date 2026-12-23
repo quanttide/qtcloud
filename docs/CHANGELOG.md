@@ -7,7 +7,7 @@
 ### Added
 
 - provider 决策新增「服务间凭据统一走身份云」：应用层调领域云改用 qtcloud-auth 服务账号（`client_credentials`）换取的短期 RS256 服务 JWT，每个云一个 audience 与 scope（`qtcloud-work` / `work:provider`、`qtcloud-agent` / `agent:provider`、`qtcloud-pay` / `pay:provider`）；领域云本地验签后按 scope 分支，服务主体按调用方声明的目标租户处理；静态共享令牌仅作过渡
-- Studio 开发者设计重写为「统一桌面工作平台」定位：采用平台原生功能、集成子系统功能、独立应用入口三层承载模型；明确界面承载权可委托、领域所有权不转移；采用 Flutter 编译期 Feature Package 模块组合（Studio Shell + `studio_core` + `studio_apps` + 子系统模块）与 App / Feature Module 双注册（`app_id` 关联）；应用为唯一跨单元概念，允许有集成模块的 App 拥有展开的一级导航；补齐权限四层判断、组织上下文、集成准入标准与三步路线；Studio 页面参考与 Studio ROADMAP 增补 `0.2.0` 入口收敛、`0.3.0` 模块集成机制、`0.4.0` 身份云用户名单试点
+- Studio 开发者设计重写为「统一桌面工作平台」定位：采用平台原生功能、集成子系统功能、独立应用入口三层承载模型；明确界面承载权可委托、领域所有权不转移；采用 Flutter 编译期 Feature Package 模块组合（Studio Shell + `studio_core` + `studio_apps` + 子系统模块）与 App / Feature Module 双注册（`app_id` 关联），子系统拥有模块源代码、Studio 拥有组合与发布权；补充模块生命周期（静态路由与导航、`initialize` / `dispose`、初始化失败不影响 Studio）、Module API 版本与兼容性契约、统一 API Client 只统一基础设施的边界、权限四层判断的执行位置（Provider App 目录 / 组织可见性 / Studio 构建清单 / 子系统权限服务）、集成准入标准与七条反例测试；应用为唯一跨单元概念，允许有集成模块的 App 拥有展开的一级导航；Studio 页面参考与 Studio ROADMAP 增补 `0.2.0` 入口收敛、`0.3.0` 模块集成机制、`0.4.0` 身份云用户名单试点
 
 ### Changed
 
