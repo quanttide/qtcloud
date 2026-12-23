@@ -37,6 +37,7 @@ qtcloud studio（`src/studio/`，Flutter Web）。当前版本 `0.1.0`：以 Org
 
 - 本机可用必须来自正式安装渠道发布的包，不以本地 `flutter build` 目录替代交付；
 - 第一阶段渠道为公开 GitHub Releases 资产（公开仓库，其他机器可复用）；签名 APT 仓库在后续版本落地，不提前声明；
+- 包名与命令统一使用 `qtcloud-studio`；`qtcloud` 保留给 CLI 与未来平台整合包，不用作 Studio 的包名或命令名；
 - 不重打 `studio/v0.1.0`；不手动触发 Actions、不创建临时 tag；workflow 先入 `main` 再打正式 tag；正式版由人类确认；
 - 生产 API 与身份云基址在构建时注入，禁止把 `127.0.0.1` 默认值带入正式包；
 - 包内版本、`pubspec.yaml`、CHANGELOG、tag 一致；预发布版本按 Debian 版本排序映射；

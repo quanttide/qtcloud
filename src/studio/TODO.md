@@ -19,7 +19,8 @@
 
 ## 前置确认（打 alpha.1 tag 之前）
 
-- [ ] 人类确认：包名 `qtcloud-studio`、应用显示名（如“量潮云 Studio”）、第一阶段渠道（GitHub Releases `.deb` + `SHA256SUMS`，不混入 OSS/CDN Web 桶）、架构 `amd64`、支持范围（Debian/Ubuntu + GTK3）与字体策略。
+- [x] 已确认包名 `qtcloud-studio`：`qtcloud` 保留给 CLI（`src/cli` 的 `qtcloud` 命令）与未来平台整合包；安装目录 `/opt/qtcloud-studio/`、命令 `/usr/bin/qtcloud-studio`、桌面入口 `qtcloud-studio.desktop`。
+- [ ] 人类确认：应用显示名（如“量潮云 Studio”）、第一阶段渠道（GitHub Releases `.deb` + `SHA256SUMS`，不混入 OSS/CDN Web 桶）、架构 `amd64`、支持范围（Debian/Ubuntu + GTK3）与字体策略。
 - [ ] 人类确认版本序列与首发号：`studio/v0.1.1-alpha.1` → `-beta.1` → `-rc.1` → `studio/v0.1.1`。
 - [ ] 确认预发布 tag 的副影响：`deploy-studio.yml`（`studio/**` 触发）会把预发布代码部署到 `studio.cloud.quanttide.com`，`build-studio-ios.yml` 也会构建 iOS；如不希望预发布影响生产 Web，先与人类确认并在 `deploy-studio.yml` 增加非正式 tag 跳过条件，改动先合入 `main`。
 - [ ] 处理或确认 `qtcloud-devops release audit --scope studio` 既有不一致：`studio/v0.1.0` 的 Release body 与 CHANGELOG 不同步、`studio/v0.1.0-alpha.2` 无同名 Release。

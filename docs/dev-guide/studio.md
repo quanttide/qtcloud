@@ -238,6 +238,7 @@ Studio 采用编译时组合，Shell 与子系统模块分别演进，从第一�
 `0.1.1` 把 Linux 桌面版从本地构建产物升级为通过正式安装渠道交付的包，先在本机走通，后续机器复用同一渠道；不改变 `0.2.0`—`0.4.0` 的入口与模块范围。
 
 - **第一阶段渠道**：GitHub Releases 发布 `qtcloud-studio_<version>_amd64.deb` 与 `SHA256SUMS`（公开仓库可下载，其他机器可复用）；安装方式为 `sudo apt install ./qtcloud-studio_<version>_amd64.deb`；不把 `.deb` 混入 Web 静态站桶 `qtcloud-studio`。
+- **命名与命令**：Debian 包名、安装目录、桌面入口与命令统一使用 `qtcloud-studio`（应用内部二进制仍为 `qtcloud_studio`，由 `/usr/bin/qtcloud-studio` wrapper 或 desktop `Exec` 指向 `/opt/qtcloud-studio/qtcloud_studio`）；`qtcloud` 保留给 CLI（`src/cli` 的 `qtcloud` 命令）与未来平台整合包，不用作 Studio 的包名或命令名。
 - **第二阶段（后续版本，不在 0.1.1）**：签名 APT 仓库（GPG 密钥、`InRelease`/`Packages` 与自动升级）；Flathub、Snap、AppImage、rpm 与 arm64 不在本阶段。
 - **包内容与桌面整合**：bundle 安装到 `/opt/qtcloud-studio/`；`.desktop` 的 `Exec` 需正确解析 `$ORIGIN/lib`（使用 wrapper 或直接指向 bundle 内二进制）；应用显示名与窗口标题使用产品名，`StartupWMClass` 与 `APPLICATION_ID` 对齐；提供图标（复用 `web/icons` 并补足包内尺寸）、`/usr/share/doc/qtcloud-studio/copyright`（Apache-2.0）与完整包元数据（包名、版本、架构 `amd64`、维护者、描述、许可、依赖）。
 - **依赖与字体**：`Depends` 由 `ldd`/`dpkg-shlibdeps` 确定（GTK3 及运行库）；中文字体通过 `Recommends: fonts-noto-cjk` 或内嵌字体保证；支持范围写明 Debian/Ubuntu amd64 与 GTK3。
