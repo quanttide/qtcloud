@@ -3,6 +3,8 @@
 qtcloud studio（`src/studio/`，Flutter Web）。当前版本 `0.1.0`：以 Organization（组织）为第一层单位，组织下设置项目看板与产品看板；数据全部接入 Provider 云 API，登录态接入身份云账号密码登录。
 页面描述以 [Studio 接口参考](../../docs/api-references/studio.md) 为准，开发者设计以 [Studio 开发者设计](../../docs/dev-guide/studio.md) 为准。
 
+本 ROADMAP 是 `0.2.0`—`0.4.0` 的实施基线，已冻结；范围变更需先更新对应版本段落并重新评审。
+
 后续按三步推进：`0.2.0` 入口收敛（P0）、`0.3.0` 模块集成机制（P1）、`0.4.0` 首个功能试点（P2），见下方。
 
 ## 0.2.0：入口收敛（规划中）
