@@ -4,7 +4,7 @@ import 'session_store.dart';
 
 const _tokenKey = 'qtcloud_studio_token';
 
-SessionStore createSessionStore() => _WebSessionStore();
+Future<SessionStore> loadSessionStore() async => _WebSessionStore();
 
 class _WebSessionStore implements SessionStore {
   @override

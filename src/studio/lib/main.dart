@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import 'app/app.dart';
+import 'app/auth_controller.dart';
+import 'data/session_store.dart';
 
-void main() {
-  runApp(const QtCloudApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final sessionStore = await loadSessionStore();
+  runApp(QtCloudApp(authController: AuthController(store: sessionStore)));
 }

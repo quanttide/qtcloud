@@ -5,7 +5,7 @@ import '../data/session_store.dart';
 /// 工作台登录态：持有访问令牌并在失效时通知界面回到登录页。
 class AuthController extends ChangeNotifier {
   AuthController({SessionStore? store})
-    : _store = store ?? createSessionStore() {
+    : _store = store ?? MemorySessionStore() {
     final stored = _store.readToken();
     if (stored != null && stored.isNotEmpty) {
       _token = stored;
