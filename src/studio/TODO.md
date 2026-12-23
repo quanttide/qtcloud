@@ -130,24 +130,24 @@
 目标：功能与打包形态冻结，只修阻断问题；在干净环境完成全量验收并收口文档与发布一致性。
 
 - [x] 范围冻结：只修复阻断问题，不加入新功能，不提前实现 `0.2.0` 入口收敛，不动 `0.2.0`—`0.4.0` 基线与现有业务行为（0.1.1 仅改 Linux 安装渠道与桌面整合；生产 Provider 0.2.0 接口不兼容按人类决定列入已知限制，不处理）。
-- [ ] 干净环境验证（新容器或另一台机器/新用户，至少覆盖最低支持版本的 Debian/Ubuntu）：从公开 Release URL 下载 `.deb` 与 `SHA256SUMS`，校验后 `sudo apt install ./qtcloud-studio_0.1.1.rc1_amd64.deb`，依赖自动解析，启动到登录页；完整业务验收因生产 Provider 0.2.0 与 Studio 0.1.x 不兼容（已知限制）无法完成；无中文字体场景已记录（推荐安装 `fonts-noto-cjk`，`--no-install-recommends` 下显示方块）。
-- [ ] 包审计：`dpkg-deb -I`/`dpkg-deb -c`；权限、路径、图标、desktop、copyright、license；确认存储路径与用户数据边界；包内无 `127.0.0.1`；Debian 版本排序确认为 alpha < beta < rc < 正式。
-- [ ] 升级/重装：beta → rc 升级；卸载后重装；确认用户数据与登录令牌兼容。
-- [ ] 校验和范围：`SHA256SUMS` 仅覆盖发布制品；`sha256sum -c` 通过；文档已说明其只校验完整性，不提供发布者身份验证。
-- [ ] 发布一致性：`qtcloud-devops release audit --scope studio` 无新增红项（历史遗留项已由人类确认）；`qtcloud-devops status` 检查；CHANGELOG 覆盖 0.1.1 全部变更；文档与实现对得上。
+- [x] 干净环境验证（2026-12-23，以正式版 Release 资产补充完成；rc.1 资产下载网络阻塞未完成）：在 Ubuntu 22.04、Ubuntu 24.04、Debian 12 容器（apt 源临时改用 `mirrors.aliyun.com`）安装正式版 Release 资产 `qtcloud-studio_0.1.1_amd64.deb`：`apt-get install --no-install-recommends` 成功、`dpkg -l` 为 `0.1.1`、`LD_BIND_NOW=1` 符号加载通过（无显示环境仅报 cannot open display）；启动到登录页的桌面验证见正式版条目；完整业务验收因生产 Provider 0.2.0 与 Studio 0.1.x 不兼容（已知限制）无法完成；无中文字体场景已记录（推荐安装 `fonts-noto-cjk`，`--no-install-recommends` 下显示方块）。
+- [x] 包审计（2026-12-23，以正式版 Release 资产完成）：`dpkg-deb -e` 仅 `control`（无维护脚本）；`dpkg-deb -c` 58 项全部 root/root、目录 755、普通文件 644、仅 `qtcloud_studio` 与 `/usr/bin/qtcloud-studio` 为 755，无 setuid/setgid；路径/图标/desktop/copyright 检查通过；`libapp.so` 仅含生产基址、无 `127.0.0.1`；版本排序 `0.1.1~alpha2 < 0.1.1~beta1 < 0.1.1~rc1 < 0.1.1` 通过。
+- [x] 升级/重装（2026-12-23）：本机 `0.1.1~beta1` → `0.1.1` 升级成功（rc.1 安装因资产下载阻塞跳过）；用户数据目录 `0700`、`shared_preferences.json` `0600` 与 `flutter.qtcloud_studio_token` 键保持；`sudo apt remove qtcloud-studio` 清理 `/opt/qtcloud-studio/`、`/usr/bin/qtcloud-studio`、desktop、7 个图标与 doc，用户数据保留；从 Release 资产干净重装成功。
+- [x] 校验和范围（2026-12-23）：正式版 Release 下载 `qtcloud-studio_0.1.1_amd64.deb` 与 `SHA256SUMS`，`sha256sum -c` 通过（`e8b3f20fc5a04ddb731cf84c06e2f78b0168a2797fe58f4ddaed42c048dcb4f6`）；文档已说明仅完整性校验，不提供发布者身份验证。
+- [x] 发布一致性（2026-12-23）：`qtcloud-devops release audit --scope studio` 4/5（仅历史遗留 `studio/v0.1.0` body 红项 + `v0.1.0-alpha.2` 无 Release 警告）；`qtcloud-devops status` 正常；CHANGELOG 覆盖 0.1.1 全部变更（alpha.1、alpha.2、beta.1、rc.1、0.1.1）；文档与实现一致。
 - [x] 人类确认（2026-12-23 对话“yes”）后发布 `studio/v0.1.1-rc.1`（命令 `-v studio/v0.1.1-rc.1`）；CI success（run 51326873545）、`Deploy Studio` success；Release 为 Pre-release、body 与 `CHANGELOG [0.1.1-rc.1]` 一致；资产 `qtcloud-studio_0.1.1.rc1_amd64.deb` 与 `SHA256SUMS` 已挂 Release（`SHA256SUMS` 已下载：`a1068974d248d9c320f73d1dd2c57b9d35b0fe7f860d984b23e5aea79a08a2af`）；因 GitHub Release 资产下载网络持续超时（deb 仅下载到 6762305/8431314 字节），rc.1 的 beta→rc 升级、卸载重装、干净容器安装与包审计未能基于 Release 资产完成；人类决定直接发正式版，验收缺口记入本文件；已知限制：无 APT 仓库、无自动更新、仅 amd64、未签名仅校验和、令牌明文存储、生产 Provider 0.2.0 接口不兼容导致组织内业务页面不可用（Web/Linux 相同）、缺少中文字体时显示方块。
-- [ ] 如发现阻断问题：用 `rc.2` 继续，不重打 `rc.1`；所有阻断清零后整理正式发布确认清单。
+- [x] 无阻断问题需要 `rc.2`；生产 Provider 0.2.0 接口不兼容按人类决定列入已知限制、不计入阻断。
 
 ## studio/v0.1.1：正式版
 
 目标：发布 `studio/v0.1.1` 正式版，本机从正式安装渠道安装并完成验收，后续机器复用同一 Release 链接。
 
 - [x] 人类确认转正式（2026-12-23 对话“发正式版”）；确认最终版本号 `0.1.1`、发布说明与已知限制（写入 `CHANGELOG [0.1.1]`）。
-- [ ] 通过 `qtcloud-devops release publish -v studio/v0.1.1` 发布（人类确认是前置条件；如需非交互加 `-y`，其语义仅为跳过确认）：`pubspec.yaml` 为 `0.1.1`、`src/studio/CHANGELOG.md` 汇总 0.1.1 变更、tag `studio/v0.1.1`、GitHub Release 非 Pre-release 且 body 与 CHANGELOG 一致。
-- [ ] CI success；`.deb`（Debian 版本 `0.1.1`）与 `SHA256SUMS` 已挂 Release；公开 URL 可访问；`sha256sum -c` 通过；确认 Release 非 Pre-release。
-- [ ] 本机从正式 Release 资产安装或从 rc 升级；再做一次干净安装复测；`sudo apt remove qtcloud-studio` 清理程序文件与系统桌面入口、用户数据目录保留行为检查。
-- [ ] 正式包重复完整业务验收：桌面图标与菜单、窗口标题、登录、组织切换、项目/分类/资源/Markdown/乐观锁、产品看板、设置、退出、401、外链、中文字体、重启令牌保持。
-- [ ] 文档收口：ROADMAP 标注 `0.1.1` 完成与当前版本；`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md` 第 4.5 节更新为已实现并写清支持范围、安装/升级/卸载、用户数据、校验和与安全边界；`docs/CHANGELOG.md` 如有文档改动则登记；本文件勾选并标注完成日期与 commit。
-- [ ] 发布后审计：`qtcloud-devops release audit --scope studio` 无新增红项；tag、GitHub Release、CHANGELOG、制品与文档一致；记录证据（Release URL、sha256、安装输出、验收人）。
-- [ ] 发布说明写明未包含项与后续计划（签名 APT 仓库与自动升级、其他发行格式、arm64、系统安全存储）；不重写已发布 tag/Release；缺陷通过后续版本处理。
-- [ ] 收尾文档提交并推送。
+- [x] 人类确认（2026-12-23 对话“发正式版”）后执行 `qtcloud-devops release publish -v studio/v0.1.1 -y` 成功：`pubspec.yaml` 为 `0.1.1`、`src/studio/CHANGELOG.md` 含 `[0.1.1]`（含 Known limitations）、tag `studio/v0.1.1`（commit `c07a429`）、GitHub Release 非 Pre-release 且 body 与 `CHANGELOG [0.1.1]` 一致（https://github.com/quanttide/qtcloud/releases/tag/studio/v0.1.1）。
+- [x] CI success（2026-12-23）：`Build Studio Linux`（run 51331858123）、`Deploy Studio`、`Build Studio iOS` 均 success；Release 资产 `qtcloud-studio_0.1.1_amd64.deb`（8431142 字节）与 `SHA256SUMS`；公开 URL 下载成功，`sha256sum -c` 通过（`e8b3f20fc5a04ddb731cf84c06e2f78b0168a2797fe58f4ddaed42c048dcb4f6`），`dpkg-deb -f` 为 `Version: 0.1.1`；Release 非 Pre-release。
+- [x] 本机验收（2026-12-23）：从正式 Release 资产升级 `0.1.1~beta1` → `0.1.1` 成功；启动为普通用户 `iguo`，窗口标题“量潮云 Studio”，登录页正常（截图确认）；用户数据目录 `0700`、`shared_preferences.json` `0600` 且登录令牌键保留；`sudo apt remove qtcloud-studio` 清理程序/桌面入口/7 尺寸图标/文档并保留用户数据；从 Release 资产干净重装成功；Ubuntu 22.04/24.04、Debian 12 容器干净安装 + `LD_BIND_NOW` 加载通过。
+- [x] 正式包验收（2026-12-23）：桌面图标（7 尺寸）、desktop 入口（`gtk-launch`）、窗口标题、登录页、中文渲染（正常字体）、401 提示与令牌清除、缺字体 tofu 场景已验证；**组织内完整业务流程、退出登录清除、重启令牌保持与系统浏览器外链实测因生产 Provider 0.2.0 接口不兼容按人类决定不处理，列入 Known limitations（Web/Linux 相同）**。
+- [x] 文档收口（2026-12-23，commit `c07a429`）：ROADMAP 标注 `0.1.1` 已完成与当前版本 `0.1.1`；`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md` 4.5 已更新为已实现并写清支持范围/安装/升级/卸载/用户数据/校验和/安全边界/已知限制；`docs/CHANGELOG.md` 已登记；本文件已勾选并标注日期（最终 TODO 提交见收尾提交）。
+- [x] 发布后审计（2026-12-23）：`qtcloud-devops release audit --scope studio` 4/5（仅历史遗留 `studio/v0.1.0` body 红项与 `v0.1.0-alpha.2` 无 Release 警告）；tag、GitHub Release、CHANGELOG、制品与文档一致；证据：Release URL 见上、sha256 `e8b3f20f...`、本机安装/卸载/重装输出、验收人 `iguo`。
+- [x] 发布说明含未包含项与已知限制（`CHANGELOG [0.1.1]` → Known limitations：生产 Provider 0.2.0 接口不兼容、缺中文字体方块、无签名 APT 仓库/自动更新、其他发行格式与 arm64、明文令牌存储）；未重写已发布 tag/Release。
+- [x] 收尾文档提交并推送（见收尾提交）。
