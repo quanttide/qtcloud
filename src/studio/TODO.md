@@ -101,11 +101,11 @@
 - [x] 测试：`test_version_mapping.sh` 覆盖 alpha/beta/rc/正式资产名映射，并断言不含 `~`。
 - [x] workflow：`Inspect package` 拦截含 `~` 的 `.deb` 文件名，避免再次上传不一致资产。
 - [x] 文档：开发者设计 4.5、ROADMAP 与 TODO 补资产名映射与 `release publish` 不自动改 `pubspec.yaml` 的约束。
-- [ ] 手动升 `src/studio/pubspec.yaml` 至 `0.1.1-alpha.2`、补 `src/studio/CHANGELOG.md` 段落，提交推送 `main`；本地复跑 `test_version_mapping.sh`、打包自检（资产名与 `SHA256SUMS` 一致）。
-- [ ] 人类确认后执行 `qtcloud-devops release publish -v studio/v0.1.1-alpha.2 -y`；盯 `build-studio-linux.yml` success。
-- [ ] 从 GitHub Release 下载 `.deb` 与 `SHA256SUMS`：`sha256sum -c SHA256SUMS` 通过；`dpkg-deb -f` 的 `Version` 为 `0.1.1~alpha2`；确认预发布标记、Release body 与 CHANGELOG 一致。
-- [ ] 本机从 Release 资产安装：`sudo apt install ./qtcloud-studio_0.1.1.alpha2_amd64.deb`；确认桌面入口可启动、窗口标题为“量潮云 Studio”、能到登录页；`dpkg -L qtcloud-studio` 检查文件布局；记录问题。
-- [ ] 确认安装包不依赖本地构建路径；记录证据并勾选 alpha 验收，整理阻塞项进入 beta。
+- [x] 手动升 `src/studio/pubspec.yaml` 至 `0.1.1-alpha.2`、补 `src/studio/CHANGELOG.md` 段落，提交推送 `main`（commit `a8366c8`）；本地复跑 `test_version_mapping.sh`、`flutter analyze`、`flutter test`、打包自检（生成 `qtcloud-studio_0.1.1.alpha2_amd64.deb`，`sha256sum -c` OK，`Version: 0.1.1~alpha2`）。
+- [x] 人类确认（2026-12-23，对话“继续”）后执行 `qtcloud-devops release publish -v studio/v0.1.1-alpha.2 -y`；`build-studio-linux.yml` success（run 51308301279）；`Deploy Studio` success；`Build Studio iOS` 仍在 macOS runner 排队（不阻塞 alpha 最小闭环）。
+- [x] 从 GitHub Release 下载（`studio/v0.1.1-alpha.2`，Pre-release）：`qtcloud-studio_0.1.1.alpha2_amd64.deb`、`SHA256SUMS`；`sha256sum -c SHA256SUMS` 通过（`22a924ccac45641b38f2b251bcf50a13957c9a898ced79c403c6e3e9c83d0101`）；`dpkg-deb -f`：`Package: qtcloud-studio`、`Version: 0.1.1~alpha2`、`Architecture: amd64`；Release body 与 CHANGELOG `[0.1.1-alpha.2]` 一致。
+- [x] 本机从 Release 资产安装（2026-12-23）：`sudo apt-get install -y ./qtcloud-studio_0.1.1.alpha2_amd64.deb` 成功（仅新增 qtcloud-studio，中文字体已在本机）；`dpkg -l qtcloud-studio` 为 `0.1.1~alpha2`；`desktop-file-validate` 通过；`dpkg -L` 布局符合 `/opt/qtcloud-studio/`、`/usr/bin/qtcloud-studio`、`/usr/share/applications/qtcloud-studio.desktop`、图标与 copyright；`/usr/bin/qtcloud-studio` 与 `gtk-launch qtcloud-studio`（经 .desktop `Exec`）均可启动；窗口标题为“量潮云 Studio”、WM class 为 `com.quanttide.qtcloud_studio`，窗口截图可见登录页（账号/密码/登录）与中文渲染。注：无 GL 的 Xvfb 下进程存活但窗口不显示（first-frame 未触发）；真实验收在 Wayland 会话启动（默认 Wayland 进程存活），窗口/标题/登录页以 `GDK_BACKEND=x11`（XWayland）核对。
+- [x] 确认安装包不依赖本地构建路径（资产全部来自 Release 下载）：记录证据：Release `https://github.com/quanttide/qtcloud/releases/tag/studio/v0.1.1-alpha.2`、sha256 `22a924cc...`、CI run 51308301279；`release audit --scope studio` 4/5（仅历史项 `studio/v0.1.0` body 红，已由人类确认；`v0.1.0-alpha.2` 无 Release 警告）。alpha 阻塞项：无；新发现进入 beta：`~/.local/share/com.quanttide.qtcloud_studio` 目录权限实测 `0775`（umask 002）需收紧为 `0700` 并实测 `shared_preferences.json` 权限。
 
 ## v0.1.1-beta.1：安装包可用与桌面整合
 
@@ -114,7 +114,7 @@
 - [ ] 桌面整合完善：图标补常用尺寸（48/64/128/256 等）；desktop 文件字段完整（`Name`、`Exec`、`Icon`、`Categories`、`StartupWMClass` 等）；`desktop-file-validate` 通过；安装/卸载后菜单与图标行为正确。
 - [ ] 运行库依赖收口：用 `dpkg-shlibdeps` 分析依赖并覆盖 GTK3 与运行库；在最低支持版本的 Debian/Ubuntu 上验证 `sudo apt install ./*.deb` 能自动解析依赖（`ldd` 只说明当前环境，不作为全部支持发行版的结论）；确认 Ubuntu t64 等包名差异不影响目标版本。
 - [ ] 字体策略收口：默认安装通过 `Recommends: fonts-noto-cjk` 提供中文字体（注意 `--no-install-recommends` 时 `Recommends` 不保证安装）；若要求无推荐依赖环境也保证中文显示，必须内嵌字体或采用其他可靠方案。记录最终选择，并分别测试正常安装与缺少中文字体场景。
-- [ ] Linux 令牌存储实测：确认实际文件路径为 `$XDG_DATA_HOME/com.quanttide.qtcloud_studio/shared_preferences.json`（默认 `~/.local/share/com.quanttide.qtcloud_studio/shared_preferences.json`）；检查存储目录权限为用户私有（如 `0700`）且 `shared_preferences.json` 文件权限不允许其他用户读取（如 `0600`），目录与文件权限分别检查；检查明文 JSON 存储、跨进程重启保持与退出登录清除；确认应用不会以 root 身份运行；文档说明本地令牌明文存储的安全限制，以及设备账户被其他用户访问时的风险（如需限制权限或后续接系统密钥环，另列后续评估）。
+- [ ] Linux 令牌存储实测：确认实际文件路径为 `$XDG_DATA_HOME/com.quanttide.qtcloud_studio/shared_preferences.json`（默认 `~/.local/share/com.quanttide.qtcloud_studio/shared_preferences.json`）；检查存储目录权限为用户私有（如 `0700`）且 `shared_preferences.json` 文件权限不允许其他用户读取（如 `0600`），目录与文件权限分别检查；检查明文 JSON 存储、跨进程重启保持与退出登录清除；确认应用不会以 root 身份运行；文档说明本地令牌明文存储的安全限制，以及设备账户被其他用户访问时的风险（如需限制权限或后续接系统密钥环，另列后续评估）。**alpha.2 实测（2026-12-23）**：首次启动后目录 `~/.local/share/com.quanttide.qtcloud_studio` 已创建，权限为 `0775`（受 umask 002 影响），尚未生成 `shared_preferences.json`（未登录）；beta 需把目录权限收紧为 `0700` 并验证文件为 `0600`。
 - [ ] 生产连接验证：安装版登录走生产身份云、业务请求走生产 Provider；确认包内容与运行时不残留 `127.0.0.1` 配置。
 - [ ] 安装/升级/卸载边界：
   - 程序与系统文件：`/opt/qtcloud-studio/`、`/usr/share/applications/qtcloud-studio.desktop`、`/usr/share/icons/hicolor/` 下图标、`/usr/share/doc/qtcloud-studio/`；
