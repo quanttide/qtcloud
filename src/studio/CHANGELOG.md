@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## [0.1.1-alpha.2] - 2026-12-23
+
+### Fixed
+
+- 修复从 GitHub Release 下载后 `sha256sum -c` 失败：GitHub Release 资产名不允许 `~`（上传时被替换为 `.`），制品文件名改为 GitHub 安全形式（如 `qtcloud-studio_0.1.1.alpha2_amd64.deb`），`control` 的 `Version` 仍保留 `0.1.1~alpha2` 的 Debian 排序语义；`SHA256SUMS` 与实际资产名一致；打包脚本、版本映射测试与 workflow 包检查同步更新
+
 ## [0.1.1-alpha.1] - 2026-12-23
 
 ### Added

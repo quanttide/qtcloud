@@ -11,7 +11,8 @@
 
 版本序列（顺序推进；每个版本都是真实发布 tag，由 `qtcloud-devops release publish` 创建）：
 
-- `studio/v0.1.1-alpha.1`：打通正式渠道的最小闭环
+- `studio/v0.1.1-alpha.1`：打通正式渠道的最小闭环（已发布；资产名与 `SHA256SUMS` 不一致，验收转入 alpha.2）
+- `studio/v0.1.1-alpha.2`：修复制品资产名与 `SHA256SUMS` 一致性，完成 alpha 最小闭环验收
 - `studio/v0.1.1-beta.1`：安装包可用与桌面整合
 - `studio/v0.1.1-rc.1`：冻结与干净环境验收
 - `studio/v0.1.1`：正式版（人类确认后发布）
@@ -31,7 +32,7 @@
 
 - [x] `qtcloud-devops release publish` 的 `-v` 在 monorepo 中必须为 `scope/vX.Y.Z[-prerelease]`：`-v studio/v0.1.1-alpha.1 --dry-run` 通过；`-v 0.1.1-alpha.1` 报“版本号格式错误”。所有发布命令统一写 `studio/v...`。
 - [x] `--yes/-y` 的 help 语义是“跳过用户确认”，只是执行参数，不是人类授权。
-- [x] 历史 studio 预发布：`studio/v0.1.0-alpha.3`、`studio/v0.1.0-beta.1` 的 GitHub Release 已标记 `Pre-release`；发布提交包含 `src/studio/pubspec.yaml` 与 `src/studio/CHANGELOG.md` 更新（历史证明 dart scope 会更新 pubspec 与 scope CHANGELOG）。`--dry-run` 文案“将更新 Cargo.toml/pyproject.toml 版本号”为通用文案，实际发布提交以 git diff 核对。
+- [x] 历史 studio 预发布：`studio/v0.1.0-alpha.3`、`studio/v0.1.0-beta.1` 的 GitHub Release 已标记 `Pre-release`；历史发布提交包含 `src/studio/pubspec.yaml` 与 `src/studio/CHANGELOG.md` 更新。**修正（2026-12-23 实测）**：当前 `qtcloud-devops 0.12.0-alpha.4` 的 `release publish` 不会自动改 `pubspec.yaml`（仅改 `Cargo.toml`/`pyproject.toml`），且会校验工作区版本与目标一致；dart scope 发布前须手动升 `pubspec.yaml` 并提交。`--dry-run` 文案“将更新 Cargo.toml/pyproject.toml 版本号”为通用文案。
 - [x] 现有 Actions 触发：`deploy-studio.yml`、`build-studio-ios.yml` 均为 `on.push.tags: ['studio/**']`，无 `branches`/`paths` 过滤；预发布 tag 也会触发生产 Web 部署与 iOS 构建。
 - [x] 历史发布不一致：`studio/v0.1.0` 的 GitHub Release body 与 CHANGELOG 不同步；`studio/v0.1.0-alpha.2` 无同名 Release。
 - [x] 已确认包名 `qtcloud-studio`：`qtcloud` 保留给 CLI（`src/cli` 的 `qtcloud` 命令）与未来平台整合包；安装目录 `/opt/qtcloud-studio/`、命令 `/usr/bin/qtcloud-studio`、桌面入口 `qtcloud-studio.desktop`。
@@ -39,7 +40,7 @@
 
 ### 待确认 / 执行
 
-- [ ] alpha.1 前（本实现合入 `main` 后）再次执行并逐项核对 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 --dry-run`：版本文件更新（确认实际修改 `src/studio/pubspec.yaml`）、CHANGELOG 分段、tag 前缀、Release body 生成；确认无误前不实际执行。
+- [x] alpha.1 前再次执行并逐项核对 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 --dry-run`（2026-12-23）：dry-run 只展示计划（不校验 `pubspec.yaml`）；实际执行时因“pubspec.yaml: 版本 0.1.0 与目标 0.1.1-alpha.1 不一致”中止；手动升 `pubspec.yaml` 后发布成功。
 - [x] 已确认接受现有预发布部署行为：`0.1.1-alpha.1/beta/rc` 同样触发 `deploy-studio.yml` 生产 Web 部署与 `build-studio-ios.yml`；`0.1.1` 不修改现有两条 workflow 触发条件。
 - [x] 已由人类确认：历史审计不一致作为既有遗留记录处理，不改写 `studio/v0.1.0` Release body；`studio/v0.1.0-alpha.2` 无同名 Release 保持警告。
 - [x] 已确认：应用显示名“量潮云 Studio”；第一阶段渠道 GitHub Releases `.deb` + `SHA256SUMS`（不混入 OSS/CDN Web 桶）；架构 `amd64`；支持范围 Debian/Ubuntu + GTK3；字体默认通过 `Recommends: fonts-noto-cjk`，是否内嵌字体由 beta 实测决定。
@@ -49,15 +50,16 @@
 
 ## Debian 版本映射与排序规则
 
-| SemVer | Debian 版本 |
-|:-------|:------------|
-| `0.1.1-alpha.1` | `0.1.1~alpha1` |
-| `0.1.1-alpha.2` | `0.1.1~alpha2` |
-| `0.1.1-beta.1` | `0.1.1~beta1` |
-| `0.1.1-rc.1` | `0.1.1~rc1` |
-| `0.1.1` | `0.1.1` |
+| SemVer | Debian `Version` | 制品/资产文件名 |
+|:-------|:-----------------|:-----------------|
+| `0.1.1-alpha.1` | `0.1.1~alpha1` | `qtcloud-studio_0.1.1.alpha1_amd64.deb` |
+| `0.1.1-alpha.2` | `0.1.1~alpha2` | `qtcloud-studio_0.1.1.alpha2_amd64.deb` |
+| `0.1.1-beta.1` | `0.1.1~beta1` | `qtcloud-studio_0.1.1.beta1_amd64.deb` |
+| `0.1.1-rc.1` | `0.1.1~rc1` | `qtcloud-studio_0.1.1.rc1_amd64.deb` |
+| `0.1.1` | `0.1.1` | `qtcloud-studio_0.1.1_amd64.deb` |
 
 - `~` 的排序语义保证预发布低于正式版；同阶段序号递增（`alpha.2` > `alpha.1`）。
+- GitHub Release 资产名不允许 `~`（上传时会被替换为 `.`），所以制品文件名主动把 `~` 换成 `.`（打包脚本 `--map-asset-version`），`control` 的 `Version` 仍保留 `~`；`SHA256SUMS` 中的文件名与实际资产名一致，下载后 `sha256sum -c` 才可通过。
 - 打包脚本内置映射，并用脚本测试与 `dpkg --compare-versions` 覆盖完整序列：`0.1.1~alpha1 < 0.1.1~alpha2 < 0.1.1~beta1 < 0.1.1~rc1 < 0.1.1`，以及 `beta.1 < beta.2`、`rc.1 < rc.2`；不能只测试 alpha.1。
 
 ## 通用发布门禁（每个 alpha / beta / rc / 正式 tag 都执行）
@@ -65,8 +67,8 @@
 - [ ] 工作区干净，改动已提交并推送到 `main`；tag 指向的提交包含所需 workflow、打包脚本与桌面元数据。
 - [ ] `cd src/studio && flutter analyze && flutter test`
 - [ ] `flutter build linux --release`，注入生产 `QTCLOUD_API_BASE` 与 `QTCLOUD_AUTH_BASE`，不使用 `127.0.0.1` 默认值。
-- [ ] 打包脚本生成 `.deb` 与 `SHA256SUMS`（仅覆盖发布制品，如 `qtcloud-studio_<Debian版本>_amd64.deb`）；`dpkg-deb -I`/`dpkg-deb -c` 检查元数据与布局；`sha256sum -c` 自检。
-- [ ] 人类确认发布（记录确认人、时间与方式）；确认后执行 `qtcloud-devops release publish -v studio/<version> -y` 完成版本号、CHANGELOG、提交、tag、push 与 GitHub Release；`-y` 仅跳过交互确认，不替代人类确认。
+- [x] 打包脚本生成 `.deb` 与 `SHA256SUMS`（仅覆盖发布制品，如 `qtcloud-studio_<Debian版本>_amd64.deb`，资产名 `~`→`.`）；`dpkg-deb -I`/`dpkg-deb -c` 检查元数据与布局；`sha256sum -c` 自检。
+- [ ] 人类确认发布（记录确认人、时间与方式）；确认后执行 `qtcloud-devops release publish -v studio/<version> -y` 完成版本号、CHANGELOG、提交、tag、push 与 GitHub Release；`-y` 仅跳过交互确认，不替代人类确认。发布前先手动升 `pubspec.yaml` 版本并提交（工具不会改 pubspec，且会校验工作区版本与目标一致）。
 - [ ] Actions `build-studio-linux.yml` 成功；GitHub Release 有 `.deb` 与 `SHA256SUMS`，预发布版本标记为 Pre-release，Release body 与 CHANGELOG 一致。
 - [ ] `qtcloud-devops release audit --scope studio` 与 `qtcloud-devops status` 检查；只允许已由人类确认的历史遗留项。
 - [ ] 记录本次制品名、下载 URL、sha256 与验收结论。
@@ -85,11 +87,25 @@
   - 仅使用 `on.push.tags: ['studio/**']`（与现有两条一致；不配置 `branches` 或 `paths` 过滤；Release 创建/上传只在 tag 触发的 job 内执行；后续如需分支检查另建独立 workflow，不与 Release 逻辑混用）。
   - `ubuntu-latest`，安装 `clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev`；Flutter 版本与 `deploy-studio.yml` 一致（当前 `3.44.8`，验证可用）；注入生产 `--dart-define`；执行 `flutter analyze`、`flutter test`、`flutter build linux --release`；打包生成 `.deb` 与 `SHA256SUMS`；`contents: write`；先 `gh release view || gh release create` 兜底再上传资产；确认预发布 Release 标记正确。
   - Release 创建与资产上传具备幂等性：Release 已存在且资产不存在时允许补传；同名资产固定为覆盖（`--clobber`）；已有 Release 的版本类型/Pre-release 标记不匹配或处于 draft 时停止并报告，不自动修改已有 Release 状态；上传失败可重试，不产生重复或残缺资产；不得把正式 Release 自动改成预发布或反之。
-- [ ] 观察 tag 推送确实触发该 workflow，且未出现“提交触发但无 Release”或“tag 推送未运行”的情况。
+- [x] 观察 tag 推送确实触发该 workflow（2026-12-23）：`studio/v0.1.1-alpha.1` 推送触发 `Build Studio Linux`（success）、`Build Studio iOS`、`Deploy Studio`（success）；未出现“提交触发但无 Release”或“tag 推送未运行”。
 - [x] 预发布 tag 的副影响已按前置确认处理（已确认接受当前行为，不修改现有 workflow 触发条件）。
-- [ ] 人类确认后执行 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 -y`；盯 `build-studio-linux.yml` 到 success；从 GitHub Release 下载资产。
-- [ ] 本机从 Release 资产安装：`sudo apt install ./qtcloud-studio_0.1.1~alpha1_amd64.deb`；确认桌面入口可启动、窗口标题正确、能到登录页；`dpkg -L qtcloud-studio` 检查文件布局；记录问题。
+- [x] 人类确认（2026-12-23，对话“同意，开始发布”）后执行 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 -y` 成功；Release 为 Pre-release、body 与 CHANGELOG 一致；`build-studio-linux.yml` success。实际发布时发现 `release publish` 不会更新 `pubspec.yaml`，已手动升版并提交后完成发布。
+- [ ] 本机从 Release 资产安装（转入 alpha.2：alpha.1 下载资产的 `SHA256SUMS` 与实际资产名不一致，`sha256sum -c` 失败；见下节）。
 - [ ] 确认安装包不依赖本地构建路径；整理 alpha 阻塞项进入 beta。
+
+## v0.1.1-alpha.2：修复制品资产名与 SHA256SUMS 一致性（最小闭环收尾）
+
+问题（2026-12-23 实测，`studio/v0.1.1-alpha.1`）：GitHub Release 资产名不允许 `~`，上传时被替换为 `.`（`qtcloud-studio_0.1.1.alpha1_amd64.deb`），而 `SHA256SUMS` 仍写 `qtcloud-studio_0.1.1~alpha1_amd64.deb`，下载后 `sha256sum -c` 失败（哈希本身一致，仅文件名不匹配）。按纪律不重打 `alpha.1`，以 `alpha.2` 交付修复。
+
+- [x] 打包脚本：`control` 的 `Version` 保留 `~` 排序（如 `0.1.1~alpha1`），制品文件名用 GitHub 安全名（`~`→`.`，`--map-asset-version`），`SHA256SUMS` 记录实际资产名（`package_linux.sh`）。
+- [x] 测试：`test_version_mapping.sh` 覆盖 alpha/beta/rc/正式资产名映射，并断言不含 `~`。
+- [x] workflow：`Inspect package` 拦截含 `~` 的 `.deb` 文件名，避免再次上传不一致资产。
+- [x] 文档：开发者设计 4.5、ROADMAP 与 TODO 补资产名映射与 `release publish` 不自动改 `pubspec.yaml` 的约束。
+- [ ] 手动升 `src/studio/pubspec.yaml` 至 `0.1.1-alpha.2`、补 `src/studio/CHANGELOG.md` 段落，提交推送 `main`；本地复跑 `test_version_mapping.sh`、打包自检（资产名与 `SHA256SUMS` 一致）。
+- [ ] 人类确认后执行 `qtcloud-devops release publish -v studio/v0.1.1-alpha.2 -y`；盯 `build-studio-linux.yml` success。
+- [ ] 从 GitHub Release 下载 `.deb` 与 `SHA256SUMS`：`sha256sum -c SHA256SUMS` 通过；`dpkg-deb -f` 的 `Version` 为 `0.1.1~alpha2`；确认预发布标记、Release body 与 CHANGELOG 一致。
+- [ ] 本机从 Release 资产安装：`sudo apt install ./qtcloud-studio_0.1.1.alpha2_amd64.deb`；确认桌面入口可启动、窗口标题为“量潮云 Studio”、能到登录页；`dpkg -L qtcloud-studio` 检查文件布局；记录问题。
+- [ ] 确认安装包不依赖本地构建路径；记录证据并勾选 alpha 验收，整理阻塞项进入 beta。
 
 ## v0.1.1-beta.1：安装包可用与桌面整合
 

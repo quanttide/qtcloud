@@ -40,11 +40,24 @@ semver_to_deb_version() {
   fi
 }
 
+# 制品文件名用版本：GitHub Release 资产名不允许 `~`（会被替换成 `.`），
+# 这里主动用 GitHub 安全的形式，保证 SHA256SUMS 与实际资产名一致。
+#   0.1.1~alpha1 → 0.1.1.alpha1
+semver_to_asset_version() {
+  local deb_version
+  deb_version="$(semver_to_deb_version "${1:-}")" || return 1
+  printf '%s\n' "$deb_version" | tr '~' '.'
+}
+
 TAG=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --map-version)
       semver_to_deb_version "${2:-}"
+      exit 0
+      ;;
+    --map-asset-version)
+      semver_to_asset_version "${2:-}"
       exit 0
       ;;
     --tag)
@@ -77,6 +90,7 @@ if [[ -n "$TAG" ]]; then
 fi
 
 DEB_VERSION="$(semver_to_deb_version "$PUBSPEC_VERSION")"
+ASSET_VERSION="$(semver_to_asset_version "$PUBSPEC_VERSION")"
 BINARY="$BUNDLE_DIR/qtcloud_studio"
 if [[ ! -x "$BINARY" ]]; then
   echo "未找到 Linux 构建产物: $BINARY（请先执行 flutter build linux --release）" >&2
@@ -156,7 +170,7 @@ EOF
 chmod 0644 "$STAGE/DEBIAN/control"
 
 mkdir -p "$OUTPUT_DIR"
-DEB_NAME="qtcloud-studio_${DEB_VERSION}_amd64.deb"
+DEB_NAME="qtcloud-studio_${ASSET_VERSION}_amd64.deb"
 DEB_PATH="$OUTPUT_DIR/$DEB_NAME"
 rm -f "$DEB_PATH" "$OUTPUT_DIR/SHA256SUMS"
 dpkg-deb --root-owner-group --build "$STAGE" "$DEB_PATH"

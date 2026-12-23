@@ -78,6 +78,12 @@ jobs:
           set -euo pipefail
           cd src/studio/build/linux/packaging
           sha256sum -c SHA256SUMS
+          # GitHub Release 资产名不允许 `~`（会被替换为 .），预先拦截避免 SHA256SUMS 对不上
+          for f in qtcloud-studio_*_amd64.deb; do
+            case "$f" in
+              *~*) echo "制品文件名不应包含 ~: $f" >&2; exit 1 ;;
+            esac
+          done
           dpkg-deb -I qtcloud-studio_*_amd64.deb
           dpkg-deb -c qtcloud-studio_*_amd64.deb | sed -n '1,40p'
 

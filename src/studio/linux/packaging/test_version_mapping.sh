@@ -10,6 +10,10 @@ map_version() {
   bash "$PACKAGE_SCRIPT" --map-version "$1"
 }
 
+map_asset_version() {
+  bash "$PACKAGE_SCRIPT" --map-asset-version "$1"
+}
+
 assert_eq() {
   local actual="$1"
   local expected="$2"
@@ -32,6 +36,17 @@ assert_eq "$(map_version 0.1.1-beta.2)" "0.1.1~beta2"
 assert_eq "$(map_version 0.1.1-rc.1)" "0.1.1~rc1"
 assert_eq "$(map_version 0.1.1-rc.2)" "0.1.1~rc2"
 assert_eq "$(map_version 0.1.1)" "0.1.1"
+
+# 制品文件名用版本：GitHub Release 资产名不允许 `~`，替换为 `.`。
+assert_eq "$(map_asset_version 0.1.1-alpha.1)" "0.1.1.alpha1"
+assert_eq "$(map_asset_version 0.1.1-alpha.2)" "0.1.1.alpha2"
+assert_eq "$(map_asset_version 0.1.1-beta.1)" "0.1.1.beta1"
+assert_eq "$(map_asset_version 0.1.1-rc.1)" "0.1.1.rc1"
+assert_eq "$(map_asset_version 0.1.1)" "0.1.1"
+if map_asset_version "0.1.1-alpha.1" | grep -q '~'; then
+  echo "制品文件名不应包含 ~: 0.1.1-alpha.1" >&2
+  exit 1
+fi
 
 if map_version "0.1.1-gamma.1" >/dev/null 2>&1; then
   echo "不支持的后缀应被拒绝: 0.1.1-gamma.1" >&2
