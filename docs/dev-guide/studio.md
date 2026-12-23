@@ -235,15 +235,17 @@ Studio 采用编译时组合，Shell 与子系统模块分别演进，从第一�
 
 ### 4.5 客户端分发与安装渠道（0.1.1）
 
-`0.1.1` 把 Linux 桌面版从本地构建产物升级为通过正式安装渠道交付的包，先在本机走通，后续机器复用同一渠道；不改变 `0.2.0`—`0.4.0` 的入口与模块范围。
+`0.1.1` 把 Linux 桌面版从本地构建产物升级为通过正式安装渠道交付的包，先在本机走通，后续机器复用同一渠道；不改变 `0.2.0`—`0.4.0` 的入口与模块范围。`0.1.1` 是现有功能的 Linux 桌面发行形态，不引入新产品功能；Web 与 Linux 桌面业务行为保持一致，仅允许修复 Linux 专属的窗口、外链、字体与令牌持久化问题。
 
 - **第一阶段渠道**：GitHub Releases 发布 `qtcloud-studio_<version>_amd64.deb` 与 `SHA256SUMS`（公开仓库可下载，其他机器可复用）；安装方式为 `sudo apt install ./qtcloud-studio_<version>_amd64.deb`；不把 `.deb` 混入 Web 静态站桶 `qtcloud-studio`。
 - **命名与命令**：Debian 包名、安装目录、桌面入口与命令统一使用 `qtcloud-studio`（应用内部二进制仍为 `qtcloud_studio`，由 `/usr/bin/qtcloud-studio` wrapper 或 desktop `Exec` 指向 `/opt/qtcloud-studio/qtcloud_studio`）；`qtcloud` 保留给 CLI（`src/cli` 的 `qtcloud` 命令）与未来平台整合包，不用作 Studio 的包名或命令名。
+- **校验和范围**：`SHA256SUMS` 只覆盖发布制品（`.deb`），用于发现文件损坏或传输变化，不替代发布者身份签名；第一阶段不做 GPG，文档如实说明。
 - **第二阶段（后续版本，不在 0.1.1）**：签名 APT 仓库（GPG 密钥、`InRelease`/`Packages` 与自动升级）；Flathub、Snap、AppImage、rpm 与 arm64 不在本阶段。
-- **包内容与桌面整合**：bundle 安装到 `/opt/qtcloud-studio/`；`.desktop` 的 `Exec` 需正确解析 `$ORIGIN/lib`（使用 wrapper 或直接指向 bundle 内二进制）；应用显示名与窗口标题使用产品名，`StartupWMClass` 与 `APPLICATION_ID` 对齐；提供图标（复用 `web/icons` 并补足包内尺寸）、`/usr/share/doc/qtcloud-studio/copyright`（Apache-2.0）与完整包元数据（包名、版本、架构 `amd64`、维护者、描述、许可、依赖）。
-- **依赖与字体**：`Depends` 由 `ldd`/`dpkg-shlibdeps` 确定（GTK3 及运行库）；中文字体通过 `Recommends: fonts-noto-cjk` 或内嵌字体保证；支持范围写明 Debian/Ubuntu amd64 与 GTK3。
-- **构建与发布**：新增 `.github/workflows/build-studio-linux.yml`，`studio/**` tag 触发，`ubuntu-latest` 安装 Linux 构建依赖（`clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev`），Flutter 版本与 `deploy-studio.yml` 锁定一致；执行 `flutter analyze`、`flutter test`、`flutter build linux --release`（注入生产 `QTCLOUD_API_BASE`、`QTCLOUD_AUTH_BASE`，不把 `127.0.0.1` 默认值带入正式包）、打包、生成校验和并上传对应 GitHub Release（`contents: write`）。workflow 先合入 `main` 再打 tag；不手动触发 Actions，不创建临时 tag。
-- **版本与包版本**：包版本与 `pubspec.yaml`、`CHANGELOG.md`、tag `studio/v0.1.1` 一致；预发布版本按 Debian 排序规则映射（如 `0.1.1-rc.1` → `0.1.1~rc1`）；不重打已发布的 `studio/v0.1.0`。发布前处理或经人类确认 `qtcloud-devops release audit --scope studio` 的 `studio/v0.1.0` Release body 与 CHANGELOG 不一致项；正式版由人类确认。
+- **包内容与桌面整合**：bundle 安装到 `/opt/qtcloud-studio/`；`.desktop` 的 `Exec` 需正确解析 `$ORIGIN/lib`（使用 wrapper 或直接指向 bundle 内二进制）；应用显示名与窗口标题使用产品名，`StartupWMClass` 与 `APPLICATION_ID` 对齐；提供图标（复用 `web/icons` 并补足包内尺寸）、`/usr/share/doc/qtcloud-studio/copyright`（Apache-2.0）与完整包元数据（包名、版本、架构 `amd64`、维护者、描述、许可、依赖）；应用由普通用户运行，维护脚本不做不必要的系统修改，文件权限符合预期，desktop `Exec` 不包含不可信外部命令。
+- **安装与卸载边界**：程序文件与系统桌面入口（`/opt/qtcloud-studio/`、`/usr/share/applications/`、图标与文档目录）由包管理清理；用户配置与令牌位于 XDG 用户数据目录（`$XDG_DATA_HOME/<APPLICATION_ID>/`，默认 `~/.local/share/com.quanttide.qtcloud_studio/`，文件为 `shared_preferences.json`），普通卸载不清除；当前经 `shared_preferences_linux` 明文 JSON 存储，不宣称为系统安全存储，需实测路径、权限与跨重启持久化。
+- **依赖与字体**：`Depends` 以 `dpkg-shlibdeps` 为准（`ldd` 仅反映当前环境）；需在最低支持版本的 Debian/Ubuntu 验证 APT 可解析依赖；中文字体通过 `Recommends: fonts-noto-cjk` 或内嵌字体保证；支持范围写明 Debian/Ubuntu amd64 与 GTK3。
+- **构建与发布**：新增 `.github/workflows/build-studio-linux.yml`，`studio/**` tag 触发（仅 `on.push.tags`，不配置 `branches`/`paths` 过滤；Release 创建与上传只在 tag job 内），`ubuntu-latest` 安装 Linux 构建依赖（`clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev`），Flutter 版本与 `deploy-studio.yml` 锁定一致；执行 `flutter analyze`、`flutter test`、`flutter build linux --release`（注入生产 `QTCLOUD_API_BASE`、`QTCLOUD_AUTH_BASE`，不把 `127.0.0.1` 默认值带入正式包）、打包、生成校验和并上传对应 GitHub Release（`contents: write`）。workflow 先合入 `main` 再打 tag；不手动触发 Actions，不创建临时 tag。
+- **版本与包版本**：包版本与 `pubspec.yaml`、`CHANGELOG.md`、tag `studio/v0.1.1` 一致；预发布按 Debian 排序规则映射（`alpha.N`→`~alphaN`、`beta.N`→`~betaN`、`rc.N`→`~rcN`，正式版无 `~`），同阶段递增与跨阶段排序由脚本测试覆盖（如 `0.1.1~alpha1` < `0.1.1~alpha2` < `0.1.1~beta1` < `0.1.1~rc1` < `0.1.1`）；不重打已发布的 `studio/v0.1.0`。发布前处理或经人类确认 `qtcloud-devops release audit --scope studio` 的 `studio/v0.1.0` Release body 与 CHANGELOG 不一致项；正式版由人类确认。
 - **验收口径**：本机可用必须来自正式安装渠道发布的包，不以本地 `flutter build` 目录替代交付；在已安装包上验收桌面入口、登录、组织/项目/产品流程、中文渲染、外链、令牌跨重启持久化与卸载清理；同一 Release 链接可在其他机器复现安装。
 
 ## 5. 信息架构与导航

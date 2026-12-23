@@ -1,6 +1,13 @@
 # studio v0.1.1 TODO
 
-目标：Linux 桌面正式安装渠道。第一阶段经 GitHub Releases 发布 `.deb` 与 `SHA256SUMS`，先在本机从正式安装渠道跑通，后续机器复用同一渠道。范围与验收以 [ROADMAP](ROADMAP.md) 的 `0.1.1` 与 [Studio 开发者设计](../../docs/dev-guide/studio.md) 第 4.5 节为准。
+目标：Linux 桌面正式安装渠道。第一阶段经 GitHub Releases 发布 `.deb` 与 `SHA256SUMS`，先在本机从正式安装渠道跑通，后续机器复用同一渠道。
+
+范围边界：
+
+- `0.1.1` 是现有功能的 Linux 桌面发行形态，不是新的产品功能版本；
+- 不提前实现 `0.2.0` 入口收敛；Linux 包只改变交付渠道，不改变现有业务功能范围；
+- 桌面端与 Web 端业务行为保持一致；仅允许修复 Linux 专属的窗口、外链、字体与令牌持久化问题；
+- 范围与验收以 [ROADMAP](ROADMAP.md) 的 `0.1.1` 与 [Studio 开发者设计](../../docs/dev-guide/studio.md) 第 4.5 节为准。
 
 版本序列（顺序推进；每个版本都是真实发布 tag，由 `qtcloud-devops release publish` 创建）：
 
@@ -11,69 +18,106 @@
 
 通用约束：
 
-- 正式版必须经人类确认，AI 不自行发布正式版；
+- 正式版必须经人类确认，AI 不自行发布正式版；人类确认是发布前置条件，`release publish -y` 只是执行工具的非交互参数，不能替代人类确认；
+- 发布命令的版本参数必须带 scope 前缀：`-v studio/v0.1.1-alpha.1`（裸 `0.1.1-alpha.1` 会被工具以“版本号格式错误”拒绝）；
 - 不重打 `studio/v0.1.0`；不手动触发 GitHub Actions，不创建临时 tag；
 - workflow 与打包脚本先合入 `main` 并推送，再打 tag；
 - 发布前核对 tag、GitHub Release、CHANGELOG、制品与文档一致，发现不一致先停下与人类确认；
 - 每个预发布阶段可以使用同阶段递增序号（`alpha.2`、`beta.2`、`rc.2`），不重打已推送 tag。
 
-## 前置确认（打 alpha.1 tag 之前）
+## 发布前置核查（alpha.1 前必须完成）
 
+### 已核查（2026-12-23）
+
+- [x] `qtcloud-devops release publish` 的 `-v` 在 monorepo 中必须为 `scope/vX.Y.Z[-prerelease]`：`-v studio/v0.1.1-alpha.1 --dry-run` 通过；`-v 0.1.1-alpha.1` 报“版本号格式错误”。所有发布命令统一写 `studio/v...`。
+- [x] `--yes/-y` 的 help 语义是“跳过用户确认”，只是执行参数，不是人类授权。
+- [x] 历史 studio 预发布：`studio/v0.1.0-alpha.3`、`studio/v0.1.0-beta.1` 的 GitHub Release 已标记 `Pre-release`；发布提交包含 `src/studio/pubspec.yaml` 与 `src/studio/CHANGELOG.md` 更新（历史证明 dart scope 会更新 pubspec 与 scope CHANGELOG）。`--dry-run` 文案“将更新 Cargo.toml/pyproject.toml 版本号”为通用文案，实际发布提交以 git diff 核对。
+- [x] 现有 Actions 触发：`deploy-studio.yml`、`build-studio-ios.yml` 均为 `on.push.tags: ['studio/**']`，无 `branches`/`paths` 过滤；预发布 tag 也会触发生产 Web 部署与 iOS 构建。
+- [x] 历史发布不一致：`studio/v0.1.0` 的 GitHub Release body 与 CHANGELOG 不同步；`studio/v0.1.0-alpha.2` 无同名 Release。
 - [x] 已确认包名 `qtcloud-studio`：`qtcloud` 保留给 CLI（`src/cli` 的 `qtcloud` 命令）与未来平台整合包；安装目录 `/opt/qtcloud-studio/`、命令 `/usr/bin/qtcloud-studio`、桌面入口 `qtcloud-studio.desktop`。
+- [x] Linux 令牌存储已定位：`shared_preferences_linux` 经 `path_provider_linux` 取 GApplication ID（`com.quanttide.qtcloud_studio`），预期写入 `$XDG_DATA_HOME/com.quanttide.qtcloud_studio/shared_preferences.json`（默认 `~/.local/share/...`），为明文 JSON，不是系统密钥环/安全存储；运行时实际路径、权限与持久化在 beta 阶段实测确认。
+
+### 待确认 / 执行
+
+- [ ] alpha.1 前执行并逐项核对 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 --dry-run`：版本文件更新（确认实际修改 `src/studio/pubspec.yaml`）、CHANGELOG 分段、tag 前缀、Release body 生成；确认无误前不实际执行。
+- [ ] 人类确认预发布 tag 是否允许触发生产 Web 部署；如不允许，先修改 `deploy-studio.yml`（非正式 tag 跳过部署，改动先入 `main`）；同时确认 `build-studio-ios.yml` 是否接受预发布触发。
+- [ ] 处理或经人类确认 `qtcloud-devops release audit --scope studio` 的历史不一致项后再开始发布流程。
 - [ ] 人类确认：应用显示名（如“量潮云 Studio”）、第一阶段渠道（GitHub Releases `.deb` + `SHA256SUMS`，不混入 OSS/CDN Web 桶）、架构 `amd64`、支持范围（Debian/Ubuntu + GTK3）与字体策略。
-- [ ] 人类确认版本序列与首发号：`studio/v0.1.1-alpha.1` → `-beta.1` → `-rc.1` → `studio/v0.1.1`。
-- [ ] 确认预发布 tag 的副影响：`deploy-studio.yml`（`studio/**` 触发）会把预发布代码部署到 `studio.cloud.quanttide.com`，`build-studio-ios.yml` 也会构建 iOS；如不希望预发布影响生产 Web，先与人类确认并在 `deploy-studio.yml` 增加非正式 tag 跳过条件，改动先合入 `main`。
-- [ ] 处理或确认 `qtcloud-devops release audit --scope studio` 既有不一致：`studio/v0.1.0` 的 Release body 与 CHANGELOG 不同步、`studio/v0.1.0-alpha.2` 无同名 Release。
+- [ ] 确认生产基址（`QTCLOUD_API_BASE`、`QTCLOUD_AUTH_BASE`，与 `deploy-studio.yml` 的 vars/默认值一致）；确认第一阶段只提供 `SHA256SUMS`，不做 GPG 签名，文档如实说明其只用于完整性校验。
 - [ ] 确认 `studio/v0.1.0..HEAD` 的未发布提交（文档、iOS 登录持久化/外链）随 `0.1.1` 进入 CHANGELOG，且不提前引入 `0.2.0`—`0.4.0` 变更。
-- [ ] 确认生产基址（`QTCLOUD_API_BASE`、`QTCLOUD_AUTH_BASE`，与 `deploy-studio.yml` 的 vars/默认值一致）；确认第一阶段只提供 `SHA256SUMS`，不做 GPG 签名。
 - [ ] 确认工作区干净、`main` 已推送；所有 workflow 与打包脚本改动已进入 `main`。
+
+## Debian 版本映射与排序规则
+
+| SemVer | Debian 版本 |
+|:-------|:------------|
+| `0.1.1-alpha.1` | `0.1.1~alpha1` |
+| `0.1.1-alpha.2` | `0.1.1~alpha2` |
+| `0.1.1-beta.1` | `0.1.1~beta1` |
+| `0.1.1-rc.1` | `0.1.1~rc1` |
+| `0.1.1` | `0.1.1` |
+
+- `~` 的排序语义保证预发布低于正式版；同阶段序号递增（`alpha.2` > `alpha.1`）。
+- 打包脚本内置映射，并用脚本测试与 `dpkg --compare-versions` 覆盖完整序列：`0.1.1~alpha1 < 0.1.1~alpha2 < 0.1.1~beta1 < 0.1.1~rc1 < 0.1.1`，以及 `beta.1 < beta.2`、`rc.1 < rc.2`；不能只测试 alpha.1。
 
 ## 通用发布门禁（每个 alpha / beta / rc / 正式 tag 都执行）
 
 - [ ] 工作区干净，改动已提交并推送到 `main`；tag 指向的提交包含所需 workflow、打包脚本与桌面元数据。
 - [ ] `cd src/studio && flutter analyze && flutter test`
 - [ ] `flutter build linux --release`，注入生产 `QTCLOUD_API_BASE` 与 `QTCLOUD_AUTH_BASE`，不使用 `127.0.0.1` 默认值。
-- [ ] 打包脚本生成 `.deb` 与 `SHA256SUMS`；`dpkg-deb -I`/`dpkg-deb -c` 检查元数据与布局；`sha256sum -c` 自检。
-- [ ] 人类确认后执行 `qtcloud-devops release publish -v <version>` 完成版本号、CHANGELOG、提交、tag、push 与 GitHub Release；不手打 tag。
+- [ ] 打包脚本生成 `.deb` 与 `SHA256SUMS`（仅覆盖发布制品，如 `qtcloud-studio_<Debian版本>_amd64.deb`）；`dpkg-deb -I`/`dpkg-deb -c` 检查元数据与布局；`sha256sum -c` 自检。
+- [ ] 人类确认发布（记录确认人、时间与方式）；确认后执行 `qtcloud-devops release publish -v studio/<version> -y` 完成版本号、CHANGELOG、提交、tag、push 与 GitHub Release；`-y` 仅跳过交互确认，不替代人类确认。
 - [ ] Actions `build-studio-linux.yml` 成功；GitHub Release 有 `.deb` 与 `SHA256SUMS`，预发布版本标记为 Pre-release，Release body 与 CHANGELOG 一致。
 - [ ] `qtcloud-devops release audit --scope studio` 与 `qtcloud-devops status` 检查；只允许已由人类确认的历史遗留项。
 - [ ] 记录本次制品名、下载 URL、sha256 与验收结论。
 
 ## v0.1.1-alpha.1：打通正式渠道（最小闭环）
 
-目标：打通 `flutter build linux` → `.deb` → GitHub Release → 本机 `apt install` 的最短闭环；可安装、可启动、可校验，完整验收留给 beta。
+目标：打通 `flutter build linux` → `.deb` → GitHub Release → 本机 `apt install` 的最短闭环。
+
+验收边界：只要求可安装、可启动、可校验，安装后能到登录页；完整业务验收、升级/卸载与干净环境验收留给 beta / rc。通用发布门禁中的 analyze / test / 构建 / 打包 / 发布 / 审计仍必须通过。
 
 - [ ] runner 产品值：窗口标题/应用显示名、背景色、默认与最小窗口尺寸；`APPLICATION_ID` 与 `StartupWMClass` 对齐。
 - [ ] 新增打包脚本：bundle 安装到 `/opt/qtcloud-studio/`；`control`（包名、版本、架构、维护者、描述、许可、Depends 初版）；wrapper 或 desktop `Exec` 正确解析 `$ORIGIN/lib`；`/usr/share/applications/qtcloud-studio.desktop`；图标（先复用 `web/icons/Icon-192.png`、`Icon-512.png`）；`/usr/share/doc/qtcloud-studio/copyright`。
-- [ ] 固化 Debian 版本映射：从 `pubspec.yaml` 取版本，预发布 `0.1.1-alpha.1` → `0.1.1~alpha1`，并补脚本测试。
-- [ ] 新增 `.github/workflows/build-studio-linux.yml`：`studio/**` 触发；`ubuntu-latest`；安装 `clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev`；Flutter 版本与 `deploy-studio.yml` 一致（当前 `3.44.8`，验证可用）；注入生产 `--dart-define`；执行 `flutter analyze`、`flutter test`、`flutter build linux --release`；打包生成 `.deb` 与 `SHA256SUMS`；`contents: write`；先 `gh release view || gh release create` 兜底再上传资产；确认预发布 Release 标记正确。
+- [ ] 按上节实现并测试完整 Debian 版本映射与排序（脚本测试覆盖 alpha/beta/rc/正式与同阶段递增）。
+- [ ] 新增 `.github/workflows/build-studio-linux.yml`：
+  - 仅使用 `on.push.tags: ['studio/**']`（与现有两条一致；不配置 `branches` 或 `paths` 过滤；Release 创建/上传只在 tag 触发的 job 内执行；后续如需分支检查另建独立 workflow，不与 Release 逻辑混用）。
+  - `ubuntu-latest`，安装 `clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev`；Flutter 版本与 `deploy-studio.yml` 一致（当前 `3.44.8`，验证可用）；注入生产 `--dart-define`；执行 `flutter analyze`、`flutter test`、`flutter build linux --release`；打包生成 `.deb` 与 `SHA256SUMS`；`contents: write`；先 `gh release view || gh release create` 兜底再上传资产；确认预发布 Release 标记正确。
+  - 观察 tag 推送确实触发该 workflow，且未出现“提交触发但无 Release”或“tag 推送未运行”的情况。
 - [ ] 预发布 tag 的副影响已按前置确认处理（如需跳过生产 Web 部署，条件已合入 `main`）。
-- [ ] 人类确认后执行 `qtcloud-devops release publish -v 0.1.1-alpha.1 -y`；盯 `build-studio-linux.yml` 到 success；从 GitHub Release 下载资产。
+- [ ] 人类确认后执行 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 -y`；盯 `build-studio-linux.yml` 到 success；从 GitHub Release 下载资产。
 - [ ] 本机从 Release 资产安装：`sudo apt install ./qtcloud-studio_0.1.1~alpha1_amd64.deb`；确认桌面入口可启动、窗口标题正确、能到登录页；`dpkg -L qtcloud-studio` 检查文件布局；记录问题。
 - [ ] 确认安装包不依赖本地构建路径；整理 alpha 阻塞项进入 beta。
 
 ## v0.1.1-beta.1：安装包可用与桌面整合
 
-目标：安装包达到本机日常可用，完成桌面整合、依赖字体收口、生产连接与首轮完整验收。
+目标：安装包达到本机日常可用，完成桌面整合、运行库与字体收口、生产连接、升级卸载边界与首轮完整验收。
 
 - [ ] 桌面整合完善：图标补常用尺寸（48/64/128/256 等）；desktop 文件字段完整（`Name`、`Exec`、`Icon`、`Categories`、`StartupWMClass` 等）；`desktop-file-validate` 通过；安装/卸载后菜单与图标行为正确。
-- [ ] 依赖收口：`Depends` 覆盖 GTK3 与运行库（以 `dpkg-shlibdeps`/`ldd` 为准）；在支持的 Debian/Ubuntu 版本验证包名（含 Ubuntu t64 包名差异）；中文字体以 `Recommends: fonts-noto-cjk` 或内嵌字体保证，并验证缺失中文字体场景。
+- [ ] 运行库依赖收口：用 `dpkg-shlibdeps` 分析依赖并覆盖 GTK3 与运行库；在最低支持版本的 Debian/Ubuntu 上验证 `sudo apt install ./*.deb` 能自动解析依赖（`ldd` 只说明当前环境，不作为全部支持发行版的结论）；确认 Ubuntu t64 等包名差异不影响目标版本。
+- [ ] 字体：中文字体以 `Recommends: fonts-noto-cjk` 或内嵌字体保证，并验证缺失中文字体场景。
+- [ ] Linux 令牌存储实测：确认实际文件路径为 `$XDG_DATA_HOME/com.quanttide.qtcloud_studio/shared_preferences.json`（默认 `~/.local/share/com.quanttide.qtcloud_studio/shared_preferences.json`）；检查文件权限、明文 JSON 存储、跨进程重启保持与退出登录清除；不宣称为系统安全存储，文档如实说明（如需限制权限或后续接系统密钥环，另列后续评估）。
 - [ ] 生产连接验证：安装版登录走生产身份云、业务请求走生产 Provider；确认包内容与运行时不残留 `127.0.0.1` 配置。
-- [ ] 安装/升级/卸载：本机干净安装；从 alpha 升级到 beta 验证 Debian 版本排序；`sudo apt remove qtcloud-studio` 清理安装文件与桌面入口，用户数据保留行为写入文档。
+- [ ] 安装/升级/卸载边界：
+  - 程序与系统文件：`/opt/qtcloud-studio/`、`/usr/share/applications/qtcloud-studio.desktop`、`/usr/share/icons/hicolor/` 下图标、`/usr/share/doc/qtcloud-studio/`；
+  - 用户配置与令牌：`$XDG_DATA_HOME/com.quanttide.qtcloud_studio/`（默认 `~/.local/share/...`），普通 `sudo apt remove` 不清除，写入文档；
+  - 本机干净安装；从 alpha 升级到 beta 验证 Debian 版本排序；卸载后安装文件与桌面入口清理干净。
+- [ ] 包安全审查：应用由普通用户运行，不以 root 启动；维护脚本不执行不必要的系统修改；文件权限符合预期（root:root、目录与可执行权限合理）；desktop 文件的 `Exec` 不包含不可信外部命令、外部 URL 或变量。
 - [ ] 本机完整业务验收：登录、组织分流与切换、概览、项目看板、新建项目、分类启停、资源分页、Markdown 编辑与乐观锁、产品看板、设置、退出登录与 401 处理；外链走系统浏览器；中文渲染无方块；重启后令牌保持。
-- [ ] 文档草稿：`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md`（0.1.1 实现说明与安装章节）补安装、校验、升级、卸载、支持范围与字体说明；`docs/CHANGELOG.md` 如有文档变更则登记。
-- [ ] 人类确认后发布 `studio/v0.1.1-beta.1`；GitHub Release 标记 Pre-release；资产与校验和检查；记录问题，必要时进入 `beta.2`。
+- [ ] 文档草稿：`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md`（0.1.1 实现说明与安装章节）补安装、校验、升级、卸载、支持范围、字体与用户数据说明；写明 `SHA256SUMS` 只用于发现文件损坏或传输变化，不替代发布者身份签名；`docs/CHANGELOG.md` 如有文档变更则登记。
+- [ ] 人类确认后发布 `studio/v0.1.1-beta.1`（命令 `-v studio/v0.1.1-beta.1`）；GitHub Release 标记 Pre-release；资产与校验和检查；记录问题，必要时进入 `beta.2`。
 
 ## v0.1.1-rc.1：冻结与干净环境验收
 
 目标：功能与打包形态冻结，只修阻断问题；在干净环境完成全量验收并收口文档与发布一致性。
 
-- [ ] 范围冻结：只修复阻断问题，不加入新功能，不动 `0.2.0`—`0.4.0`。
-- [ ] 干净环境验证（新容器或另一台机器/新用户）：从公开 Release URL 下载 `.deb` 与 `SHA256SUMS`，校验后 `sudo apt install ./qtcloud-studio_0.1.1~rc1_amd64.deb`，依赖自动解析，启动并走完整业务验收；无中文字体场景已通过依赖或内嵌字体处理。
-- [ ] 包审计：`dpkg-deb -I`/`dpkg-deb -c`；权限、路径、图标、desktop、copyright、license；包内无 `127.0.0.1`；Debian 版本排序确认为 alpha < beta < rc < 正式。
+- [ ] 范围冻结：只修复阻断问题，不加入新功能，不提前实现 `0.2.0` 入口收敛，不动 `0.2.0`—`0.4.0` 基线与现有业务行为。
+- [ ] 干净环境验证（新容器或另一台机器/新用户，至少覆盖最低支持版本的 Debian/Ubuntu）：从公开 Release URL 下载 `.deb` 与 `SHA256SUMS`，校验后 `sudo apt install ./qtcloud-studio_0.1.1~rc1_amd64.deb`，依赖自动解析，启动并走完整业务验收；无中文字体场景已通过依赖或内嵌字体处理。
+- [ ] 包审计：`dpkg-deb -I`/`dpkg-deb -c`；权限、路径、图标、desktop、copyright、license；确认存储路径与用户数据边界；包内无 `127.0.0.1`；Debian 版本排序确认为 alpha < beta < rc < 正式。
 - [ ] 升级/重装：beta → rc 升级；卸载后重装；确认用户数据与登录令牌兼容。
+- [ ] 校验和范围：`SHA256SUMS` 仅覆盖发布制品；`sha256sum -c` 通过；文档已说明其只校验完整性，不提供发布者身份验证。
 - [ ] 发布一致性：`qtcloud-devops release audit --scope studio` 无新增红项（历史遗留项已由人类确认）；`qtcloud-devops status` 检查；CHANGELOG 覆盖 0.1.1 全部变更；文档与实现对得上。
-- [ ] 人类确认后发布 `studio/v0.1.1-rc.1`；CI success；确认资产、`SHA256SUMS` 与 Release Pre-release 标记；记录 rc 验收证据与已知限制（无 APT 仓库、无自动更新、仅 amd64、未签名仅校验和）。
+- [ ] 人类确认后发布 `studio/v0.1.1-rc.1`（命令 `-v studio/v0.1.1-rc.1`）；CI success；确认资产、`SHA256SUMS` 与 Release Pre-release 标记；记录 rc 验收证据与已知限制（无 APT 仓库、无自动更新、仅 amd64、未签名仅校验和、令牌明文存储）。
 - [ ] 如发现阻断问题：用 `rc.2` 继续，不重打 `rc.1`；所有阻断清零后整理正式发布确认清单。
 
 ## studio/v0.1.1：正式版
@@ -81,11 +125,11 @@
 目标：发布 `studio/v0.1.1` 正式版，本机从正式安装渠道安装并完成验收，后续机器复用同一 Release 链接。
 
 - [ ] 人类确认转正式（AI 不自行发布正式版）；确认最终版本号 `0.1.1`、发布说明与已知限制。
-- [ ] 通过 `qtcloud-devops release publish -v 0.1.1` 发布：`pubspec.yaml` 为 `0.1.1`、`src/studio/CHANGELOG.md` 汇总 0.1.1 变更、tag `studio/v0.1.1`、GitHub Release 非 Pre-release 且 body 与 CHANGELOG 一致。
+- [ ] 通过 `qtcloud-devops release publish -v studio/v0.1.1` 发布（人类确认是前置条件；如需非交互加 `-y`，其语义仅为跳过确认）：`pubspec.yaml` 为 `0.1.1`、`src/studio/CHANGELOG.md` 汇总 0.1.1 变更、tag `studio/v0.1.1`、GitHub Release 非 Pre-release 且 body 与 CHANGELOG 一致。
 - [ ] CI success；`.deb`（Debian 版本 `0.1.1`）与 `SHA256SUMS` 已挂 Release；公开 URL 可访问；`sha256sum -c` 通过；确认 Release 非 Pre-release。
-- [ ] 本机从正式 Release 资产安装或从 rc 升级；再做一次干净安装复测；`sudo apt remove qtcloud-studio` 清理检查。
+- [ ] 本机从正式 Release 资产安装或从 rc 升级；再做一次干净安装复测；`sudo apt remove qtcloud-studio` 清理程序文件与系统桌面入口、用户数据目录保留行为检查。
 - [ ] 正式包重复完整业务验收：桌面图标与菜单、窗口标题、登录、组织切换、项目/分类/资源/Markdown/乐观锁、产品看板、设置、退出、401、外链、中文字体、重启令牌保持。
-- [ ] 文档收口：ROADMAP 标注 `0.1.1` 完成与当前版本；`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md` 第 4.5 节更新为已实现并写清支持范围、安装/升级/卸载与校验；`docs/CHANGELOG.md` 如有文档改动则登记；本文件勾选并标注完成日期与 commit。
+- [ ] 文档收口：ROADMAP 标注 `0.1.1` 完成与当前版本；`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md` 第 4.5 节更新为已实现并写清支持范围、安装/升级/卸载、用户数据、校验和与安全边界；`docs/CHANGELOG.md` 如有文档改动则登记；本文件勾选并标注完成日期与 commit。
 - [ ] 发布后审计：`qtcloud-devops release audit --scope studio` 无新增红项；tag、GitHub Release、CHANGELOG、制品与文档一致；记录证据（Release URL、sha256、安装输出、验收人）。
-- [ ] 发布说明写明未包含项与后续计划（签名 APT 仓库与自动升级、其他发行格式、arm64）；不重写已发布 tag/Release；缺陷通过后续版本处理。
+- [ ] 发布说明写明未包含项与后续计划（签名 APT 仓库与自动升级、其他发行格式、arm64、系统安全存储）；不重写已发布 tag/Release；缺陷通过后续版本处理。
 - [ ] 收尾文档提交并推送。
