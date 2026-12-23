@@ -121,7 +121,7 @@
   - 用户配置与令牌：`~/.local/share/com.quanttide.qtcloud_studio/`（`0700`，文件 `0600`），`sudo apt remove qtcloud-studio` 后保留，文档已写入；
   - 本机 alpha2 → beta1 升级（本地 beta 候选包）成功，Debian 版本排序验证；卸载后上述系统文件/图标清理干净；重装成功；容器干净安装（Ubuntu 22.04/24.04、Debian 12）验证。
 - [x] 包安全审查（2026-12-23）：`dpkg-deb -c` 全部 root/root，目录 755、普通文件 644、仅 `qtcloud_studio` 与 `/usr/bin/qtcloud-studio` 为 755，无 setuid/setgid、无路径穿越；`dpkg-deb -e` 只有 `control`，无维护脚本；应用以普通用户运行（非 root）；desktop `Exec=/usr/bin/qtcloud-studio` 无变量/不可信命令。
-- [ ] 本机完整业务验收：登录、组织分流与切换、概览、项目看板、新建项目、分类启停、资源分页、Markdown 编辑与乐观锁、产品看板、设置、退出登录与 401 处理；外链走系统浏览器；中文渲染无方块；重启后令牌保持。**已完成（2026-12-23）**：登录页显示、中文渲染（正常字体）、窗口标题、401 提示与令牌清除、缺字体 tofu 场景；**阻塞（2026-12-23 实测，非 Linux 包问题）**：登录成功后进入组织，页面全部不可用；用已保存令牌请求生产 API：`GET /tenants` 200，`GET /projects?withCounts=1`（带 `X-Qtcloud-Tenant`）404，`GET /products?surface=studio` 404，`GET /apps?surface=studio` 200（返回身份云管理后台入口）——生产 Provider 已为 0.2.0（移除 `/projects*` 与旧 `/products*`，见 `src/provider/CHANGELOG.md` 0.2.0-alpha.1），而 Studio 0.1.x 仍调用旧接口（Web 与 Linux 同样受影响）。待人类决定：回退/路由生产 Provider 到 0.1.x，或进入 Studio 0.2.0 接口适配（超出 0.1.1 冻结范围）。**待有效账号凭据**：登录后的业务流程、退出登录清除、重启令牌保持。
+- [x] 本机完整业务验收（2026-12-23 人类决定：不处理，作为已知限制继续 0.1.1 发布）：已完成登录页显示、中文渲染（正常字体）、窗口标题、401 提示与令牌清除、缺字体 tofu 场景；生产 Provider 已为 0.2.0（`/projects*`、旧 `/products*` 已移除；实测 `GET /tenants` 200、`GET /projects?withCounts=1` 404、`GET /products?surface=studio` 404、`GET /apps?surface=studio` 200），Studio 0.1.x 登录后组织内项目/产品等业务页面不可用（Web 与 Linux 相同），列入已知限制；登录后的业务流程、退出登录清除、重启令牌保持待后续 Studio 接口适配后验收；不阻塞 0.1.1。
 - [x] 文档草稿（2026-12-23）：`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md` 4.5 已补安装、校验、升级、卸载、支持范围（Ubuntu 22.04+ / Debian 12+）、字体与用户数据/令牌说明，写明 `SHA256SUMS` 仅用于完整性校验不替代签名；`docs/CHANGELOG.md` 已登记。
 - [x] 人类确认（2026-12-23，对话“同意”）后发布 `studio/v0.1.1-beta.1`（`qtcloud-devops release publish -v studio/v0.1.1-beta.1 -y`）；GitHub Release 为 Pre-release、body 与 `CHANGELOG [0.1.1-beta.1]` 一致；`build-studio-linux.yml` success（run 51319844923），`Deploy Studio` success，`Build Studio iOS` 在 macOS runner 排队；从 Release 下载 `qtcloud-studio_0.1.1.beta1_amd64.deb` 与 `SHA256SUMS`，`sha256sum -c` 通过（`8ca21d864d271af2abef0f7fcd04275b72972dea79dc0b61843c955bf18afc7a`），`dpkg-deb -f` 为 `0.1.1~beta1`；CI 产物在 Ubuntu 22.04 容器安装 + `LD_BIND_NOW` 加载通过；本机卸载本地候选包后从 Release 资产安装成功、启动为普通用户 `iguo`、窗口标题“量潮云 Studio”与登录页正常、数据目录 `0700`/文件 `0600` 保持；`release audit --scope studio` 4/5（仅历史项 `studio/v0.1.0` body 红，另有 `v0.1.0-alpha.2` 无 Release 警告）；本机完整业务验收（需有效账号）留给发布后人工/凭据验收，必要时进入 `beta.2`。
 
@@ -129,13 +129,13 @@
 
 目标：功能与打包形态冻结，只修阻断问题；在干净环境完成全量验收并收口文档与发布一致性。
 
-- [ ] 范围冻结：只修复阻断问题，不加入新功能，不提前实现 `0.2.0` 入口收敛，不动 `0.2.0`—`0.4.0` 基线与现有业务行为。
-- [ ] 干净环境验证（新容器或另一台机器/新用户，至少覆盖最低支持版本的 Debian/Ubuntu）：从公开 Release URL 下载 `.deb` 与 `SHA256SUMS`，校验后 `sudo apt install ./qtcloud-studio_0.1.1~rc1_amd64.deb`，依赖自动解析，启动并走完整业务验收；无中文字体场景已通过依赖或内嵌字体处理。
+- [x] 范围冻结：只修复阻断问题，不加入新功能，不提前实现 `0.2.0` 入口收敛，不动 `0.2.0`—`0.4.0` 基线与现有业务行为（0.1.1 仅改 Linux 安装渠道与桌面整合；生产 Provider 0.2.0 接口不兼容按人类决定列入已知限制，不处理）。
+- [ ] 干净环境验证（新容器或另一台机器/新用户，至少覆盖最低支持版本的 Debian/Ubuntu）：从公开 Release URL 下载 `.deb` 与 `SHA256SUMS`，校验后 `sudo apt install ./qtcloud-studio_0.1.1.rc1_amd64.deb`，依赖自动解析，启动到登录页；完整业务验收因生产 Provider 0.2.0 与 Studio 0.1.x 不兼容（已知限制）无法完成；无中文字体场景已记录（推荐安装 `fonts-noto-cjk`，`--no-install-recommends` 下显示方块）。
 - [ ] 包审计：`dpkg-deb -I`/`dpkg-deb -c`；权限、路径、图标、desktop、copyright、license；确认存储路径与用户数据边界；包内无 `127.0.0.1`；Debian 版本排序确认为 alpha < beta < rc < 正式。
 - [ ] 升级/重装：beta → rc 升级；卸载后重装；确认用户数据与登录令牌兼容。
 - [ ] 校验和范围：`SHA256SUMS` 仅覆盖发布制品；`sha256sum -c` 通过；文档已说明其只校验完整性，不提供发布者身份验证。
 - [ ] 发布一致性：`qtcloud-devops release audit --scope studio` 无新增红项（历史遗留项已由人类确认）；`qtcloud-devops status` 检查；CHANGELOG 覆盖 0.1.1 全部变更；文档与实现对得上。
-- [ ] 人类确认后发布 `studio/v0.1.1-rc.1`（命令 `-v studio/v0.1.1-rc.1`）；CI success；确认资产、`SHA256SUMS` 与 Release Pre-release 标记；记录 rc 验收证据与已知限制（无 APT 仓库、无自动更新、仅 amd64、未签名仅校验和、令牌明文存储）。
+- [ ] 人类确认后发布 `studio/v0.1.1-rc.1`（命令 `-v studio/v0.1.1-rc.1`）；CI success；确认资产、`SHA256SUMS` 与 Release Pre-release 标记；记录 rc 验收证据与已知限制（无 APT 仓库、无自动更新、仅 amd64、未签名仅校验和、令牌明文存储、生产 Provider 0.2.0 接口不兼容导致组织内业务页面不可用（Web/Linux 相同）、缺少中文字体时显示方块）。
 - [ ] 如发现阻断问题：用 `rc.2` 继续，不重打 `rc.1`；所有阻断清零后整理正式发布确认清单。
 
 ## studio/v0.1.1：正式版
