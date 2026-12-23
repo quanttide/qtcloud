@@ -123,7 +123,7 @@
 - [x] 包安全审查（2026-12-23）：`dpkg-deb -c` 全部 root/root，目录 755、普通文件 644、仅 `qtcloud_studio` 与 `/usr/bin/qtcloud-studio` 为 755，无 setuid/setgid、无路径穿越；`dpkg-deb -e` 只有 `control`，无维护脚本；应用以普通用户运行（非 root）；desktop `Exec=/usr/bin/qtcloud-studio` 无变量/不可信命令。
 - [ ] 本机完整业务验收：登录、组织分流与切换、概览、项目看板、新建项目、分类启停、资源分页、Markdown 编辑与乐观锁、产品看板、设置、退出登录与 401 处理；外链走系统浏览器；中文渲染无方块；重启后令牌保持。**已完成（2026-12-23）**：登录页显示、中文渲染（正常字体）、窗口标题、401 提示与令牌清除、缺字体 tofu 场景；**待有效账号凭据**：登录、组织/项目/产品等业务流程、退出登录清除、重启令牌保持。
 - [x] 文档草稿（2026-12-23）：`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md` 4.5 已补安装、校验、升级、卸载、支持范围（Ubuntu 22.04+ / Debian 12+）、字体与用户数据/令牌说明，写明 `SHA256SUMS` 仅用于完整性校验不替代签名；`docs/CHANGELOG.md` 已登记。
-- [ ] 人类确认后发布 `studio/v0.1.1-beta.1`（命令 `-v studio/v0.1.1-beta.1`）；GitHub Release 标记 Pre-release；资产与校验和检查；记录问题，必要时进入 `beta.2`。
+- [x] 人类确认（2026-12-23，对话“同意”）后发布 `studio/v0.1.1-beta.1`（`qtcloud-devops release publish -v studio/v0.1.1-beta.1 -y`）；GitHub Release 为 Pre-release、body 与 `CHANGELOG [0.1.1-beta.1]` 一致；`build-studio-linux.yml` success（run 51319844923），`Deploy Studio` success，`Build Studio iOS` 在 macOS runner 排队；从 Release 下载 `qtcloud-studio_0.1.1.beta1_amd64.deb` 与 `SHA256SUMS`，`sha256sum -c` 通过（`8ca21d864d271af2abef0f7fcd04275b72972dea79dc0b61843c955bf18afc7a`），`dpkg-deb -f` 为 `0.1.1~beta1`；CI 产物在 Ubuntu 22.04 容器安装 + `LD_BIND_NOW` 加载通过；本机卸载本地候选包后从 Release 资产安装成功、启动为普通用户 `iguo`、窗口标题“量潮云 Studio”与登录页正常、数据目录 `0700`/文件 `0600` 保持；`release audit --scope studio` 4/5（仅历史项 `studio/v0.1.0` body 红，另有 `v0.1.0-alpha.2` 无 Release 警告）；本机完整业务验收（需有效账号）留给发布后人工/凭据验收，必要时进入 `beta.2`。
 
 ## v0.1.1-rc.1：冻结与干净环境验收
 
