@@ -1,11 +1,67 @@
 # studio ROADMAP
 
-qtcloud studio（`src/studio/`，Flutter Web）。当前版本 `0.1.0`：以 Organization（组织）为第一层单位，组织下设置项目看板与产品看板；数据全部接入 Provider 云 API，登录态接入身份云账号密码登录。
+qtcloud studio（`src/studio/`，Flutter Web）。当前版本 `0.1.0`：以 Organization（组织）为第一层单位，组织下设置项目看板与产品看板；数据全部接入 Provider 云 API，登录态接入身份云账号密码登录。下一版本 `0.1.1`（规划中）：Linux 桌面正式安装渠道。
 页面描述以 [Studio 接口参考](../../docs/api-references/studio.md) 为准，开发者设计以 [Studio 开发者设计](../../docs/dev-guide/studio.md) 为准。
 
-本 ROADMAP 是 `0.2.0`—`0.4.0` 的实施基线，已冻结；范围变更需先更新对应版本段落并重新评审。
+本 ROADMAP 中 `0.2.0`—`0.4.0` 是实施基线，已冻结；`0.1.1` 为当前优先版本目标，不改变上述基线的范围与内容；范围变更需先更新对应版本段落并重新评审。
 
-后续按三步推进：`0.2.0` 入口收敛（P0）、`0.3.0` 模块集成机制（P1）、`0.4.0` 首个功能试点（P2），见下方。
+当前优先完成 `0.1.1` Linux 正式安装渠道；其后按三步推进：`0.2.0` 入口收敛（P0）、`0.3.0` 模块集成机制（P1）、`0.4.0` 首个功能试点（P2），见下方。
+
+## 0.1.1：Linux 正式安装渠道（规划中）
+
+`0.1.1` 把 Studio Linux 桌面版从本地 `flutter build` 产物升级为通过正式安装渠道交付的可安装包：先在本机走通安装与使用，后续机器复用同一渠道。第一阶段用 GitHub Releases 发布 `.deb` 与校验和；签名 APT 仓库、自动升级留待后续版本；不改变 `0.2.0`—`0.4.0` 的功能范围。
+
+### 做
+
+| 项 | 对应文档 | 验收 |
+|:---|:---------|:-----|
+| 桌面元数据与整合 | 开发者设计第 4.5 节 | runner 窗口标题、背景色与默认/最小窗口尺寸改为产品值；提供 `.desktop`（名称、`Exec`、`Icon`、`Categories`、`StartupWMClass` 与 `APPLICATION_ID` 对齐）、复用/补齐图标（192/512 等）、许可与版权文件；安装后桌面菜单可启动，卸载清理安装文件 |
+| 生产构建配置 | 开发者设计第 4.5、10 节 | Linux 包构建时注入生产 `QTCLOUD_API_BASE` 与 `QTCLOUD_AUTH_BASE`，不落回 `127.0.0.1` 默认值；安装版登录与 Provider 请求可用 |
+| 依赖与字体 | 开发者设计第 4.5 节 | `.deb` `Depends` 覆盖 GTK3 及运行库（以 `ldd`/`dpkg-shlibdeps` 为准）；中文字体通过 `Recommends: fonts-noto-cjk` 或内嵌字体保证；写清支持范围 Debian/Ubuntu amd64 + GTK3 |
+| Debian 打包 | 开发者设计第 4.5 节 | 打包脚本生成 `qtcloud-studio_<version>_amd64.deb`：bundle 安装到 `/opt/qtcloud-studio/`，wrapper 或 desktop `Exec` 正确解析 `$ORIGIN/lib`；含 `/usr/share/applications/`、图标、`/usr/share/doc/<pkg>/copyright`；包名、版本、架构、维护者、描述、许可完整；预发布版本按 Debian 排序规则映射（如 `0.1.1-rc.1` → `0.1.1~rc1`）并与 pubspec/tag 一致 |
+| 发布流水线 | 开发者设计第 4.5 节、AGENTS.md | 新增 `.github/workflows/build-studio-linux.yml`，`studio/**` tag 触发，`ubuntu-latest` 安装 Linux 构建依赖、锁定与 `deploy-studio.yml` 同版本 Flutter、执行 `flutter analyze`、`flutter test`、`flutter build linux --release`、打包；产出 `.deb` 与 `SHA256SUMS` 并上传对应 GitHub Release（`contents: write`）；workflow 先合入 `main` 再打 tag |
+| 安装渠道与文档 | 开发者设计第 4.5 节 | GitHub Release 提供公开下载链接与 `SHA256SUMS`；README、Studio README 与开发者设计补安装、校验、升级、卸载、支持范围与字体说明；本机从 Release 资产执行 `sudo apt install ./qtcloud-studio_<version>_amd64.deb` 可安装 |
+| 版本与发布收口 | ROADMAP、AGENTS.md | `pubspec.yaml`、CHANGELOG、tag `studio/v0.1.1` 与 Release 一致；处理或经人类确认 `release audit --scope studio` 的 `studio/v0.1.0` Release body 不一致项后再发版；正式版由人类确认；不重打 `studio/v0.1.0` |
+
+### 不做
+
+- 签名 APT 仓库、GPG 包或仓库签名与自动升级（下一阶段）；
+- Flathub、Snap Store、AppImage、rpm 等其他渠道；
+- arm64 等其他架构构建（后续评估）；
+- Web 版本改动、`0.2.0` 入口收敛与 `0.3.0`/`0.4.0` 模块工作（不因 `0.1.1` 改变范围）；
+- 把 `.deb` 混入 Web 静态站桶（`qtcloud-studio` OSS/CDN）；
+- 自动更新器、崩溃上报与静默遥测；
+- 为 Linux 单独分叉页面或功能行为。
+
+### 约束
+
+- 本机可用必须来自正式安装渠道发布的包，不以本地 `flutter build` 目录替代交付；
+- 第一阶段渠道为公开 GitHub Releases 资产（公开仓库，其他机器可复用）；签名 APT 仓库在后续版本落地，不提前声明；
+- 不重打 `studio/v0.1.0`；不手动触发 Actions、不创建临时 tag；workflow 先入 `main` 再打正式 tag；正式版由人类确认；
+- 生产 API 与身份云基址在构建时注入，禁止把 `127.0.0.1` 默认值带入正式包；
+- 包内版本、`pubspec.yaml`、CHANGELOG、tag 一致；预发布版本按 Debian 版本排序映射；
+- 只新增 Linux 分发、打包与桌面整合，不扩大 Studio 功能范围；`0.2.0`—`0.4.0` 基线不变；
+- 发布前与人类确认包名、应用显示名、版本号（预发布或正式）与发布渠道。
+
+### 验证
+
+```bash
+cd src/studio && flutter analyze && flutter test && flutter build linux --release \
+  --dart-define=QTCLOUD_API_BASE=<生产 Provider 基址> \
+  --dart-define=QTCLOUD_AUTH_BASE=<生产身份云基址>
+qtcloud-devops release audit --scope studio
+```
+
+本地打包检查：`dpkg-deb -I`/`dpkg-deb -c` 检查包元数据、文件布局与依赖声明；`dpkg-deb -x` 或干净容器验证 `Exec` 与 `$ORIGIN/lib` 可启动；`sha256sum -c` 校验制品。
+
+线上验收（`studio/v0.1.1` 之后）：
+
+- GitHub Release `studio/v0.1.1` 存在 `.deb` 与 `SHA256SUMS`，下载链接公开可直接访问，校验通过；
+- 在本机从 Release 资产执行 `sudo apt install ./qtcloud-studio_<version>_amd64.deb` 安装成功，不依赖本地构建目录；其他机器使用同一链接可复现安装；
+- 桌面菜单与图标出现，启动正常；窗口标题为产品名；`sudo apt remove qtcloud-studio` 后安装文件与桌面入口清理干净，用户数据按约定保留；
+- 安装版连接生产 Provider 与身份云：登录、组织分流、项目/产品流程、Markdown 编辑、外链打开系统浏览器正常；中文渲染无方块；令牌跨进程重启保持；
+- `Depends` 在干净 Debian/Ubuntu 环境可解析；缺失中文字体时已由依赖或内嵌字体保证；
+- 发布一致性：`pubspec.yaml`、CHANGELOG、tag 与 Release body 一致；`release audit --scope studio` 红项已处理或经人类确认；包内无 `127.0.0.1` 配置残留。
 
 ## 0.2.0：入口收敛（规划中）
 

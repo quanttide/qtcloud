@@ -1,8 +1,8 @@
 # Studio 开发者设计
 
-本页是 Studio 的入口与承载设计基线，按版本分步落地：`0.2.0` 完成入口收敛（规划中），`0.3.0` 建立模块集成机制，`0.4.0` 集成本例的首个子系统功能。`0.1.0` 现行实现仍是「概览、项目看板、产品看板、设置」，页面线框见 [Studio 页面参考](../api-references/studio.md)。
+本页是 Studio 的入口与承载设计基线，按版本分步落地：`0.1.1` 完成 Linux 正式安装渠道（规划中），`0.2.0` 完成入口收敛（规划中），`0.3.0` 建立模块集成机制，`0.4.0` 集成本例的首个子系统功能。`0.1.0` 现行实现仍是「概览、项目看板、产品看板、设置」，页面线框见 [Studio 页面参考](../api-references/studio.md)。
 
-Studio 是量潮云的统一桌面工作平台（`src/studio/`，`qtcloud_studio`，Flutter Web，线上地址 `https://studio.cloud.quanttide.com`）。它提供平台级工作能力、组织上下文与应用入口，并集中承载各子系统适合统一使用的功能界面；不是所有子系统的统一业务后台。
+Studio 是量潮云的统一桌面工作平台（`src/studio/`，`qtcloud_studio`，Flutter Web，线上地址 `https://studio.cloud.quanttide.com`）；`0.1.1` 起增加 Linux 桌面正式安装渠道（规划中，见第 4.5 节）。它提供平台级工作能力、组织上下文与应用入口，并集中承载各子系统适合统一使用的功能界面；不是所有子系统的统一业务后台。
 
 ## 1. 定位与承载模型
 
@@ -100,7 +100,7 @@ Studio 按可组合工作平台建设：既不是应用启动器，也不是超�
 
 ## 4. 客户端架构：编译时模块组合
 
-Flutter Web 采用 Dart Package 编译期组合，不先引入运行时微前端：
+Studio 采用 Flutter 编译期组合（Web 与 Linux 桌面共用），不先引入运行时微前端：
 
 ```text
 Studio Shell       应用生命周期、路由、导航、登录、组织上下文、设计系统
@@ -232,6 +232,18 @@ Studio 采用编译时组合，Shell 与子系统模块分别演进，从第一�
 - 统一：HTTP 请求生命周期、OAuth Token 注入、当前组织上下文、超时与重试策略、错误分类、日志与追踪；
 - 各子系统分别维护自己的领域 API Client；
 - 统一 API Client 不得演变为跨领域 SDK 或第二个领域聚合层。
+
+### 4.5 客户端分发与安装渠道（0.1.1）
+
+`0.1.1` 把 Linux 桌面版从本地构建产物升级为通过正式安装渠道交付的包，先在本机走通，后续机器复用同一渠道；不改变 `0.2.0`—`0.4.0` 的入口与模块范围。
+
+- **第一阶段渠道**：GitHub Releases 发布 `qtcloud-studio_<version>_amd64.deb` 与 `SHA256SUMS`（公开仓库可下载，其他机器可复用）；安装方式为 `sudo apt install ./qtcloud-studio_<version>_amd64.deb`；不把 `.deb` 混入 Web 静态站桶 `qtcloud-studio`。
+- **第二阶段（后续版本，不在 0.1.1）**：签名 APT 仓库（GPG 密钥、`InRelease`/`Packages` 与自动升级）；Flathub、Snap、AppImage、rpm 与 arm64 不在本阶段。
+- **包内容与桌面整合**：bundle 安装到 `/opt/qtcloud-studio/`；`.desktop` 的 `Exec` 需正确解析 `$ORIGIN/lib`（使用 wrapper 或直接指向 bundle 内二进制）；应用显示名与窗口标题使用产品名，`StartupWMClass` 与 `APPLICATION_ID` 对齐；提供图标（复用 `web/icons` 并补足包内尺寸）、`/usr/share/doc/qtcloud-studio/copyright`（Apache-2.0）与完整包元数据（包名、版本、架构 `amd64`、维护者、描述、许可、依赖）。
+- **依赖与字体**：`Depends` 由 `ldd`/`dpkg-shlibdeps` 确定（GTK3 及运行库）；中文字体通过 `Recommends: fonts-noto-cjk` 或内嵌字体保证；支持范围写明 Debian/Ubuntu amd64 与 GTK3。
+- **构建与发布**：新增 `.github/workflows/build-studio-linux.yml`，`studio/**` tag 触发，`ubuntu-latest` 安装 Linux 构建依赖（`clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev`），Flutter 版本与 `deploy-studio.yml` 锁定一致；执行 `flutter analyze`、`flutter test`、`flutter build linux --release`（注入生产 `QTCLOUD_API_BASE`、`QTCLOUD_AUTH_BASE`，不把 `127.0.0.1` 默认值带入正式包）、打包、生成校验和并上传对应 GitHub Release（`contents: write`）。workflow 先合入 `main` 再打 tag；不手动触发 Actions，不创建临时 tag。
+- **版本与包版本**：包版本与 `pubspec.yaml`、`CHANGELOG.md`、tag `studio/v0.1.1` 一致；预发布版本按 Debian 排序规则映射（如 `0.1.1-rc.1` → `0.1.1~rc1`）；不重打已发布的 `studio/v0.1.0`。发布前处理或经人类确认 `qtcloud-devops release audit --scope studio` 的 `studio/v0.1.0` Release body 与 CHANGELOG 不一致项；正式版由人类确认。
+- **验收口径**：本机可用必须来自正式安装渠道发布的包，不以本地 `flutter build` 目录替代交付；在已安装包上验收桌面入口、登录、组织/项目/产品流程、中文渲染、外链、令牌跨重启持久化与卸载清理；同一 Release 链接可在其他机器复现安装。
 
 ## 5. 信息架构与导航
 
@@ -388,7 +400,7 @@ Studio Session
 应用入口页只读展示 Provider 的应用入口清单（`GET /apps?surface=studio`），列表展示名称、说明与状态，不设详情页：
 
 - 有集成模块且模块已编译的应用：可进入 Studio 内的集成页面，同时在侧边栏展开一级入口；
-- 没有集成模块的应用，或模块未编译进当前客户端时：`live` 在新标签打开单元自己的入口，`planned` 置灰并提示“暂未开放”，不提供地址；
+- 没有集成模块的应用，或模块未编译进当前客户端时：`live` 打开单元自己的入口（Web 新标签、Linux 桌面走系统浏览器），`planned` 置灰并提示“暂未开放”，不提供地址；
 - 不嵌入独立应用页面，不展示应用目录的管理或写操作；
 - 办公、编程等子系统概念作为应用条目出现在同一列表，名称与说明保留领域词；
 - 单元入口地址取自 Provider App 记录；按第 5.2 节的协议、主机名及端口白名单校验，校验失败时禁止跳转并显示可读错误；不接受未经验证的 URL 参数作为跳转目标；
@@ -410,13 +422,15 @@ Studio Session
 
 ## 10. 登录、权限与错误约定
 
-未登录时展示登录页，账号密码提交身份云 `POST /oauth/token`（`grant_type=password`），访问令牌写入浏览器本地存储，Provider 请求携带 `Authorization: Bearer <token>`；个人菜单提供“退出登录”。任一接口返回 401 时清除本地令牌并回到登录页，提示“登录状态已失效，请重新登录后再试。”。
+未登录时展示登录页，账号密码提交身份云 `POST /oauth/token`（`grant_type=password`），访问令牌写入浏览器本地存储（Linux 桌面写入系统用户偏好存储），Provider 请求携带 `Authorization: Bearer <token>`；个人菜单提供“退出登录”。任一接口返回 401 时清除本地令牌并回到登录页，提示“登录状态已失效，请重新登录后再试。”。
 
 页面只展示用户可读的错误文案，统一由数据层的 `repositoryErrorMessage` 输出；不包含接口路径、HTTP 状态码、响应原文或异常对象。状态码在数据层映射为登录失效、无权限、不存在、冲突、校验失败、限流、服务不可用与网络异常等分类，未知异常折叠为“操作未能完成，请稍后重试。”。
 
 ## 11. 迁移与版本
 
 `0.1.0` 现行实现：项目看板（`/projects*`）与产品看板（`/products?surface=studio`），组织由租户映射，详见 [Studio 页面参考](../api-references/studio.md)。
+
+`0.1.1`（分发前置，规划中）：Linux 桌面版经 GitHub Releases 的 `.deb` 正式安装渠道交付，先在本机走通、后续机器复用同一渠道（第 4.5 节）；不改变 `0.2.0`—`0.4.0` 的范围。
 
 按三步推进，模块化架构与功能集成不全部放进 `0.2.0`：
 
@@ -432,9 +446,10 @@ Provider v0.2.0 已进入 `/projects*`、`/products*` 的下线窗口，迁移�
 
 | 阶段 | 版本 | 内容 | 数据支撑 |
 |:-----|:-----|:-----|:---------|
+| 分发 | 0.1.1 | Linux 桌面 `.deb` 正式安装渠道（GitHub Releases + `SHA256SUMS`）、桌面整合与安装文档 | 现有 Linux 平台目录与生产 API/身份云 |
 | P0 | 0.2.0 | 应用入口切换（`/apps?surface=studio`）、导航收敛为概览/应用/设置、移除项目看板与产品看板 | 现有 `/apps` |
 | P1 | 0.3.0 | Feature Package 规范与归属、模块生命周期与异常隔离恢复、Module API 版本与兼容性契约、路由与导航注册、统一基础设施 API Client、权限消费接口 | 待建 |
 | P2 | 0.4.0 | 身份云用户名单试点（查询/搜索/筛选/分页、修改资料/禁用账号、组织上下文、权限与审计归属） | 需身份云正式契约（含查询与分页语义） |
 | 待建 | — | 应用组织可见性、权限能力返回、最近活动审计 | 共享能力 |
 
-验收按第 2.1 节的七条反例测试与 [ROADMAP](../../src/studio/ROADMAP.md) 的 `0.2.0`、`0.3.0`、`0.4.0` 条目执行。
+验收按第 2.1 节的七条反例测试与 [ROADMAP](../../src/studio/ROADMAP.md) 的 `0.1.1`、`0.2.0`、`0.3.0`、`0.4.0` 条目执行。
