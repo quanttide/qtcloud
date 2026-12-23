@@ -78,11 +78,12 @@
 验收边界：只要求可安装、可启动、可校验，安装后能到登录页；完整业务验收、升级/卸载与干净环境验收留给 beta / rc。通用发布门禁中的 analyze / test / 构建 / 打包 / 发布 / 审计仍必须通过。
 
 - [ ] runner 产品值：窗口标题/应用显示名、背景色、默认与最小窗口尺寸；`APPLICATION_ID` 与 `StartupWMClass` 对齐。
-- [ ] 新增打包脚本：bundle 安装到 `/opt/qtcloud-studio/`；`control`（包名、版本、架构、维护者、描述、许可、Depends 初版）；wrapper 或 desktop `Exec` 正确解析 `$ORIGIN/lib`；`/usr/share/applications/qtcloud-studio.desktop`；图标（先复用 `web/icons/Icon-192.png`、`Icon-512.png`）；`/usr/share/doc/qtcloud-studio/copyright`。
+- [ ] 新增打包脚本：bundle 安装到 `/opt/qtcloud-studio/`；`control`（`Package`、`Version`、`Architecture`、`Maintainer`、`Description`、`Depends` 初版；不写 `License` 字段，许可信息写入 Debian copyright 文件）；wrapper 或 desktop `Exec` 正确解析 `$ORIGIN/lib`；`/usr/share/applications/qtcloud-studio.desktop`；图标（先复用 `web/icons/Icon-192.png`、`Icon-512.png`）；`/usr/share/doc/qtcloud-studio/copyright`。
 - [ ] 按上节实现并测试完整 Debian 版本映射与排序（脚本测试覆盖 alpha/beta/rc/正式与同阶段递增）。
 - [ ] 新增 `.github/workflows/build-studio-linux.yml`：
   - 仅使用 `on.push.tags: ['studio/**']`（与现有两条一致；不配置 `branches` 或 `paths` 过滤；Release 创建/上传只在 tag 触发的 job 内执行；后续如需分支检查另建独立 workflow，不与 Release 逻辑混用）。
   - `ubuntu-latest`，安装 `clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev`；Flutter 版本与 `deploy-studio.yml` 一致（当前 `3.44.8`，验证可用）；注入生产 `--dart-define`；执行 `flutter analyze`、`flutter test`、`flutter build linux --release`；打包生成 `.deb` 与 `SHA256SUMS`；`contents: write`；先 `gh release view || gh release create` 兜底再上传资产；确认预发布 Release 标记正确。
+  - Release 创建与资产上传必须具备幂等性：Release 已存在且资产不存在时允许补传；同名资产明确覆盖或停止（规则固定并测试）；已有 Release 的版本类型/Pre-release 标记不匹配、资产冲突或状态异常时停止并报告，不自动修改已有 Release 状态；上传失败可重试，不产生重复或残缺资产；不得把正式 Release 自动改成预发布或反之。
   - 观察 tag 推送确实触发该 workflow，且未出现“提交触发但无 Release”或“tag 推送未运行”的情况。
 - [ ] 预发布 tag 的副影响已按前置确认处理（如需跳过生产 Web 部署，条件已合入 `main`）。
 - [ ] 人类确认后执行 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 -y`；盯 `build-studio-linux.yml` 到 success；从 GitHub Release 下载资产。
@@ -95,8 +96,8 @@
 
 - [ ] 桌面整合完善：图标补常用尺寸（48/64/128/256 等）；desktop 文件字段完整（`Name`、`Exec`、`Icon`、`Categories`、`StartupWMClass` 等）；`desktop-file-validate` 通过；安装/卸载后菜单与图标行为正确。
 - [ ] 运行库依赖收口：用 `dpkg-shlibdeps` 分析依赖并覆盖 GTK3 与运行库；在最低支持版本的 Debian/Ubuntu 上验证 `sudo apt install ./*.deb` 能自动解析依赖（`ldd` 只说明当前环境，不作为全部支持发行版的结论）；确认 Ubuntu t64 等包名差异不影响目标版本。
-- [ ] 字体：中文字体以 `Recommends: fonts-noto-cjk` 或内嵌字体保证，并验证缺失中文字体场景。
-- [ ] Linux 令牌存储实测：确认实际文件路径为 `$XDG_DATA_HOME/com.quanttide.qtcloud_studio/shared_preferences.json`（默认 `~/.local/share/com.quanttide.qtcloud_studio/shared_preferences.json`）；检查文件权限、明文 JSON 存储、跨进程重启保持与退出登录清除；不宣称为系统安全存储，文档如实说明（如需限制权限或后续接系统密钥环，另列后续评估）。
+- [ ] 字体策略收口：默认安装通过 `Recommends: fonts-noto-cjk` 提供中文字体（注意 `--no-install-recommends` 时 `Recommends` 不保证安装）；若要求无推荐依赖环境也保证中文显示，必须内嵌字体或采用其他可靠方案。记录最终选择，并分别测试正常安装与缺少中文字体场景。
+- [ ] Linux 令牌存储实测：确认实际文件路径为 `$XDG_DATA_HOME/com.quanttide.qtcloud_studio/shared_preferences.json`（默认 `~/.local/share/com.quanttide.qtcloud_studio/shared_preferences.json`）；检查存储目录权限为用户私有（如 `0700`）且 `shared_preferences.json` 文件权限不允许其他用户读取（如 `0600`），目录与文件权限分别检查；检查明文 JSON 存储、跨进程重启保持与退出登录清除；确认应用不会以 root 身份运行；文档说明本地令牌明文存储的安全限制，以及设备账户被其他用户访问时的风险（如需限制权限或后续接系统密钥环，另列后续评估）。
 - [ ] 生产连接验证：安装版登录走生产身份云、业务请求走生产 Provider；确认包内容与运行时不残留 `127.0.0.1` 配置。
 - [ ] 安装/升级/卸载边界：
   - 程序与系统文件：`/opt/qtcloud-studio/`、`/usr/share/applications/qtcloud-studio.desktop`、`/usr/share/icons/hicolor/` 下图标、`/usr/share/doc/qtcloud-studio/`；
