@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=量潮云 Studio
+Name[en]=QtCloud Studio
+Comment=量潮云工作台
+Comment[en]=QtCloud Studio workspace
+Exec=/usr/bin/qtcloud-studio
+Icon=qtcloud-studio
+Terminal=false
+Categories=Office;
+StartupWMClass=com.quanttide.qtcloud_studio

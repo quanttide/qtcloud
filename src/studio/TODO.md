@@ -39,13 +39,13 @@
 
 ### 待确认 / 执行
 
-- [ ] alpha.1 前执行并逐项核对 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 --dry-run`：版本文件更新（确认实际修改 `src/studio/pubspec.yaml`）、CHANGELOG 分段、tag 前缀、Release body 生成；确认无误前不实际执行。
-- [ ] 人类确认预发布 tag 是否允许触发生产 Web 部署；如不允许，先修改 `deploy-studio.yml`（非正式 tag 跳过部署，改动先入 `main`）；同时确认 `build-studio-ios.yml` 是否接受预发布触发。
-- [ ] 处理或经人类确认 `qtcloud-devops release audit --scope studio` 的历史不一致项后再开始发布流程。
-- [ ] 人类确认：应用显示名（如“量潮云 Studio”）、第一阶段渠道（GitHub Releases `.deb` + `SHA256SUMS`，不混入 OSS/CDN Web 桶）、架构 `amd64`、支持范围（Debian/Ubuntu + GTK3）与字体策略。
-- [ ] 确认生产基址（`QTCLOUD_API_BASE`、`QTCLOUD_AUTH_BASE`，与 `deploy-studio.yml` 的 vars/默认值一致）；确认第一阶段只提供 `SHA256SUMS`，不做 GPG 签名，文档如实说明其只用于完整性校验。
-- [ ] 确认 `studio/v0.1.0..HEAD` 的未发布提交（文档、iOS 登录持久化/外链）随 `0.1.1` 进入 CHANGELOG，且不提前引入 `0.2.0`—`0.4.0` 变更。
-- [ ] 确认工作区干净、`main` 已推送；所有 workflow 与打包脚本改动已进入 `main`。
+- [ ] alpha.1 前（本实现合入 `main` 后）再次执行并逐项核对 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 --dry-run`：版本文件更新（确认实际修改 `src/studio/pubspec.yaml`）、CHANGELOG 分段、tag 前缀、Release body 生成；确认无误前不实际执行。
+- [x] 已确认接受现有预发布部署行为：`0.1.1-alpha.1/beta/rc` 同样触发 `deploy-studio.yml` 生产 Web 部署与 `build-studio-ios.yml`；`0.1.1` 不修改现有两条 workflow 触发条件。
+- [x] 已由人类确认：历史审计不一致作为既有遗留记录处理，不改写 `studio/v0.1.0` Release body；`studio/v0.1.0-alpha.2` 无同名 Release 保持警告。
+- [x] 已确认：应用显示名“量潮云 Studio”；第一阶段渠道 GitHub Releases `.deb` + `SHA256SUMS`（不混入 OSS/CDN Web 桶）；架构 `amd64`；支持范围 Debian/Ubuntu + GTK3；字体默认通过 `Recommends: fonts-noto-cjk`，是否内嵌字体由 beta 实测决定。
+- [x] 已确认生产基址：Provider `https://api.quanttide.com/qtcloud`，身份云 `https://api.quanttide.com/qtcloud-auth`；仓库级 vars 未设置时使用该默认值，Linux workflow 沿用同一 `vars.* || 默认值` 表达式；第一阶段只提供 `SHA256SUMS`，不做 GPG 签名，文档如实说明只用于完整性校验。
+- [x] 已确认 `studio/v0.1.0..HEAD` 的未发布提交（文档、iOS 登录持久化/外链）随 `0.1.1` 进入 CHANGELOG，且不提前引入 `0.2.0`—`0.4.0` 变更。
+- [x] 确认工作区干净、`main` 已推送；本实现的 workflow 与打包脚本随本次提交进入 `main`。
 
 ## Debian 版本映射与排序规则
 
@@ -77,15 +77,16 @@
 
 验收边界：只要求可安装、可启动、可校验，安装后能到登录页；完整业务验收、升级/卸载与干净环境验收留给 beta / rc。通用发布门禁中的 analyze / test / 构建 / 打包 / 发布 / 审计仍必须通过。
 
-- [ ] runner 产品值：窗口标题/应用显示名、背景色、默认与最小窗口尺寸；`APPLICATION_ID` 与 `StartupWMClass` 对齐。
-- [ ] 新增打包脚本：bundle 安装到 `/opt/qtcloud-studio/`；`control`（`Package`、`Version`、`Architecture`、`Maintainer`、`Description`、`Depends` 初版；不写 `License` 字段，许可信息写入 Debian copyright 文件）；wrapper 或 desktop `Exec` 正确解析 `$ORIGIN/lib`；`/usr/share/applications/qtcloud-studio.desktop`；图标（先复用 `web/icons/Icon-192.png`、`Icon-512.png`）；`/usr/share/doc/qtcloud-studio/copyright`。
-- [ ] 按上节实现并测试完整 Debian 版本映射与排序（脚本测试覆盖 alpha/beta/rc/正式与同阶段递增）。
-- [ ] 新增 `.github/workflows/build-studio-linux.yml`：
+- [x] runner 产品值：窗口标题/应用显示名“量潮云 Studio”、背景色 `#F7F8FA`、默认 1280×720 与最小 800×600；`APPLICATION_ID` 与 `StartupWMClass` 对齐（`src/studio/linux/runner/my_application.cc`）。
+- [x] 新增打包脚本：bundle 安装到 `/opt/qtcloud-studio/`；`control`（`Package`、`Version`、`Architecture`、`Maintainer`、`Description`、`Depends` 初版；不写 `License` 字段，许可信息写入 Debian copyright 文件）；wrapper `/usr/bin/qtcloud-studio` 与 desktop `Exec` 正确解析 `$ORIGIN/lib`；`/usr/share/applications/qtcloud-studio.desktop`；图标复用 `web/icons/Icon-192.png`、`Icon-512.png`；`/usr/share/doc/qtcloud-studio/copyright`（`src/studio/linux/packaging/package_linux.sh`）。
+- [x] 按上节实现并测试完整 Debian 版本映射与排序（`src/studio/linux/packaging/test_version_mapping.sh` 覆盖 alpha/beta/rc/正式与同阶段递增）。
+- [x] 本地验证（2026-12-23）：版本映射测试通过；`desktop-file-validate` 通过；`flutter build linux --release` 成功；`package_linux.sh` 生成 `qtcloud-studio_0.1.0_amd64.deb` 与 `SHA256SUMS`；`dpkg-deb -I`/`-c`、`sha256sum -c`、`apt-get -s install` 依赖解析通过；Xvfb 下启动保持运行。
+- [x] 新增 `.github/workflows/build-studio-linux.yml`：
   - 仅使用 `on.push.tags: ['studio/**']`（与现有两条一致；不配置 `branches` 或 `paths` 过滤；Release 创建/上传只在 tag 触发的 job 内执行；后续如需分支检查另建独立 workflow，不与 Release 逻辑混用）。
   - `ubuntu-latest`，安装 `clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev`；Flutter 版本与 `deploy-studio.yml` 一致（当前 `3.44.8`，验证可用）；注入生产 `--dart-define`；执行 `flutter analyze`、`flutter test`、`flutter build linux --release`；打包生成 `.deb` 与 `SHA256SUMS`；`contents: write`；先 `gh release view || gh release create` 兜底再上传资产；确认预发布 Release 标记正确。
-  - Release 创建与资产上传必须具备幂等性：Release 已存在且资产不存在时允许补传；同名资产明确覆盖或停止（规则固定并测试）；已有 Release 的版本类型/Pre-release 标记不匹配、资产冲突或状态异常时停止并报告，不自动修改已有 Release 状态；上传失败可重试，不产生重复或残缺资产；不得把正式 Release 自动改成预发布或反之。
-  - 观察 tag 推送确实触发该 workflow，且未出现“提交触发但无 Release”或“tag 推送未运行”的情况。
-- [ ] 预发布 tag 的副影响已按前置确认处理（如需跳过生产 Web 部署，条件已合入 `main`）。
+  - Release 创建与资产上传具备幂等性：Release 已存在且资产不存在时允许补传；同名资产固定为覆盖（`--clobber`）；已有 Release 的版本类型/Pre-release 标记不匹配或处于 draft 时停止并报告，不自动修改已有 Release 状态；上传失败可重试，不产生重复或残缺资产；不得把正式 Release 自动改成预发布或反之。
+- [ ] 观察 tag 推送确实触发该 workflow，且未出现“提交触发但无 Release”或“tag 推送未运行”的情况。
+- [x] 预发布 tag 的副影响已按前置确认处理（已确认接受当前行为，不修改现有 workflow 触发条件）。
 - [ ] 人类确认后执行 `qtcloud-devops release publish -v studio/v0.1.1-alpha.1 -y`；盯 `build-studio-linux.yml` 到 success；从 GitHub Release 下载资产。
 - [ ] 本机从 Release 资产安装：`sudo apt install ./qtcloud-studio_0.1.1~alpha1_amd64.deb`；确认桌面入口可启动、窗口标题正确、能到登录页；`dpkg -L qtcloud-studio` 检查文件布局；记录问题。
 - [ ] 确认安装包不依赖本地构建路径；整理 alpha 阻塞项进入 beta。

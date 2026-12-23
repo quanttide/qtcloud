@@ -1,0 +1,149 @@
+# 构建 Studio Linux .deb 并上传 GitHub Release：推送 studio/** tag 时触发
+# （如 studio/v0.1.1，由 qtcloud-devops release publish 创建）。
+#
+# 第一阶段安装渠道：GitHub Releases 发布 qtcloud-studio_<version>_amd64.deb 与
+# SHA256SUMS（IaC/OSS/CDN 不参与 .deb 分发）。发布参数、版本映射与验收见
+# src/studio/TODO.md 与 docs/dev-guide/studio.md 第 4.5 节。
+#
+# 触发说明：与 deploy-studio.yml / build-studio-ios.yml 一致，只用 tag 精确匹配，
+# 不配置 branches/paths 过滤；Release 创建/上传只在本 tag job 内执行。
+#
+# 所需权限：contents: write（上传 Release 资产）。
+
+name: Build Studio Linux
+
+on:
+  push:
+    tags:
+      - 'studio/**'
+
+concurrency:
+  group: build-studio-linux
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Linux .deb & Upload Release Assets
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      QTCLOUD_API_BASE: ${{ vars.QTCLOUD_API_BASE || 'https://api.quanttide.com/qtcloud' }}
+      QTCLOUD_AUTH_BASE: ${{ vars.QTCLOUD_AUTH_BASE || 'https://api.quanttide.com/qtcloud-auth' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 与 deploy-studio.yml / build-studio-ios.yml 锁定同一 Flutter 版本。
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+
+      - name: Pub get
+        working-directory: src/studio
+        run: flutter pub get
+
+      - name: Version mapping tests
+        run: bash src/studio/linux/packaging/test_version_mapping.sh
+
+      - name: Analyze
+        working-directory: src/studio
+        run: flutter analyze
+
+      - name: Test
+        working-directory: src/studio
+        run: flutter test
+
+      - name: Build Linux
+        working-directory: src/studio
+        run: |
+          flutter build linux --release \
+            --dart-define=QTCLOUD_API_BASE="$QTCLOUD_API_BASE" \
+            --dart-define=QTCLOUD_AUTH_BASE="$QTCLOUD_AUTH_BASE"
+
+      - name: Package .deb
+        run: bash src/studio/linux/packaging/package_linux.sh --tag "$TAG"
+
+      - name: Inspect package
+        run: |
+          set -euo pipefail
+          cd src/studio/build/linux/packaging
+          sha256sum -c SHA256SUMS
+          dpkg-deb -I qtcloud-studio_*_amd64.deb
+          dpkg-deb -c qtcloud-studio_*_amd64.deb | head -40
+
+      # 幂等规则：
+      # - release publish 在推送 tag 后创建 Release，先短暂等待；
+      # - 已有 Release 的版本类型（Pre-release）与 tag 不匹配，或处于 draft：停止，
+      #   不自动修改已有发布状态；
+      # - Release 不存在时按 tag 类型创建（正式/预发布）；
+      # - 资产同名覆盖（--clobber），上传失败可重试。
+      - name: Ensure GitHub Release（幂等）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          expected_prerelease=false
+          case "$TAG" in
+            *-alpha.*|*-beta.*|*-rc.*) expected_prerelease=true ;;
+          esac
+
+          release_exists() {
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1
+          }
+
+          for _ in $(seq 1 12); do
+            if release_exists; then
+              break
+            fi
+            sleep 5
+          done
+
+          if release_exists; then
+            is_prerelease="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)"
+            is_draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+            if [[ "$is_prerelease" != "$expected_prerelease" ]]; then
+              echo "Release $TAG 的 Pre-release 状态为 $is_prerelease，与版本期望 $expected_prerelease 不一致；停止，不自动修改已有发布状态。" >&2
+              exit 1
+            fi
+            if [[ "$is_draft" == "true" ]]; then
+              echo "Release $TAG 处于 draft 状态；停止，不自动修改已有发布状态。" >&2
+              exit 1
+            fi
+          else
+            args=(--repo "$GITHUB_REPOSITORY" --title "$TAG" --generate-notes)
+            if [[ "$expected_prerelease" == "true" ]]; then
+              args+=(--prerelease)
+            fi
+            gh release create "$TAG" "${args[@]}"
+          fi
+
+      - name: Upload Release assets（幂等）
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset_dir="src/studio/build/linux/packaging"
+          gh release upload "$TAG" \
+            "$asset_dir"/qtcloud-studio_*_amd64.deb \
+            "$asset_dir"/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Verify Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          assets="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          echo "$assets"
+          grep -Eq '^qtcloud-studio_.+_amd64\.deb$' <<<"$assets"
+          grep -qx 'SHA256SUMS' <<<"$assets"
