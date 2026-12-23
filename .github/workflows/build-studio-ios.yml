@@ -1,0 +1,67 @@
+# 构建 Studio iOS 未签名 IPA：推送 studio/* tag（如 studio/v0.1.0）时触发。
+#
+# 产物供个人 iPhone 自用：在 macOS runner 上构建未签名 Runner.app，封装为
+# Payload/Runner.app 结构的 qtcloud-studio-unsigned.ipa，由 AltStore 在安装时
+# 使用 Apple ID 重新签名。CI 不签名，不需要 Apple 证书或签名 secrets。
+#
+# 注意：Flutter 3.44 的 `flutter build ipa --no-codesign` 会跳过 IPA 生成，
+# 因此这里用 `flutter build ios --release --no-codesign` 后手工封装 IPA。
+#
+# 触发说明：与 deploy-studio.yml 一致，使用 studio/ 前缀 tag 精确匹配；
+# 按 AGENTS.md 约定，不手动触发 Actions，也不创建临时 tag。
+
+name: Build Studio iOS
+
+on:
+  push:
+    tags:
+      - 'studio/**'
+
+concurrency:
+  group: build-studio-ios
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-unsigned-ipa:
+    name: Build Unsigned iOS IPA
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 与 deploy-studio.yml 锁定同一 Flutter 版本。
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+
+      - name: Pub get
+        working-directory: src/studio
+        run: flutter pub get
+
+      - name: Build iOS（未签名）
+        working-directory: src/studio
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=QTCLOUD_API_BASE=${{ vars.QTCLOUD_API_BASE || 'https://api.quanttide.com/qtcloud' }} \
+            --dart-define=QTCLOUD_AUTH_BASE=${{ vars.QTCLOUD_AUTH_BASE || 'https://api.quanttide.com/qtcloud-auth' }}
+
+      - name: Package unsigned IPA
+        working-directory: src/studio
+        run: |
+          set -euo pipefail
+          IPA_DIR="$RUNNER_TEMP/studio-ipa"
+          rm -rf "$IPA_DIR"
+          mkdir -p "$IPA_DIR/Payload"
+          cp -R build/ios/iphoneos/Runner.app "$IPA_DIR/Payload/"
+          (cd "$IPA_DIR" && zip -r -y "$GITHUB_WORKSPACE/qtcloud-studio-unsigned.ipa" Payload)
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: qtcloud-studio-unsigned-ipa
+          path: qtcloud-studio-unsigned.ipa
+          if-no-files-found: error

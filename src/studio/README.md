@@ -40,3 +40,5 @@ flutter analyze && flutter test && flutter build web --release
 ## 部署
 
 推送 `studio/*` tag 触发 `.github/workflows/deploy-studio.yml`：Flutter Web 构建 → OSS 桶 `qtcloud-studio` → CDN（`studio.cloud.quanttide.com`，单域名证书由 acme.sh DNS-01 签发，续期 reloadcmd `~/.acme.sh/deploy-cdn-cert-cloud-studio.sh` 绑回 CDN）。
+
+同一 tag 还会触发 `.github/workflows/build-studio-ios.yml`：在 macOS runner 上构建未签名 iOS 包并上传 artifact `qtcloud-studio-unsigned-ipa`（`qtcloud-studio-unsigned.ipa`）。该包供个人 iPhone 自用，下载到 Linux 后由 AltStore 重签安装；CI 不签名，不依赖 Apple 证书 secrets。
