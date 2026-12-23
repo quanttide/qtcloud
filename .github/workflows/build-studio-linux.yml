@@ -79,7 +79,7 @@ jobs:
           cd src/studio/build/linux/packaging
           sha256sum -c SHA256SUMS
           dpkg-deb -I qtcloud-studio_*_amd64.deb
-          dpkg-deb -c qtcloud-studio_*_amd64.deb | head -40
+          dpkg-deb -c qtcloud-studio_*_amd64.deb | sed -n '1,40p'
 
       # 幂等规则：
       # - release publish 在推送 tag 后创建 Release，先短暂等待；
