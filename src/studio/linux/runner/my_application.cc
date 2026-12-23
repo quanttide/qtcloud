@@ -1,5 +1,9 @@
 #include "my_application.h"
 
+#include <fcntl.h>
+#include <glib/gstdio.h>
+#include <unistd.h>
+
 #include <flutter_linux/flutter_linux.h>
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
@@ -8,6 +12,28 @@
 #include "flutter/generated_plugin_registrant.h"
 
 static constexpr char kAppName[] = "量潮云 Studio";
+
+// The application support directory (and the preferences file holding the
+// login token) must only be accessible to the current user. Create them
+// before Flutter and the shared_preferences plugin touch the path, so the
+// plugin's writes reuse the already-restricted directory and file.
+static void ensure_private_data_dir() {
+  g_autofree gchar* data_dir =
+      g_build_filename(g_get_user_data_dir(), APPLICATION_ID, nullptr);
+  if (g_mkdir_with_parents(data_dir, 0700) != 0) {
+    return;
+  }
+  if (g_chmod(data_dir, 0700) != 0) {
+    return;
+  }
+  g_autofree gchar* prefs_file =
+      g_build_filename(data_dir, "shared_preferences.json", nullptr);
+  int fd = g_open(prefs_file, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+  if (fd >= 0) {
+    close(fd);
+  }
+  g_chmod(prefs_file, 0600);
+}
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -24,6 +50,7 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
+  ensure_private_data_dir();
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 

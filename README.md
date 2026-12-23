@@ -6,7 +6,7 @@
 
 ## 入口
 
-- **Studio**：<https://studio.cloud.quanttide.com>，电脑端管理组织、项目、类别和资源。
+- **Studio**：<https://studio.cloud.quanttide.com>，电脑端管理组织、项目、类别和资源。Linux 桌面安装包见 [GitHub Releases](https://github.com/quanttide/qtcloud/releases)（`qtcloud-studio_<version>_amd64.deb`，安装说明见 `src/studio/README.md`）。
 - **Lite**：<https://lite.cloud.quanttide.com>，手机端与助理对话、查看应用入口和个人账号，另有微信小程序。
 - **云 API**：<https://api.quanttide.com/qtcloud>，为 Studio、Lite 和其他客户端提供数据接口。
 - **展示站**：<https://cloud.quanttide.com>
@@ -14,7 +14,7 @@
 
 ## 仓库结构
 
-- `src/studio/`：管理工作台（Flutter Web）
+- `src/studio/`：管理工作台（Flutter Web 与 Linux 桌面）
 - `src/lite/`：手机客户端（Taro 4 + React + TypeScript）
 - `src/provider/`：云 API 服务（Go）
 - `src/cli/`：命令行工具（Rust）

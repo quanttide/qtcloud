@@ -37,6 +37,27 @@ flutter run -d chrome \
 flutter analyze && flutter test && flutter build web --release
 ```
 
+## Linux 桌面安装（0.1.1）
+
+支持范围：Ubuntu 22.04+ / Debian 12+，amd64，GTK3。
+
+安装包通过 GitHub Releases 发布，资产为 `.deb` 与 `SHA256SUMS`：
+
+```bash
+# 下载本次 Release 的 .deb 与 SHA256SUMS 后（预发布版本资产名中的 `~` 写作 `.`，如 0.1.1.beta1）
+sha256sum -c SHA256SUMS
+sudo apt install ./qtcloud-studio_0.1.1.beta1_amd64.deb
+```
+
+- 首次安装会解析运行库依赖（GTK3 等）；中文字体通过 `Recommends: fonts-noto-cjk` 提供，若使用 `--no-install-recommends` 或系统缺少中文字体，界面中文会显示方块，请自行安装 `fonts-noto-cjk`。
+- 启动：应用菜单中的「量潮云 Studio」，或命令行 `qtcloud-studio`。
+- 升级：下载新版本 `.deb` 后同样执行 `sudo apt install ./<文件名>.deb`；Debian 版本排序保证 `alpha` < `beta` < `rc` < 正式版，按顺序可升级。
+- 卸载：`sudo apt remove qtcloud-studio` 清理 `/opt/qtcloud-studio/`、`/usr/bin/qtcloud-studio`、桌面入口、图标与文档；用户数据 `$XDG_DATA_HOME/com.quanttide.qtcloud_studio/`（默认 `~/.local/share/com.quanttide.qtcloud_studio/`）保留，如需清除请手动删除。
+- `SHA256SUMS` 仅覆盖发布制品（`.deb`），用于发现文件损坏或传输变化，不提供发布者身份签名。
+- 登录令牌以明文 JSON 保存在 `~/.local/share/com.quanttide.qtcloud_studio/shared_preferences.json`（目录权限 `0700`、文件权限 `0600`），不是系统密钥环；共享设备账户时请注意本地令牌安全风险。
+
+桌面版构建由 `.github/workflows/build-studio-linux.yml` 在 `studio/**` tag 推送时执行（生产 API 基址通过 `--dart-define` 注入），并以只读方式附加到对应 GitHub Release。
+
 ## 部署
 
 推送 `studio/*` tag 触发 `.github/workflows/deploy-studio.yml`：Flutter Web 构建 → OSS 桶 `qtcloud-studio` → CDN（`studio.cloud.quanttide.com`，单域名证书由 acme.sh DNS-01 签发，续期 reloadcmd `~/.acme.sh/deploy-cdn-cert-cloud-studio.sh` 绑回 CDN）。

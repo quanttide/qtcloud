@@ -11,6 +11,7 @@
 
 ### Changed
 
+- Studio README、根 README 与 Studio 开发者设计 4.5 补 Linux 桌面版安装、校验、升级、卸载与支持范围（Ubuntu 22.04+ / Debian 12+，amd64，GTK3）、中文字体（默认 `Recommends: fonts-noto-cjk`，缺字体显示方块为已知限制）、用户数据与令牌（`~/.local/share/com.quanttide.qtcloud_studio/`，`0700`/`0600` 明文 JSON）说明；开发者设计同步 0.1.1 实现决策（GLib 版本上限 2.72、依赖与图标、desktop 字段、包安全与校验和范围）
 - Studio 开发者设计、ROADMAP 与 TODO 修正 Linux 制品命名：GitHub Release 资产名不允许 `~`，制品文件名把 `~` 换成 `.`（`control` 的 `Version` 保留 `~` 排序语义），`SHA256SUMS` 与实际资产名一致；补充 `qtcloud-devops release publish` 不自动更新 `pubspec.yaml`、发布前需手动升版并提交的约束
 - Studio 开发者设计与 Studio ROADMAP 增补 `0.1.1` 目标：Linux 桌面正式安装渠道——第一阶段经 GitHub Releases 发布 `.deb` 与 `SHA256SUMS`、补齐桌面整合与打包流水线，签名 APT 仓库留待后续；明确包名与命令使用 `qtcloud-studio`，`qtcloud` 保留给 CLI 与未来平台整合包；补充发布触发与 `release publish` 参数核查、完整 Debian 版本映射、安装/卸载与用户数据/令牌边界（含明文存储安全限制与目录/文件权限）、包安全与校验和范围、Debian copyright 与字体依赖语义、Release 发布幂等性；`0.2.0`—`0.4.0` 基线不变
 - 云 API 参考与 provider 决策同步到 provider 0.2.0：删除项目、类别、资源与 Agent 章节，对话改为委托 qtcloud-work assistant 会话接口；应用入口移除旧 `/products*` 路径说明

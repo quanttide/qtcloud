@@ -2,6 +2,15 @@
 cmake_minimum_required(VERSION 3.13)
 project(runner LANGUAGES CXX)
 
+# Keep the Linux binaries compatible with older distributions: build against
+# the GLib API surface available on Ubuntu 22.04 / Debian 12 (GLib 2.72), even
+# when the CI host ships newer GLib headers (e.g. 2.80+ switches G_DEFINE_TYPE
+# to g_once_init_enter_pointer, which would break older systems at load time).
+add_compile_definitions(
+  GLIB_VERSION_MIN_REQUIRED=GLIB_VERSION_2_26
+  GLIB_VERSION_MAX_ALLOWED=GLIB_VERSION_2_72
+)
+
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "qtcloud_studio")

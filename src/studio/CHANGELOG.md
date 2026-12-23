@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [0.1.1-beta.1] - 2026-12-23
+
+### Added
+
+- 桌面整合：补齐 `hicolor` 图标尺寸（32/48/64/128/256，连同已有 192/512），完善 `.desktop` 字段（`GenericName`、`Keywords`、`Categories`、`StartupNotify`、`Version`）；安装包流水线校验 desktop 文件与全部图标尺寸
+
+### Fixed
+
+- Linux 登录令牌存储权限：应用启动前由 runner 创建 `$XDG_DATA_HOME/com.quanttide.qtcloud_studio`（`0700`）与 `shared_preferences.json`（`0600`），避免默认 umask 生成其他用户可读的目录与文件
+- Linux 构建将 GLib 版本上限限定为 2.72，避免在新版 CI 宿主上编译出依赖 GLib 2.80 符号的二进制（在 Ubuntu 22.04 / Debian 12 上无法加载）
+
+### Changed
+
+- 安装包 `Depends` 按 `dpkg-shlibdeps` 补齐最小版本约束与 Ubuntu t64 包名备选；支持范围基线定为 Ubuntu 22.04+ / Debian 12+（amd64，GTK3）
+
 ## [0.1.1-alpha.2] - 2026-12-23
 
 ### Fixed

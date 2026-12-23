@@ -104,6 +104,11 @@ for icon in "$ICON_DIR/Icon-192.png" "$ICON_DIR/Icon-512.png"; do
     exit 1
   fi
 done
+if ! command -v convert >/dev/null 2>&1; then
+  echo "缺少 ImageMagick convert（用于生成多尺寸图标），请安装 imagemagick" >&2
+  exit 1
+fi
+ICON_SIZES="32 48 64 128 256"
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/qtcloud-studio-deb.XXXXXX")"
 chmod 0755 "$STAGE"
@@ -134,6 +139,13 @@ install -m 0644 "$ICON_DIR/Icon-192.png" \
   "$STAGE/usr/share/icons/hicolor/192x192/apps/qtcloud-studio.png"
 install -m 0644 "$ICON_DIR/Icon-512.png" \
   "$STAGE/usr/share/icons/hicolor/512x512/apps/qtcloud-studio.png"
+for size in $ICON_SIZES; do
+  icon_dir="$STAGE/usr/share/icons/hicolor/${size}x${size}/apps"
+  install -d -m 0755 "$icon_dir"
+  convert "$ICON_DIR/Icon-512.png" -resize "${size}x${size}" \
+    "$icon_dir/qtcloud-studio.png"
+  chmod 0644 "$icon_dir/qtcloud-studio.png"
+done
 
 # 许可信息写入 Debian copyright 文件，不写入 control 的 License 字段
 {
@@ -161,7 +173,7 @@ Section: office
 Priority: optional
 Homepage: https://github.com/quanttide/qtcloud
 Installed-Size: $INSTALLED_SIZE
-Depends: libatk1.0-0 | libatk1.0-0t64, libc6, libcairo-gobject2, libcairo2, libepoxy0, libfontconfig1, libgcc-s1, libgdk-pixbuf-2.0-0, libglib2.0-0 | libglib2.0-0t64, libgtk-3-0 | libgtk-3-0t64, libharfbuzz0b, libpango-1.0-0, libpangocairo-1.0-0, libstdc++6, zlib1g
+Depends: libatk1.0-0 (>= 2.7.91) | libatk1.0-0t64 (>= 2.7.91), libc6 (>= 2.34), libcairo-gobject2 (>= 1.10.0), libcairo2 (>= 1.14.0), libepoxy0 (>= 1.0), libfontconfig1 (>= 2.12.6), libgcc-s1 (>= 3.0), libgdk-pixbuf-2.0-0 (>= 2.22.0), libglib2.0-0 (>= 2.40.0) | libglib2.0-0t64 (>= 2.40.0), libgtk-3-0 (>= 3.21.4) | libgtk-3-0t64 (>= 3.21.4), libharfbuzz0b (>= 0.6.0), libpango-1.0-0 (>= 1.29.4), libpangocairo-1.0-0 (>= 1.14.0), libstdc++6 (>= 4.1.1), zlib1g (>= 1:1.1.4)
 Recommends: fonts-noto-cjk
 Description: 量潮云 Studio desktop workspace
  QtCloud Studio Linux desktop client for managing organizations, projects,

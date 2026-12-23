@@ -111,18 +111,18 @@
 
 目标：安装包达到本机日常可用，完成桌面整合、运行库与字体收口、生产连接、升级卸载边界与首轮完整验收。
 
-- [ ] 桌面整合完善：图标补常用尺寸（48/64/128/256 等）；desktop 文件字段完整（`Name`、`Exec`、`Icon`、`Categories`、`StartupWMClass` 等）；`desktop-file-validate` 通过；安装/卸载后菜单与图标行为正确。
-- [ ] 运行库依赖收口：用 `dpkg-shlibdeps` 分析依赖并覆盖 GTK3 与运行库；在最低支持版本的 Debian/Ubuntu 上验证 `sudo apt install ./*.deb` 能自动解析依赖（`ldd` 只说明当前环境，不作为全部支持发行版的结论）；确认 Ubuntu t64 等包名差异不影响目标版本。
-- [ ] 字体策略收口：默认安装通过 `Recommends: fonts-noto-cjk` 提供中文字体（注意 `--no-install-recommends` 时 `Recommends` 不保证安装）；若要求无推荐依赖环境也保证中文显示，必须内嵌字体或采用其他可靠方案。记录最终选择，并分别测试正常安装与缺少中文字体场景。
-- [ ] Linux 令牌存储实测：确认实际文件路径为 `$XDG_DATA_HOME/com.quanttide.qtcloud_studio/shared_preferences.json`（默认 `~/.local/share/com.quanttide.qtcloud_studio/shared_preferences.json`）；检查存储目录权限为用户私有（如 `0700`）且 `shared_preferences.json` 文件权限不允许其他用户读取（如 `0600`），目录与文件权限分别检查；检查明文 JSON 存储、跨进程重启保持与退出登录清除；确认应用不会以 root 身份运行；文档说明本地令牌明文存储的安全限制，以及设备账户被其他用户访问时的风险（如需限制权限或后续接系统密钥环，另列后续评估）。**alpha.2 实测（2026-12-23）**：首次启动后目录 `~/.local/share/com.quanttide.qtcloud_studio` 已创建，权限为 `0775`（受 umask 002 影响），尚未生成 `shared_preferences.json`（未登录）；beta 需把目录权限收紧为 `0700` 并验证文件为 `0600`。
-- [ ] 生产连接验证：安装版登录走生产身份云、业务请求走生产 Provider；确认包内容与运行时不残留 `127.0.0.1` 配置。
-- [ ] 安装/升级/卸载边界：
-  - 程序与系统文件：`/opt/qtcloud-studio/`、`/usr/share/applications/qtcloud-studio.desktop`、`/usr/share/icons/hicolor/` 下图标、`/usr/share/doc/qtcloud-studio/`；
-  - 用户配置与令牌：`$XDG_DATA_HOME/com.quanttide.qtcloud_studio/`（默认 `~/.local/share/...`），普通 `sudo apt remove` 不清除，写入文档；
-  - 本机干净安装；从 alpha 升级到 beta 验证 Debian 版本排序；卸载后安装文件与桌面入口清理干净。
-- [ ] 包安全审查：应用由普通用户运行，不以 root 启动；维护脚本不执行不必要的系统修改；文件权限符合预期（root:root、目录与可执行权限合理）；desktop 文件的 `Exec` 不包含不可信外部命令、外部 URL 或变量。
-- [ ] 本机完整业务验收：登录、组织分流与切换、概览、项目看板、新建项目、分类启停、资源分页、Markdown 编辑与乐观锁、产品看板、设置、退出登录与 401 处理；外链走系统浏览器；中文渲染无方块；重启后令牌保持。
-- [ ] 文档草稿：`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md`（0.1.1 实现说明与安装章节）补安装、校验、升级、卸载、支持范围、字体与用户数据说明；写明 `SHA256SUMS` 只用于发现文件损坏或传输变化，不替代发布者身份签名；`docs/CHANGELOG.md` 如有文档变更则登记。
+- [x] 桌面整合完善（2026-12-23）：图标由 `web/icons/Icon-512.png` 生成 32/48/64/128/256，连同 192/512 安装到 `hicolor/<size>x<size>/apps/`；desktop 补 `Version`、`GenericName`、`Keywords`、`Categories=Office;ProjectManagement;`、`StartupNotify=false` 等字段；`desktop-file-validate` 通过；CI `Inspect package` 校验 desktop 与全部图标；安装后图标路径与 `gtk-launch qtcloud-studio` 验证通过；卸载后图标/desktop 清理（见卸载项）。
+- [x] 运行库依赖收口（2026-12-23）：`dpkg-shlibdeps` 给出 `Depends`（最小版本 + t64 备选）已写入 `package_linux.sh`；在 Ubuntu 22.04、Ubuntu 24.04、Debian 12 容器验证 `apt install --no-install-recommends` 成功且 `LD_BIND_NOW=1` 符号加载通过（无显示环境仅报 cannot open display）；发现新版构建宿主使二进制依赖 GLib 2.80 符号，已在 `linux/CMakeLists.txt` 限定 `GLIB_VERSION_MAX_ALLOWED=2.72`（`GLIB_VERSION_MIN_REQUIRED=2.26`）修复，Ubuntu 22.04 兼容；Debian 12 容器因源慢改用 `mirrors.aliyun.com` 验证。
+- [x] 字体策略收口（2026-12-23）：默认安装通过 `Recommends: fonts-noto-cjk` 提供中文字体；0.1.1 决定不内嵌字体；正常安装中文显示正常；用 `FONTCONFIG_FILE` 仅保留 DejaVu 模拟缺字体场景，界面中文显示方块，作为已知限制写入文档（`--no-install-recommends` 环境需自行安装 `fonts-noto-cjk`）。
+- [x] Linux 令牌存储实测（2026-12-23）：实际路径为 `~/.local/share/com.quanttide.qtcloud_studio/shared_preferences.json`；runner 在 Flutter 启动前创建目录（`0700`）与 `shared_preferences.json`（`0600`），实测目录 `0700`、文件 `0600`；明文 JSON；应用以普通用户运行（非 root）；写入伪造令牌启动后能读取并请求生产 API，401 后界面提示“登录状态已失效，请重新登录后再试。”且文件被清理为 `{}` 仍为 `0600`；退出登录清除与有效登录跨重启持久化依赖有效账号，在完整业务验收中确认；文档已说明明文存储限制与风险。（alpha.2 实测目录权限 0775 问题已修复）
+- [x] 生产连接验证（2026-12-23）：正式包 `libapp.so` 含生产基址 `https://api.quanttide.com/qtcloud` 与 `https://api.quanttide.com/qtcloud-auth`，不含 `127.0.0.1`（Flutter 引擎库内的 `127.0.0.1` 字符串为引擎库内部代码）；安装版以伪造令牌请求生产 Provider 返回 401 并按 401 处理；两个生产基址根路径可达（HTTP 404）；有效账号登录待完整业务验收。
+- [x] 安装/升级/卸载边界（2026-12-23）：
+  - 程序与系统文件：`/opt/qtcloud-studio/`、`/usr/bin/qtcloud-studio`、`/usr/share/applications/qtcloud-studio.desktop`、7 个尺寸的 hicolor 图标、`/usr/share/doc/qtcloud-studio/`；
+  - 用户配置与令牌：`~/.local/share/com.quanttide.qtcloud_studio/`（`0700`，文件 `0600`），`sudo apt remove qtcloud-studio` 后保留，文档已写入；
+  - 本机 alpha2 → beta1 升级（本地 beta 候选包）成功，Debian 版本排序验证；卸载后上述系统文件/图标清理干净；重装成功；容器干净安装（Ubuntu 22.04/24.04、Debian 12）验证。
+- [x] 包安全审查（2026-12-23）：`dpkg-deb -c` 全部 root/root，目录 755、普通文件 644、仅 `qtcloud_studio` 与 `/usr/bin/qtcloud-studio` 为 755，无 setuid/setgid、无路径穿越；`dpkg-deb -e` 只有 `control`，无维护脚本；应用以普通用户运行（非 root）；desktop `Exec=/usr/bin/qtcloud-studio` 无变量/不可信命令。
+- [ ] 本机完整业务验收：登录、组织分流与切换、概览、项目看板、新建项目、分类启停、资源分页、Markdown 编辑与乐观锁、产品看板、设置、退出登录与 401 处理；外链走系统浏览器；中文渲染无方块；重启后令牌保持。**已完成（2026-12-23）**：登录页显示、中文渲染（正常字体）、窗口标题、401 提示与令牌清除、缺字体 tofu 场景；**待有效账号凭据**：登录、组织/项目/产品等业务流程、退出登录清除、重启令牌保持。
+- [x] 文档草稿（2026-12-23）：`README.md`、`src/studio/README.md`、`docs/dev-guide/studio.md` 4.5 已补安装、校验、升级、卸载、支持范围（Ubuntu 22.04+ / Debian 12+）、字体与用户数据/令牌说明，写明 `SHA256SUMS` 仅用于完整性校验不替代签名；`docs/CHANGELOG.md` 已登记。
 - [ ] 人类确认后发布 `studio/v0.1.1-beta.1`（命令 `-v studio/v0.1.1-beta.1`）；GitHub Release 标记 Pre-release；资产与校验和检查；记录问题，必要时进入 `beta.2`。
 
 ## v0.1.1-rc.1：冻结与干净环境验收
