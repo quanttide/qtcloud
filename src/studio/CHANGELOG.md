@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [0.1.1-alpha.1] - 2026-12-23
+
+### Added
+
+- **Linux 桌面正式安装渠道**：新增 `linux/packaging/`（`package_linux.sh` 与 `test_version_mapping.sh`），把 Linux release 产物打成 `qtcloud-studio_<Debian版本>_amd64.deb` 与 `SHA256SUMS`；应用安装于 `/opt/qtcloud-studio/`，命令为 `/usr/bin/qtcloud-studio`，桌面入口与图标随包安装；SemVer 预发布按 Debian 排序映射（`alpha.N`→`~alphaN` 等），并由版本映射测试覆盖
+- **Linux 发布流水线**：`.github/workflows/build-studio-linux.yml` 随 `studio/**` tag 触发，执行 analyze、test、Linux release 构建、打包与包检查，创建或核对 GitHub Release（预发布标记为 Pre-release）并上传 `.deb` 与 `SHA256SUMS`
+- **iOS 未签名 IPA 构建流水线**：`.github/workflows/build-studio-ios.yml` 随 `studio/**` tag 触发，在 macOS runner 构建未签名 IPA 并上传 artifact，供个人设备重签安装
+- **非 Web 平台登录持久化**：iOS 与桌面端经 `shared_preferences` 保存登录令牌，启动前加载本地会话；非 Web 平台外部链接改为调用系统浏览器打开（`url_launcher`）
+
+### Changed
+
+- Linux 窗口标题与应用名改为「量潮云 Studio」，默认尺寸 1280×720、最小 800×600，窗口背景对齐页面底色 `#F7F8FA`
+- iOS 显示名改为「量潮云 Studio」
+- 开发者设计补充统一桌面工作平台与顶层架构、`0.1.1` 安装渠道与 `0.2.0`—`0.4.0` 规划；ROADMAP 与 TODO 增补 `0.1.1` Linux 正式安装渠道目标与预发布待办
+
 ## [0.1.0] - 2026-12-17
 
 ### Changed
